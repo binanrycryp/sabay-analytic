@@ -332,3 +332,18 @@ def test_a_provider_failure_names_the_cause_and_the_retry_hint(client, service):
     assert error["error_class"] == "ProviderRateLimited"
     assert error["retry_after_seconds"] == 12.0
     assert error["message"], "an empty message would tell the user nothing"
+
+
+def test_a_client_that_vanishes_mid_conversation_closes_cleanly(client):
+    """Teardown must survive a cancellation delivered while tasks are awaited.
+
+    The handler cancels its reader/writer/bus tasks and awaits them; when the
+    client disconnects abruptly the handler is cancelled at that same moment, and
+    a CancelledError escaping the teardown used to fail the caller instead of the
+    socket (it flaked in CI as `concurrent.futures._base.CancelledError`).
+    """
+    for _ in range(5):
+        with client.websocket_connect("/api/v1/market-data/ws") as ws:
+            ws.send_text("not json")
+            # Deliberately leave the error frame unread and drop the socket.
+        # Reaching here is the assertion: no exception came out of the session.

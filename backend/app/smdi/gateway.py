@@ -472,12 +472,25 @@ async def market_data_ws(websocket: WebSocket) -> None:
     finally:
         for task in tasks:
             task.cancel()
-        await asyncio.gather(*tasks, return_exceptions=True)
+        # Teardown must never raise. When a client vanishes or the server shuts
+        # down, this coroutine is cancelled as well and the cancellation lands
+        # on the `await` below; the CancelledError then escaped the handler and
+        # surfaced in the caller as an unrelated failure (it flaked in CI as
+        # `concurrent.futures._base.CancelledError` in the websocket tests).
+        await _settle(tasks)
         service.bus.unsubscribe(bus_queue)
         for symbol, _ in list(client.subscriptions):
             service.unsubscribe(symbol)
         with contextlib.suppress(Exception):
             await websocket.close()
+
+
+async def _settle(tasks: list[asyncio.Task[Any]]) -> None:
+    """Wait for cancelled handlers, ignoring the cancellation of the caller."""
+    # When the caller itself is being cancelled the socket is already gone and
+    # the handler results no longer matter.
+    with contextlib.suppress(asyncio.CancelledError):
+        await asyncio.gather(*tasks, return_exceptions=True)
 
 
 async def _handle_client_message(
