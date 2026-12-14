@@ -1,5 +1,7 @@
 # SABAY Analytics
 
+[![CI](https://github.com/chhengmengsithy-blip/Sabay-analytic/actions/workflows/ci.yml/badge.svg)](https://github.com/chhengmengsithy-blip/Sabay-analytic/actions/workflows/ci.yml)
+
 Market-intelligence desk for a discretionary trader: a deterministic analysis
 engine, a plan lifecycle with server-enforced rules, live provider data, and a
 web terminal on top of it.
@@ -176,6 +178,17 @@ Details: [`backend/docs/engine/BIQUOTE_ADAPTER.md`](backend/docs/engine/BIQUOTE_
 ---
 
 ## Testing and verification
+
+CI runs on every push and pull request to `main`
+([`.github/workflows/ci.yml`](.github/workflows/ci.yml)):
+
+| Job | Steps |
+|---|---|
+| **Backend** | `ruff check`, `mypy`, `pytest` (Python 3.12) |
+| **Frontend** | `npm run typecheck`, `npm run build` (Node 22) |
+
+The suite is offline-safe — providers are mocked with recorded payloads — so CI
+needs no secrets. Run the same checks locally:
 
 ```bash
 cd backend

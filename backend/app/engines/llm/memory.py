@@ -121,7 +121,11 @@ def derive(db: DBSession) -> list[dict[str, Any]]:
         if regime in ("TRENDING_UP", "TRENDING_DOWN", "RANGE", "BEARISH", "BULLISH"):
             # Only where the trade fought the regime: that is the mistake worth
             # remembering, and it is the one a model keeps repeating.
-            against = (row.direction == "BUY" and "DOWN" in regime or "BEAR" in regime) or (
+            # BUY into a falling regime, or SELL into a rising one. Both halves
+            # must be parenthesised: without them `or "BEAR" in regime` applies
+            # to every row, so a SELL in a bearish regime was recorded as a
+            # mistake it is not.
+            against = (row.direction == "BUY" and ("DOWN" in regime or "BEAR" in regime)) or (
                 row.direction == "SELL" and ("UP" in regime or "BULL" in regime)
             )
             if against:
@@ -216,7 +220,8 @@ def prompt_block(db: DBSession, symbol: str, timeframe: str, *, limit: int = 4) 
     ]
     lines += [f"- {row['statement']} [n={row['sample_size']}]" for row in picked]
     if pair_rows:
-        lines.append(f"- last {len(pair_rows)} closed on this pair: {', '.join(row.state.upper() for row in pair_rows)}")
+        states = ", ".join(row.state.upper() for row in pair_rows)
+        lines.append(f"- last {len(pair_rows)} closed on this pair: {states}")
     # What the desk has been declining to trade is memory too: a model that keeps
     # producing setups where the desk has learned to wait is repeating a mistake.
     reads = list(

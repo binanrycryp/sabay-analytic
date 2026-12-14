@@ -221,8 +221,9 @@ def audit_reading(
         add("candles_missing", False, "no candles were transcribed from the image")
     else:
         add("candles_missing", True, f"{len(series)} candles transcribed")
-        closes = [_num(candle.get("c")) for candle in series]
-        closes = [value for value in closes if value is not None]
+        closes: list[float] = [
+            value for value in (_num(candle.get("c")) for candle in series) if value is not None
+        ]
         if closes and last is not None and last > 0:
             drift = abs(closes[-1] - last) / last
             ok = drift <= SERIES_PRICE_TOLERANCE

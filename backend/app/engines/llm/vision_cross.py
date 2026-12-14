@@ -19,8 +19,9 @@ reported as `uncorroborated` instead of quietly counting as evidence.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field
-from typing import Any, Iterable
+from typing import Any
 
 #: How close a measured level has to be to count as "the same level", in ATR.
 MATCH_TOLERANCE_ATR = 0.35

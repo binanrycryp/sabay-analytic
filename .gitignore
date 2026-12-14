@@ -95,3 +95,5 @@ desktop.ini
 # `available: false` or `stale` instead), so they stay out of git to stop
 # the tree going dirty on every fetch.
 backend/data/*.json
+
+homepage/.next-ci/

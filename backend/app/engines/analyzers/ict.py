@@ -402,13 +402,15 @@ class ICTEngine(BaseEngine):
                         swept = high[index] > swing.price and close[index] < swing.price
                     if not swept:
                         continue
-                    windows = displacement[index + 1 : min(index + 4, size)]
+                    window = slice(index + 1, min(index + 4, size))
                     followed = bool(
                         np.any(
-                            windows
-                            & ((close[index + 1 : min(index + 4, size)] > open_price[index + 1 : min(index + 4, size)])
-                               if side == "bullish"
-                               else (close[index + 1 : min(index + 4, size)] < open_price[index + 1 : min(index + 4, size)]))
+                            displacement[window]
+                            & (
+                                (close[window] > open_price[window])
+                                if side == "bullish"
+                                else (close[window] < open_price[window])
+                            )
                         )
                     )
                     if followed:
