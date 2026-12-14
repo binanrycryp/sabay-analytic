@@ -49,10 +49,21 @@ jobs:
 
       # The suite is offline-safe: providers are mocked with recorded payloads and
       # no key is needed, so CI runs with an empty environment.
+      # Failures are echoed as annotations, so the reason is readable from the
+      # run summary without downloading the log.
       - name: Tests (pytest)
         env:
           SPT_ENV: test
-        run: python -m pytest -q
+        run: |
+          set +e
+          python -m pytest -q --tb=line --color=no 2>&1 | tee pytest.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            grep -E '^(FAILED|ERROR)' pytest.log | head -20 | while IFS= read -r line; do
+              echo "::error::${line}"
+            done
+          fi
+          exit "$status"
 
   # ── Web app ─────────────────────────────────────────────────────────────────
   frontend:
