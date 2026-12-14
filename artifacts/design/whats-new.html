@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SABAY Analytics — what's new</title>
+<style>
+  :root {
+    color-scheme: dark;
+    /* Settled composition before the script runs. Without these the transforms
+       are invalid on first paint and all three panels draw on top of each other. */
+    --t0: 1;
+    --t1: 1;
+    --t2: 1;
+    --bg: #08090a;
+    --panel: #0e131c;
+    --panel-2: #121821;
+    --line: rgba(238, 241, 234, 0.10);
+    --line-2: rgba(238, 241, 234, 0.18);
+    --ink-1: #eef1ea;
+    --ink-2: #c5cbc6;
+    --ink-3: #98a294;
+    --ink-4: #7f8a7d;
+    --accent: #d9be86;
+    --accent-ink: #ecdab4;
+    --bull: #35c79a;
+    --bear: #f0656f;
+    --info: #8fb3e8;
+    --shadow: 0 24px 60px -32px rgba(0, 0, 0, 0.9);
+  }
+  html[data-theme="light"] {
+    color-scheme: light;
+    --bg: #f4f3ee;
+    --panel: #ffffff;
+    --panel-2: #f8f7f3;
+    --line: rgba(22, 23, 15, 0.12);
+    --line-2: rgba(22, 23, 15, 0.20);
+    --ink-1: #16170f;
+    --ink-2: #2f3228;
+    --ink-3: #5c6254;
+    --ink-4: #6a7062;
+    --accent: #8a6a22;
+    --accent-ink: #6f5418;
+    --bull: #0d7a58;
+    --bear: #c23b4c;
+    --info: #3f6285;
+    --shadow: 0 18px 44px -30px rgba(22, 23, 15, 0.35);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink-1);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 40px 22px 72px; }
+  .mono { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace; }
+
+  header.top { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+  .eyebrow { font-size: 11px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--accent); margin: 0; }
+  h1 { font-size: clamp(28px, 4vw, 42px); line-height: 1.06; letter-spacing: -0.035em; margin: 10px 0 0; font-weight: 700; text-wrap: balance; }
+  .sub { color: var(--ink-3); font-size: 15px; line-height: 1.6; max-width: 56ch; margin: 12px 0 0; }
+  button.toggle {
+    appearance: none; border: 1px solid var(--line-2); background: var(--panel);
+    color: var(--ink-2); border-radius: 10px; padding: 9px 14px; font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+  button.toggle:hover { border-color: var(--accent); color: var(--ink-1); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+  section { margin-top: 44px; }
+  .sec-head { display: flex; align-items: baseline; gap: 12px; border-bottom: 1px solid var(--line); padding-bottom: 10px; }
+  .sec-head h2 { font-size: 17px; margin: 0; letter-spacing: -0.01em; }
+  .sec-head .n { font-size: 11px; letter-spacing: 0.18em; color: var(--accent); }
+  .sec-head .tag { margin-left: auto; font-size: 10.5px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-4); }
+  .lede { color: var(--ink-3); font-size: 14px; line-height: 1.65; margin: 12px 0 0; max-width: 66ch; }
+
+  /* ── demo: the pinned fan-out ─────────────────────────────── */
+  .demo { margin-top: 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel-2); overflow: hidden; }
+  .stage {
+    position: relative; height: 320px; perspective: 1400px; perspective-origin: 50% 46%;
+    background: var(--panel-2);
+    overflow: hidden;
+  }
+  /* One quiet lattice, masked so it fades out at the edges instead of tiling the
+     whole box — the panels should be the only thing with contrast here. */
+  .stage::before {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background-image:
+      repeating-linear-gradient(0deg, var(--line) 0 1px, transparent 1px 34px),
+      repeating-linear-gradient(90deg, var(--line) 0 1px, transparent 1px 34px);
+    opacity: 0.55;
+    mask-image: radial-gradient(72% 70% at 50% 46%, #000 0%, transparent 78%);
+    -webkit-mask-image: radial-gradient(72% 70% at 50% 46%, #000 0%, transparent 78%);
+  }
+  .card {
+    position: absolute; top: 50%; left: 50%; width: 200px; translate: -50% -50%;
+    background: var(--panel); border: 1px solid var(--line-2); border-radius: 10px;
+    box-shadow: var(--shadow); transform-style: preserve-3d;
+  }
+  .card .hd { display: flex; justify-content: space-between; gap: 6px; padding: 7px 9px; border-bottom: 1px solid var(--line); }
+  .card .hd span:first-child { font-family: ui-monospace, monospace; font-size: 9px; letter-spacing: 0.15em; text-transform: uppercase; color: var(--ink-4); }
+  .card .hd span:last-child { font-family: ui-monospace, monospace; font-size: 8px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-4); border: 1px solid var(--line); border-radius: 99px; padding: 0 4px; }
+  .row { display: flex; justify-content: space-between; gap: 6px; padding: 5px 9px; font-family: ui-monospace, monospace; font-size: 10.5px; border-bottom: 1px solid var(--line); }
+  .row:last-child { border-bottom: 0; }
+  .sym { color: var(--ink-1); font-weight: 600; }
+  .up { color: var(--bull); } .dn { color: var(--bear); } .n { color: var(--accent); }
+  .buy { display: inline-block; font-family: ui-monospace, monospace; font-size: 9px; letter-spacing: 0.1em; padding: 2px 6px; border-radius: 4px; color: var(--bull); border: 1px solid color-mix(in srgb, var(--bull) 40%, transparent); background: color-mix(in srgb, var(--bull) 12%, transparent); }
+  .meter { display: flex; gap: 3px; padding: 8px 9px; }
+  .meter i { display: block; height: 4px; border-radius: 99px; opacity: .8; }
+
+  #c-left   { transform: translate3d(-104%, calc((1 - var(--t1)) * 22%), calc((1 - var(--t1)) * -620px)) rotateY(calc((1 - var(--t1)) * 34deg + var(--t1) * 10deg)) scale(calc(0.82 + var(--t1) * 0.18)); opacity: calc(0.03 + var(--t1) * 0.97); }
+  #c-center { transform: translate3d(0, calc((1 - var(--t0)) * 34%), calc((1 - var(--t0)) * -820px)) rotateX(calc((1 - var(--t0)) * 20deg)) scale(calc(0.78 + var(--t0) * 0.22)); opacity: calc(0.04 + var(--t0) * 0.96); z-index: 2; }
+  #c-right  { transform: translate3d(104%, calc((1 - var(--t2)) * 22%), calc((1 - var(--t2)) * -620px)) rotateY(calc((1 - var(--t2)) * -34deg + var(--t2) * -10deg)) scale(calc(0.82 + var(--t2) * 0.18)); opacity: calc(0.03 + var(--t2) * 0.97); }
+
+  .controls { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-top: 1px solid var(--line); flex-wrap: wrap; }
+  .controls label { font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-4); }
+  input[type="range"] { flex: 1 1 240px; accent-color: var(--accent); }
+  .readout { font-family: ui-monospace, monospace; font-size: 11.5px; color: var(--ink-3); min-width: 150px; }
+  .rail { display: flex; gap: 18px; padding: 9px 14px; border-top: 1px solid var(--line); font-family: ui-monospace, monospace; font-size: 10px; letter-spacing: .13em; text-transform: uppercase; color: var(--ink-4); }
+  .rail b { color: var(--accent); font-weight: 600; }
+
+  /* ── token diagram ───────────────────────────────────────── */
+  .flow { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 18px; }
+  .node { border: 1px solid var(--line-2); background: var(--panel); border-radius: 12px; padding: 12px; position: relative; }
+  .node h3 { margin: 0; font-size: 12.5px; letter-spacing: -0.01em; }
+  .node p { margin: 6px 0 0; font-size: 11.5px; line-height: 1.5; color: var(--ink-3); }
+  .node .k { font-family: ui-monospace, monospace; font-size: 10px; color: var(--accent); }
+  .node.new::after { content: "NEW"; position: absolute; top: -8px; right: 10px; font-family: ui-monospace, monospace; font-size: 8.5px; letter-spacing: .14em; color: var(--bg); background: var(--accent); border-radius: 4px; padding: 2px 5px; }
+
+  /* ── scoreboard ──────────────────────────────────────────── */
+  .score { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin-top: 18px; }
+  .stat { border: 1px solid var(--line); background: var(--panel); border-radius: 12px; padding: 14px; }
+  .stat .v { font-size: 28px; font-weight: 700; letter-spacing: -0.03em; line-height: 1; font-variant-numeric: tabular-nums; }
+  .stat .l { margin-top: 8px; font-size: 10.5px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-4); }
+  .stat .d { margin-top: 4px; font-size: 11.5px; color: var(--ink-3); }
+  .stat.ok .v { color: var(--bull); }
+
+  /* ── fix list ────────────────────────────────────────────── */
+  .fixes { margin-top: 18px; display: grid; gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .fix { display: grid; grid-template-columns: 160px 1fr; gap: 14px; background: var(--panel); padding: 11px 14px; }
+  .fix .w { font-family: ui-monospace, monospace; font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-4); }
+  .fix .b { font-size: 13px; line-height: 1.5; color: var(--ink-2); }
+  .fix .b b { color: var(--ink-1); font-weight: 600; }
+
+  footer { margin-top: 48px; border-top: 1px solid var(--line); padding-top: 14px; font-size: 11.5px; color: var(--ink-4); display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+
+  @media (max-width: 720px) {
+    .flow { grid-template-columns: 1fr 1fr; }
+    .fix { grid-template-columns: 1fr; gap: 4px; }
+    .stage { height: 280px; }
+    .card { width: 168px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #c-left, #c-center, #c-right { transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="top">
+    <div>
+      <p class="eyebrow">Design pass · what changed</p>
+      <h1>Three new systems, and the numbers that prove them.</h1>
+      <p class="sub">Only what is new and load-bearing. The scroll scene, the token layer that makes both themes real, and the checks that keep them honest.</p>
+    </div>
+    <button class="toggle" id="theme" type="button" aria-label="Switch theme">Light</button>
+  </header>
+
+  <!-- 1 ───────────────────────────────────────────────────── -->
+  <section>
+    <div class="sec-head">
+      <span class="n">01</span>
+      <h2>The scroll scene</h2>
+      <span class="tag">new · landing page</span>
+    </div>
+    <p class="lede">
+      Three product panels fan out of 3D depth while the section is pinned. Drag the slider to drive the same
+      <span class="mono">--p</span> value the page writes on scroll — the panels below use the identical transform maths,
+      so this is the real motion, not a mock-up of it.
+    </p>
+
+    <div class="demo">
+      <div class="stage" aria-hidden="true">
+        <article class="card" id="c-left">
+          <div class="hd"><span>Watchlist</span><span>Illustrative</span></div>
+          <div class="row"><span class="sym">XAUUSD</span><span class="dn">−2.38%</span></div>
+          <div class="row"><span class="sym">BTCUSDT</span><span class="up">+1.09%</span></div>
+          <div class="row"><span class="sym">EURUSD</span><span class="up">+0.20%</span></div>
+          <div class="row"><span class="sym">USO</span><span class="dn">−0.75%</span></div>
+        </article>
+
+        <article class="card" id="c-center">
+          <div class="hd"><span>Signal card</span><span>Illustrative</span></div>
+          <div class="row"><span class="buy">BUY</span><span class="sym">15m · XAUUSD</span></div>
+          <div class="row"><span>Entry</span><span class="n">3,731.90</span></div>
+          <div class="row"><span>Stop</span><span class="dn">3,722.40</span></div>
+          <div class="row"><span>Target</span><span class="up">3,751.60</span></div>
+          <div class="meter"><i style="width:34%;background:var(--bear)"></i><i style="width:66%;background:var(--bull)"></i></div>
+        </article>
+
+        <article class="card" id="c-right">
+          <div class="hd"><span>Reasoning</span><span>Illustrative</span></div>
+          <div class="row"><span class="up">✓</span><span>Structure agrees</span></div>
+          <div class="row"><span class="up">✓</span><span>Inside ATR budget</span></div>
+          <div class="row"><span class="up">✓</span><span>No release in window</span></div>
+          <div class="row"><span style="color:var(--ink-4)">—</span><span>Sentiment crowded</span></div>
+        </article>
+      </div>
+
+      <div class="controls">
+        <label for="p">Scroll progress</label>
+        <input id="p" type="range" min="0" max="100" value="62" aria-describedby="ro" />
+        <span class="readout" id="ro">p 0.62 · settled</span>
+      </div>
+
+      <div class="rail">
+        <span><b>01</b> Watchlist</span>
+        <span><b>02</b> Signal card</span>
+        <span><b>03</b> Reasoning</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2 ───────────────────────────────────────────────────── -->
+  <section>
+    <div class="sec-head">
+      <span class="n">02</span>
+      <h2>The token layer</h2>
+      <span class="tag">new · both themes</span>
+    </div>
+    <p class="lede">
+      One value flips the whole product. Components never branch on the theme — they read roles, and the roles swap under
+      <span class="mono">html[data-theme]</span>.
+    </p>
+
+    <div class="flow">
+      <div class="node">
+        <h3>Roles</h3>
+        <p class="k">theme.css</p>
+        <p>Surface ramp, text ramp, hairlines, accents, market semantics — dark and light.</p>
+      </div>
+      <div class="node new">
+        <h3>Overlay ramp</h3>
+        <p class="k">--overlay-rgb</p>
+        <p>188 hand-written “4% white wash” values became one inverted ramp: light-over-night → ink-over-paper.</p>
+      </div>
+      <div class="node new">
+        <h3>Bridge</h3>
+        <p class="k">gen-light.mjs</p>
+        <p>Generated, theme-scoped overrides for components still on literals. Dark can never regress.</p>
+      </div>
+      <div class="node new">
+        <h3>Canvas</h3>
+        <p class="k">chart-theme.ts</p>
+        <p>The chart library can’t read CSS variables, so it is handed resolved colours and recoloured on a theme flip.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3 ───────────────────────────────────────────────────── -->
+  <section>
+    <div class="sec-head">
+      <span class="n">03</span>
+      <h2>Verified, on the production build</h2>
+      <span class="tag">not claims</span>
+    </div>
+    <p class="lede">Every number below comes from a script that exits non-zero on failure, run against <span class="mono">next start</span>, not the dev server.</p>
+
+    <div class="score">
+      <div class="stat ok"><div class="v">0</div><div class="l">Contrast findings</div><div class="d">24 route × theme pairs</div></div>
+      <div class="stat ok"><div class="v">0</div><div class="l">A11y findings</div><div class="d">16 routes, non-exempt</div></div>
+      <div class="stat ok"><div class="v">0</div><div class="l">Sideways scroll</div><div class="d">1440 / 1024 / 390</div></div>
+      <div class="stat ok"><div class="v">0</div><div class="l">Unringed focus</div><div class="d">tab walk, 3 pages</div></div>
+      <div class="stat"><div class="v">13.8<span style="font-size:14px">ms</span></div><div class="l">Median frame</div><div class="d">90-step scroll, 0 long tasks</div></div>
+    </div>
+  </section>
+
+  <!-- 4 ───────────────────────────────────────────────────── -->
+  <section>
+    <div class="sec-head">
+      <span class="n">04</span>
+      <h2>The fixes that mattered</h2>
+      <span class="tag">picked, not listed</span>
+    </div>
+
+    <div class="fixes">
+      <div class="fix"><span class="w">Desk shell</span><span class="b"><b>The frame pinned itself dark.</b> It re-declared the night palette after the theme file, so light mode painted dark ground under ink text — <b>1.1:1</b> on every desk page.</span></div>
+      <div class="fix"><span class="w">Theme switch</span><span class="b"><b>It existed and was never mounted.</b> Light mode was only reachable through the OS. It now sits in both headers, persists, and applies before first paint.</span></div>
+      <div class="fix"><span class="w">Light bridge</span><span class="b"><b>Cream was being read as gold.</b> A 3/255 channel spread at high lightness counted as “saturated”, so the auth panel turned solid gold. Fixed by absolute chroma, property-aware roles, and a paper-island exemption.</span></div>
+      <div class="fix"><span class="w">Charts</span><span class="b"><b>Restyling never reached the canvas.</b> The chart is now built from resolved tokens and recolours in place, keeping data and viewport.</span></div>
+      <div class="fix"><span class="w">Focus</span><span class="b"><b>The ring was 1.6:1 on paper</b> and squared off focused pills. Now <span class="mono">2px var(--accent)</span>, 3px offset, ≥3:1 in both themes.</span></div>
+      <div class="fix"><span class="w">Login</span><span class="b"><b>No h1 at all below <span class="mono">lg</span></b> (the panel holding it is hidden). Added a screen-reader h1 that is hidden again at <span class="mono">lg</span>, so exactly one exists at every width.</span></div>
+      <div class="fix"><span class="w">Terminal</span><span class="b"><b>“Metals” was cut mid-word.</b> Filter chips hid in a scroller with no affordance. They wrap now.</span></div>
+      <div class="fix"><span class="w">Overview</span><span class="b"><b>The same six quotes appeared twice,</b> and “VIP” three times before any price. Tape removed on the overview, plan name dropped from the bar.</span></div>
+    </div>
+  </section>
+
+  <footer>
+    <span>SABAY Analytics · design pass summary</span>
+    <span class="mono">npm run audit:contrast · audit:a11y · audit:overflow · audit:focus</span>
+  </footer>
+</div>
+
+<script>
+  // Theme: same contract as the app — html[data-theme] plus a stored choice.
+  var root = document.documentElement;
+  var btn = document.getElementById('theme');
+  var stored = null;
+  try { stored = localStorage.getItem('sabay-theme'); } catch (e) {}
+  var initial = stored === 'light' || stored === 'dark'
+    ? stored
+    : (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+  apply(initial);
+  btn.addEventListener('click', function () {
+    apply(root.dataset.theme === 'dark' ? 'light' : 'dark');
+  });
+  function apply(theme) {
+    root.dataset.theme = theme;
+    btn.textContent = theme === 'dark' ? 'Light' : 'Dark';
+    btn.setAttribute('aria-label', 'Switch theme — currently ' + theme);
+    try { localStorage.setItem('sabay-theme', theme); } catch (e) {}
+  }
+
+  // The demo drives the same three progress slices the landing page uses.
+  var slider = document.getElementById('p');
+  var out = document.getElementById('ro');
+  function clamp(v) { return Math.max(0, Math.min(1, v)); }
+  function paint() {
+    var p = Number(slider.value) / 100;
+    var t0 = clamp((p - 0.33) / 0.20);   // centre lands first
+    var t1 = clamp((p - 0.42) / 0.16);   // left flank
+    var t2 = clamp((p - 0.46) / 0.15);   // right flank
+    root.style.setProperty('--t0', t0.toFixed(3));
+    root.style.setProperty('--t1', t1.toFixed(3));
+    root.style.setProperty('--t2', t2.toFixed(3));
+    var label = p < 0.33 ? 'panels hidden' : p < 0.6 ? 'fanning out' : 'settled';
+    out.textContent = 'p ' + p.toFixed(2) + ' · ' + label;
+    out.setAttribute('aria-live', 'polite');
+  }
+  slider.addEventListener('input', paint);
+  paint();
+
+  // Open on a settled frame so the first view shows the finished composition,
+  // then a reader can drag back to see it emerge.
+  slider.value = 62;
+  paint();
+</script>
+</body>
+</html>

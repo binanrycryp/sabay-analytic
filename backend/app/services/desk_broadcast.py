@@ -1,0 +1,261 @@
+"""Desk-wide broadcasting: any symbol, any timeframe, one message per setup.
+
+The chart sweep already analyses every pair on the desk for free. This service turns
+those findings into the two messages a chat actually wants:
+
+1. **the entry** — symbol, timeframe, side, entry, stop, TP1, TP2, why, and the
+   strength that justified it;
+2. **the result** — what happened (TP1 / TP2 / stop / timed out) and the R multiple,
+   sent once the grade exists.
+
+Nothing is invented and nothing is a second authority:
+
+* a desk signal is stored as a normal ``Signal`` with ``source="desk"``, so the
+  existing grader (`grading.persist_grade`) decides its outcome — the same code that
+  grades card signals, not a parallel truth;
+* demo rows never enter this path;
+* a pair gets at most one post per :data:`PAIR_COOLDOWN_MS`, so a 1 m pair cannot
+  flood the chat while a 4 h pair is asleep;
+* one message per setup and one per outcome (`notified_at`, `result_notified_at`).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+from typing import Any
+
+from sqlalchemy import select
+
+from app.core.db import SessionLocal
+from app.core.security import new_id
+from app.core.timeutil import now_ms
+from app.models import Signal
+from app.services import broadcast, grading, notify
+from app.strategies import scan as sweep
+
+log = logging.getLogger("spt.desk_broadcast")
+
+SWEEP_SECONDS = 60.0
+#: Only a setup this strong is worth waking a phone for. Measured, not chosen: the
+#: walk-forward in scripts/measure_signal_quality.py put every cohort below 0.68 in
+#: the red (26-28% win, E[R] -0.27), 0.70 at break-even (41-51% win) and 0.72 as the
+#: strongest cohort in all three samples (58-65% win, E[R] +0.44..+0.56).
+MIN_STRENGTH = 0.72
+#: A pair repeats at most this often, whatever its timeframe.
+PAIR_COOLDOWN_MS = 20 * 60_000
+#: Cap per sweep so a quiet hour arriving all at once is still readable.
+MAX_POSTS_PER_SWEEP = 3
+#: The pairs the desk watches. Overridable for tests and for a one-pair replay.
+SYMBOLS: tuple[str, ...] = ("XAUUSD", "BTCUSDT", "ETHUSDT", "EURUSD", "GBPUSD", "NAS100", "USO")
+TIMEFRAMES: tuple[str, ...] = ("5m", "15m", "1h", "4h")
+
+
+def _conviction(score: float) -> str:
+    """Anything that clears the posting floor is at least Standard by definition.
+
+    Labelling a 0.66 setup "low" while the desk chose to send it would contradict the
+    message it is attached to.
+    """
+    return "High" if score >= 0.78 else "Standard"
+
+
+def publish_from_scan(db: Any, rows: list[dict[str, Any]]) -> list[Signal]:
+    """Store the strong, new setups as desk signals. Returns what was created."""
+    created: list[Signal] = []
+    now = now_ms()
+    for row in rows:
+        if len(created) >= MAX_POSTS_PER_SWEEP:
+            break
+        if not row.get("drawable"):
+            continue
+        score = row.get("score")
+        if not isinstance(score, (int, float)) or float(score) < MIN_STRENGTH:
+            continue
+        symbol = str(row["symbol"])
+        timeframe = str(row["timeframe"])
+        bar = int(row.get("bar_ms") or 0)
+        side = str(row.get("side") or "")
+        if side not in ("BUY", "SELL") or bar <= 0:
+            continue
+
+        # Same bar, same pair, same side: one signal, no matter how often we look.
+        # `opened_at` is the *publication* time (that is what the chat promises), so
+        # the bar identity is kept in `why_json` and compared here.
+        recent_rows = db.scalars(
+            select(Signal)
+            .where(Signal.symbol == symbol, Signal.timeframe == timeframe)
+            .order_by(Signal.opened_at.desc())
+            .limit(8)
+        ).all()
+        already = False
+        for row_signal in recent_rows:
+            try:
+                meta = json.loads(row_signal.why_json or "{}")
+            except ValueError:
+                meta = {}
+            if int(meta.get("bar_ms") or 0) == bar and row_signal.direction == side:
+                already = True
+                break
+        if already:
+            continue
+
+        # A pair that just spoke stays quiet for the cooldown, even on a new bar.
+        if recent_rows:
+            last = recent_rows[0]
+            if now - int(last.opened_at or 0) < PAIR_COOLDOWN_MS:
+                continue
+
+        signal = Signal(
+            id=new_id("sig"),
+            card_id=None,
+            user_id=None,
+            symbol=symbol,
+            timeframe=timeframe,
+            kind="signal",
+            direction=side,
+            entry=float(row["entry"]),
+            target=float(row["tp1"]),
+            stop=float(row["stop"]),
+            conviction=_conviction(float(score)),
+            cautions_json=json.dumps(row.get("invalidations") or []),
+            playbook=str(row.get("family") or "auto"),
+            regime=row.get("regime"),
+            source="desk",
+            state="pending",
+            # Publication time, not bar time: a 4 h bar is hours old, and a message
+            # about it must still count as new when it is sent.
+            opened_at=now,
+            why_json=json.dumps(
+                {
+                    "bar_ms": bar,
+                    "why": row.get("why") or [],
+                    "score": round(float(score), 3),
+                    "rr": row.get("rr"),
+                    "family": row.get("family"),
+                    "tp2": row.get("tp2"),
+                }
+            ),
+        )
+        db.add(signal)
+        created.append(signal)
+    if created:
+        db.flush()
+    return created
+
+
+#: Every milestone worth waking a phone for. TP1 is a milestone, not a final state:
+#: a trade that hits TP1 and later TP2 must produce two messages.
+RESULT_STATES: tuple[str, ...] = ("tp1", "tp2", "tp1_sl", "sl", "timed_out", "not_filled")
+
+
+def result_rows(db: Any, limit: int = 10) -> list[Signal]:
+    """Graded signals carrying a milestone that has not been announced yet."""
+    stmt = (
+        select(Signal)
+        # Card signals and desk signals alike: a stop is a stop.
+        .where((Signal.source.is_(None)) | (Signal.source != "seed"))
+        .where(Signal.notified_at.is_not(None))
+        .where(Signal.state.in_(RESULT_STATES))
+        .where(
+            (Signal.result_state.is_(None)) | (Signal.result_state != Signal.state)
+        )
+        .order_by(Signal.closed_at.is_(None), Signal.closed_at.asc())
+        .limit(limit)
+    )
+    return list(db.scalars(stmt).all())
+
+
+def format_result(signal: Signal) -> str:
+    """What happened, in the same shape as the entry message."""
+    from app.services.broadcast import _digits, _money  # shared formatting
+
+    digits = _digits(signal.symbol)
+    state = str(signal.state)
+    label = {
+        "tp1": "TP1 hit - take half, stop to entry",
+        "tp2": "TP2 hit - full target",
+        "tp1_sl": "TP1 hit, then stopped at entry",
+        "sl": "stopped out",
+        "timed_out": "timed out, no fill",
+        "not_filled": "never filled",
+    }.get(state, state)
+    r = signal.r_multiple
+    lines = [
+        f"SABAY RESULT | {signal.direction} {signal.symbol} {signal.timeframe}",
+        label,
+        f"entry {_money(signal.entry, digits)} | stop {_money(signal.stop, digits)}"
+        f" | target {_money(signal.target, digits)}",
+    ]
+    if r is not None:
+        lines.append(f"{r:+.2f}R")
+    return "\n".join(lines)
+
+
+async def announce_results(db: Any) -> int:
+    """Send one result message per graded desk signal."""
+    if not notify.telegram_configured():
+        return 0
+    sent = 0
+    for signal in result_rows(db):
+        chats = broadcast.recipients(db, signal)
+        if not chats:
+            continue
+        text = format_result(signal)
+        delivered = 0
+        for chat in chats:
+            result = await notify.send_telegram(chat, text)
+            if result.get("delivered"):
+                delivered += 1
+        if delivered:
+            signal.result_notified_at = now_ms()
+            # Remember *which* milestone went out, so the next one still sends.
+            signal.result_state = str(signal.state)
+            sent += 1
+    if sent:
+        db.flush()
+    return sent
+
+
+def publish_once() -> dict[str, int]:
+    """One desk pass: analyse every pair, store new setups, grade, report results."""
+    summary = {"created": 0, "graded": 0, "results": 0}
+    rows: list[dict[str, Any]] = []
+    try:
+        rows = sweep.scan(SYMBOLS, TIMEFRAMES, min_score=MIN_STRENGTH, budget_seconds=20.0)["rows"]
+    except Exception as exc:  # the loop must survive a bad sweep
+        log.warning("sweep failed: %s", exc)
+        return summary
+
+    with SessionLocal() as db:
+        created = publish_from_scan(db, rows)
+        summary["created"] = len(created)
+        summary["graded"] = grading.sweep_signals(db)
+        db.commit()
+    return summary
+
+
+async def sweep_once() -> dict[str, int]:
+    """Full pass: publish, deliver entries, grade, deliver results."""
+    summary = publish_once()
+    counts = await broadcast.sweep_once()
+    summary.update({f"entry_{key}": value for key, value in counts.items()})
+    with SessionLocal() as db:
+        summary["results"] = await announce_results(db)
+        db.commit()
+    return summary
+
+
+async def run_forever(stop: asyncio.Event) -> None:
+    while not stop.is_set():
+        try:
+            summary = await sweep_once()
+            if summary.get("created") or summary.get("entry_sent") or summary.get("results"):
+                log.info("desk broadcast: %s", summary)
+        except Exception as exc:  # pragma: no cover
+            log.warning("desk broadcast failed: %s", exc)
+        try:
+            await asyncio.wait_for(stop.wait(), timeout=SWEEP_SECONDS)
+        except TimeoutError:
+            continue

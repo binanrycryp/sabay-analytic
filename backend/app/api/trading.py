@@ -1,0 +1,354 @@
+"""Trades, journal, alerts, signals, performance and the public track record."""
+
+from __future__ import annotations
+
+from fastapi import APIRouter
+from sqlalchemy import func, select
+
+from app.core.config import limits_for
+from app.core.deps import DB, CurrentUser, OptionalUser
+from app.core.errors import ApiError
+from app.core.plans import require_feature, require_feature_optional
+from app.core.security import new_id
+from app.core.timeutil import now_ms
+from app.models import Alert, Card, JournalEntry, Signal, Trade
+from app.schemas import AlertIn, JournalIn, TradeCloseIn, TradeIn
+from app.services import alerts as alerts_service
+from app.services import grading, market
+
+router = APIRouter(tags=["trading"])
+
+
+def _serialize_trade(t: Trade) -> dict:
+    return {
+        "id": t.id,
+        "symbol": t.symbol,
+        "side": t.side,
+        "size": t.size,
+        "entry": t.entry,
+        "exit": t.exit,
+        "stop": t.stop,
+        "tp1": t.tp1,
+        "tp2": t.tp2,
+        "r_multiple": t.r_multiple,
+        "state": t.state,
+        "origin": t.origin,
+        "note": t.note,
+        "opened_at": t.opened_at,
+        "closed_at": t.closed_at,
+    }
+
+
+def _serialize_signal(s: Signal) -> dict:
+    import json
+
+    return {
+        "id": s.id,
+        "symbol": s.symbol,
+        "timeframe": s.timeframe,
+        "kind": s.kind,
+        "direction": s.direction,
+        "entry": s.entry,
+        "target": s.target,
+        "stop": s.stop,
+        "conviction": s.conviction,
+        "cautions": json.loads(s.cautions_json or "[]"),
+        "playbook": s.playbook,
+        "state": s.state,
+        "filled": s.filled,
+        "r_multiple": s.r_multiple,
+        "opened_at": s.opened_at,
+        "closed_at": s.closed_at,
+        #: Provenance. "seed" rows are the demo history the desk shipped with; a chart
+        #: must be able to tell them apart from the record the desk actually made.
+        "source": s.source,
+    }
+
+
+# ── signals ────────────────────────────────────────────────────────────────
+
+
+@router.get("/signals")
+def list_signals(
+    user: OptionalUser,
+    db: DB,
+    symbol: str | None = None,
+    timeframe: str | None = None,
+    result: str | None = None,
+    limit: int = 30,
+):
+    require_feature_optional(user, "signals")
+    grading.sweep_signals(db)
+    stmt = select(Signal)
+    if symbol:
+        stmt = stmt.where(Signal.symbol == symbol.upper())
+    if timeframe:
+        stmt = stmt.where(Signal.timeframe == timeframe)
+    if result == "wins":
+        stmt = stmt.where(Signal.state == "tp2")
+    elif result == "losses":
+        stmt = stmt.where(Signal.state.in_(("sl", "tp1_sl")))
+    elif result == "unfilled":
+        stmt = stmt.where(Signal.state.in_(("not_filled", "timed_out", "pending")))
+    rows = db.scalars(stmt.order_by(Signal.opened_at.desc()).limit(max(1, min(limit, 100)))).all()
+    return {"ok": True, "data": {"signals": [_serialize_signal(s) for s in rows], "count": len(rows)}}
+
+
+@router.post("/signals/sweep")
+def sweep(user: CurrentUser, db: DB):
+    changed = grading.sweep_signals(db, user.id)
+    return {"ok": True, "data": {"regraded": changed}}
+
+
+# ── trades ─────────────────────────────────────────────────────────────────
+
+
+@router.get("/trades")
+def list_trades(user: CurrentUser, db: DB, state: str | None = None):
+    stmt = select(Trade).where(Trade.user_id == user.id)
+    if state:
+        stmt = stmt.where(Trade.state == state)
+    rows = db.scalars(stmt.order_by(Trade.opened_at.desc())).all()
+    return {"ok": True, "data": {"trades": [_serialize_trade(t) for t in rows], "count": len(rows)}}
+
+
+@router.post("/trades", status_code=201)
+def open_trade(body: TradeIn, user: CurrentUser, db: DB):
+    card: Card | None = None
+    if body.card_id:
+        card = db.get(Card, body.card_id)
+        if card is None or card.user_id != user.id:
+            raise ApiError("not_found", "Card not found.")
+        if card.state != "LIVE":
+            raise ApiError("conflict", "Only a LIVE card can be taken as a trade.", {"state": card.state})
+
+    # A stop must sit on the losing side of the entry, always.
+    if body.side == "BUY" and body.stop >= body.entry:
+        raise ApiError("bad_request", "A BUY stop must be below the entry.")
+    if body.side == "SELL" and body.stop <= body.entry:
+        raise ApiError("bad_request", "A SELL stop must be above the entry.")
+
+    trade = Trade(
+        id=new_id("trd"),
+        user_id=user.id,
+        card_id=body.card_id,
+        symbol=market.symbol_info(body.symbol).id,
+        side=body.side,
+        size=body.size,
+        entry=body.entry,
+        stop=body.stop,
+        tp1=body.tp1,
+        tp2=body.tp2,
+        exit=None,
+        r_multiple=None,
+        state="open",
+        origin=body.origin,
+        note=body.note,
+        opened_at=now_ms(),
+        closed_at=None,
+    )
+    db.add(trade)
+    db.flush()
+    return {"ok": True, "data": {"trade": _serialize_trade(trade)}}
+
+
+@router.patch("/trades/{trade_id}")
+def close_trade(trade_id: str, body: TradeCloseIn, user: CurrentUser, db: DB):
+    trade = db.get(Trade, trade_id)
+    if trade is None or trade.user_id != user.id:
+        raise ApiError("not_found", "Trade not found.")
+    if trade.state in ("closed", "stopped"):
+        raise ApiError("conflict", "That trade is already closed.")
+
+    risk = abs(trade.entry - trade.stop)
+    direction = 1 if trade.side == "BUY" else -1
+    trade.exit = body.exit
+    trade.r_multiple = round(((body.exit - trade.entry) * direction) / risk, 2) if risk else 0.0
+    trade.state = body.state
+    trade.closed_at = now_ms()
+    db.flush()
+    return {"ok": True, "data": {"trade": _serialize_trade(trade)}}
+
+
+@router.delete("/trades/{trade_id}")
+def delete_trade(trade_id: str, user: CurrentUser, db: DB):
+    """Remove one of the caller's own trades from their book.
+
+    This deletes a **personal** record, never a graded signal: the published
+    track record is made of signals, so removing a trade cannot flatter it. The
+    card the trade came from stays untouched, which is what keeps the public
+    record honest while still letting a trader clear a fat-fingered ticket.
+    """
+    trade = db.get(Trade, trade_id)
+    if trade is None or trade.user_id != user.id:
+        raise ApiError("not_found", "Trade not found.")
+    db.delete(trade)
+    db.flush()
+    return {"ok": True, "data": {"deleted": trade_id}}
+
+
+@router.delete("/trades")
+def clear_trades(user: CurrentUser, db: DB):
+    """Delete every trade on the caller's book. Signals are not part of this."""
+    rows = db.scalars(select(Trade).where(Trade.user_id == user.id)).all()
+    for row in rows:
+        db.delete(row)
+    db.flush()
+    return {"ok": True, "data": {"deleted": len(rows)}}
+
+
+@router.get("/performance")
+def performance(user: CurrentUser, db: DB):
+    require_feature(user, "signals")
+    rows = db.scalars(select(Trade).where(Trade.user_id == user.id)).all()
+    closed = [t for t in rows if t.state in ("closed", "stopped", "tp1", "tp2") and t.r_multiple is not None]
+    wins = [t for t in closed if (t.r_multiple or 0) > 0]
+    losses = [t for t in closed if (t.r_multiple or 0) <= 0]
+    total_r = round(sum(t.r_multiple or 0 for t in closed), 2)
+    by_symbol: dict[str, dict] = {}
+    for t in closed:
+        bucket = by_symbol.setdefault(t.symbol, {"symbol": t.symbol, "trades": 0, "wins": 0, "total_r": 0.0})
+        bucket["trades"] += 1
+        bucket["wins"] += 1 if (t.r_multiple or 0) > 0 else 0
+        bucket["total_r"] = round(bucket["total_r"] + (t.r_multiple or 0), 2)
+
+    equity, running, peak, max_dd = [], 0.0, 0.0, 0.0
+    for t in sorted(closed, key=lambda x: x.closed_at or x.opened_at):
+        running += t.r_multiple or 0
+        peak = max(peak, running)
+        max_dd = max(max_dd, peak - running)
+        equity.append(round(running, 2))
+
+    return {
+        "ok": True,
+        "data": {
+            "trades": len(rows),
+            "closed": len(closed),
+            "wins": len(wins),
+            "losses": len(losses),
+            "win_rate": round(len(wins) / len(closed) * 100, 1) if closed else None,
+            "total_r": total_r,
+            "expectancy_r": round(total_r / len(closed), 2) if closed else None,
+            "max_drawdown_r": round(max_dd, 2),
+            "open": [_serialize_trade(t) for t in rows if t.state in ("open", "tp1")],
+            "equity": equity,
+            "by_symbol": [{**v, "win_rate": round(v["wins"] / v["trades"] * 100, 1)} for v in by_symbol.values()],
+            "rule": "only closed trades count; a trade taken without a stop is rejected at the API",
+        },
+    }
+
+
+# ── journal ────────────────────────────────────────────────────────────────
+
+
+@router.get("/journal")
+def list_journal(user: CurrentUser, db: DB):
+    rows = db.scalars(
+        select(JournalEntry).where(JournalEntry.user_id == user.id).order_by(JournalEntry.created_at.desc())
+    ).all()
+    return {
+        "ok": True,
+        "data": {
+            "entries": [
+                {
+                    "id": e.id,
+                    "trade_id": e.trade_id,
+                    "symbol": e.symbol,
+                    "side": e.side,
+                    "setup": e.setup,
+                    "body": e.body,
+                    "created_at": e.created_at,
+                }
+                for e in rows
+            ]
+        },
+    }
+
+
+@router.post("/journal", status_code=201)
+def add_journal(body: JournalIn, user: CurrentUser, db: DB):
+    entry = JournalEntry(
+        id=new_id("jrn"),
+        user_id=user.id,
+        trade_id=body.trade_id,
+        symbol=body.symbol,
+        side=body.side,
+        setup=body.setup,
+        body=body.body,
+        created_at=now_ms(),
+    )
+    db.add(entry)
+    db.flush()
+    return {"ok": True, "data": {"entry": {"id": entry.id, "symbol": entry.symbol, "created_at": entry.created_at}}}
+
+
+# ── alerts ─────────────────────────────────────────────────────────────────
+
+
+@router.get("/alerts")
+def list_alerts(user: CurrentUser, db: DB):
+    # Opening the page evaluates this account's armed levels first, so a level the
+    # market already reached shows as fired immediately instead of at the next sweep.
+    alerts_service.evaluate_once(db, user_id=user.id)
+    rows = db.scalars(select(Alert).where(Alert.user_id == user.id).order_by(Alert.created_at.desc())).all()
+    limit = limits_for(user).alerts
+    return {
+        "ok": True,
+        "data": {
+            "alerts": [
+                {
+                    "id": a.id,
+                    "symbol": a.symbol,
+                    "kind": a.kind,
+                    "level": a.level,
+                    "state": a.state,
+                    "card_id": a.card_id,
+                    "created_at": a.created_at,
+                    "fired_at": a.fired_at,
+                }
+                for a in rows
+            ],
+            "used": len(rows),
+            "limit": limit,
+        },
+    }
+
+
+@router.post("/alerts", status_code=201)
+def create_alert(body: AlertIn, user: CurrentUser, db: DB):
+    limit = limits_for(user).alerts
+    used = db.scalar(select(func.count()).select_from(Alert).where(Alert.user_id == user.id)) or 0
+    if used >= limit:
+        raise ApiError("quota_exceeded", "Alert limit reached for your plan.", {"limit": limit, "used": used})
+    alert = Alert(
+        id=new_id("alr"),
+        user_id=user.id,
+        symbol=market.symbol_info(body.symbol).id,
+        kind=body.kind,
+        level=body.level,
+        state="armed",
+        created_at=now_ms(),
+    )
+    db.add(alert)
+    db.flush()
+    return {"ok": True, "data": {"alert": {"id": alert.id, "symbol": alert.symbol, "level": alert.level}}}
+
+
+@router.delete("/alerts/{alert_id}")
+def delete_alert(alert_id: str, user: CurrentUser, db: DB):
+    alert = db.get(Alert, alert_id)
+    if alert is None or alert.user_id != user.id:
+        raise ApiError("not_found", "Alert not found.")
+    db.delete(alert)
+    return {"ok": True, "data": {"deleted": alert_id}}
+
+
+# ── track record (public) ──────────────────────────────────────────────────
+
+
+@router.get("/track-record")
+def track_record(db: DB, window: str = "all"):
+    grading.sweep_signals(db)
+    if window not in ("7d", "30d", "all"):
+        raise ApiError("bad_request", "window must be one of 7d, 30d, all")
+    return {"ok": True, "data": grading.track_record(db, window)}

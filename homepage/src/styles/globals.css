@@ -1,0 +1,7186 @@
+@import "tailwindcss";
+@import "./theme.css";
+@import "./deck.css";
+@import "./desk3.css";
+@import "./theme-light.generated.css";
+
+/* ============================================================
+   SABAY Analytics — design system
+   Warm graphite, ivory type, one champagne accent.
+   ============================================================ */
+
+@theme {
+  /* Ink — warm graphite, not pure black */
+  --color-ink-950: #0b0e13;
+  --color-ink-900: #181d26;
+  --color-ink-850: #1e242e;
+  --color-ink-800: #2b3440;
+  --color-ink-700: #2e3742;
+  --color-ink-600: #7c8794;
+  --color-ink-500: #98a3b0;
+  --color-ink-400: #a6b1bd;
+  --color-ink-300: #ccd3db;
+  --color-ink-200: #e4e9ef;
+  --color-ink-100: #f2f5f9;
+  --color-ink-50: #f7f8fb;
+
+  /* Signal — a restrained emerald, reserved for market direction */
+  --color-jade-200: #c7f5e4;
+  --color-jade-300: #93e9cd;
+  --color-jade-400: #25dca0;
+  --color-jade-500: #2bbe93;
+  --color-jade-600: #1b9b77;
+  --color-jade-700: #14785c;
+
+  /* Champagne — the brand accent */
+  --color-gold-200: #fff4c2;
+  --color-gold-300: #ffe066;
+  --color-gold-400: #f0b90b;
+  --color-gold-500: #d4a017;
+  --color-gold-600: #a67c00;
+  --color-gold-700: #7a5c00;
+
+  /* Bitcoin amber */
+  --color-btc-300: #ffd39a;
+  --color-btc-400: #f9ab4b;
+  --color-btc-500: #f7931a;
+  --color-btc-600: #cf6f00;
+
+  /* Market semantics */
+  --color-bull-400: #6fe0ba;
+  --color-bull-500: #2bbe93;
+  --color-bear-200: #ffc9ce;
+  --color-bear-300: #ffa8b0;
+  --color-bear-400: #ff6b7d;
+  --color-bear-500: #ef6470;
+  --color-warn-300: #fbdcab;
+  --color-warn-400: #f7c98a;
+  --color-warn-500: #ff9f43;
+  --color-info-500: #4aa3ff;
+  --color-violet-500: #a06bff;
+
+  --radius-xs: 5px;
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-2xl: 20px;
+
+  /* next/font variables are --font-ui-face / --font-mono-face / --font-display-face.
+     Declaring --font-sans: var(--font-sans) was a self-reference, so the browser
+     silently fell back to the system font and small mono text looked soft. */
+  --font-sans: var(--font-ui-face), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-mono-face), ui-monospace, "SF Mono", Consolas, monospace;
+  --font-display: var(--font-display-face), var(--font-ui-face), ui-sans-serif, system-ui, sans-serif;
+
+  --ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-glide: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+:root {
+  color-scheme: dark;
+  --surface-0: #0b0e13;
+  --surface-1: #090d14;
+  --surface-2: #0e131c;
+  --surface-3: #151b26;
+  /* Navy family: the reference alternates black with a deep blue-black. */
+  --surface-navy: #0b0e13;
+  --surface-navy-soft: #0b1120;
+  --hero-base: #0b0e13;
+  --hairline: rgba(255, 255, 255, 0.085);
+  --hairline-strong: rgba(255, 255, 255, 0.16);
+  --hairline-soft: rgba(255, 255, 255, 0.05);
+  --glow-jade: rgba(37, 220, 160, 0.2);
+  --glow-gold: rgba(240, 185, 11, 0.2);
+  --glow-btc: rgba(247, 147, 26, 0.18);
+  --panel-top: rgba(255, 255, 255, 0.07);
+}
+
+* {
+  border-color: var(--hairline);
+}
+
+/* The auth pages sit on paper rather than the night field: every hairline in
+   that subtree switches to ink so borders read as printed rules, not blue. */
+.auth-paper {
+  --hairline: rgba(22, 23, 15, 0.12);
+  --hairline-strong: rgba(22, 23, 15, 0.22);
+  --hairline-soft: rgba(22, 23, 15, 0.06);
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 96px;
+  /*
+   * Do NOT set -webkit-font-smoothing: antialiased here.
+   *
+   * It forces grayscale anti-aliasing, which on a standard-DPI Windows panel
+   * renders light-on-dark text noticeably soft - it was the reason the desk's
+   * small labels read as "blurry" rather than crisp. Leaving the property at
+   * the platform default keeps ClearType subpixel rendering on Windows, which
+   * is the sharpest output for this ground colour.
+   */
+  text-rendering: optimizeLegibility;
+}
+
+:where(a, button, input, select, textarea, [tabindex], tr) {
+  scroll-margin-top: 88px;
+  scroll-margin-bottom: 24px;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+body {
+  background:
+    radial-gradient(120% 62% at 78% -10%, rgba(240, 185, 11, 0.075), transparent 62%),
+    radial-gradient(70% 52% at 94% 6%, rgba(160, 107, 255, 0.10), transparent 60%),
+    radial-gradient(64% 46% at 8% 34%, rgba(37, 220, 160, 0.06), transparent 60%),
+    radial-gradient(86% 48% at 6% 2%, rgba(74, 163, 255, 0.055), transparent 58%),
+    var(--surface-0);
+  color: var(--color-ink-100);
+  font-family: var(--font-sans);
+  /* 16px base keeps every px size in the components on the same ramp. */
+  font-size: 16px;
+  line-height: 1.55;
+  font-feature-settings: "ss01" 1, "cv01" 1;
+  overflow-x: clip;
+}
+
+::selection {
+  background: rgba(240, 185, 11, 0.26);
+  color: var(--text-1);
+}
+
+/* ------------------------------------------------------------
+   Atmosphere — two faint lamps and a measured grid.
+   ------------------------------------------------------------ */
+.ambient-field {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background:
+    radial-gradient(60rem 44rem at 82% -18%, rgba(198, 164, 103, 0.07), transparent 66%),
+    radial-gradient(50rem 40rem at 4% -10%, rgba(37, 220, 160, 0.045), transparent 64%);
+}
+
+.ambient-grid {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background-image:
+    linear-gradient(to right, rgba(var(--overlay-rgb), 0.018) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(var(--overlay-rgb), 0.018) 1px, transparent 1px);
+  background-size: 72px 72px;
+  mask-image: radial-gradient(ellipse 90% 52% at 50% 0%, #000 8%, transparent 74%);
+}
+
+.grain::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0.014;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* ------------------------------------------------------------
+   Surfaces — matte panels with a single, honest hairline.
+   ------------------------------------------------------------ */
+.surface {
+  position: relative;
+  background:
+    linear-gradient(180deg, rgba(var(--overlay-rgb), 0.028), rgba(var(--overlay-rgb), 0.005) 42%, transparent),
+    var(--surface-1);
+  border: 1px solid var(--hairline);
+  box-shadow:
+    inset 0 1px 0 0 rgba(var(--overlay-rgb), 0.065),
+    0 18px 40px -38px rgba(0, 0, 0, 0.9);
+}
+
+.surface-raised {
+  position: relative;
+  background:
+    linear-gradient(180deg, rgba(var(--overlay-rgb), 0.04), rgba(var(--overlay-rgb), 0.008) 52%, transparent),
+    var(--surface-2);
+  border: 1px solid var(--hairline-strong);
+  box-shadow:
+    inset 0 1px 0 0 rgba(var(--overlay-rgb), 0.06),
+    0 22px 48px -32px rgba(0, 0, 0, 0.95);
+}
+
+.slab {
+  position: relative;
+  background:
+    radial-gradient(120% 90% at 50% -20%, rgba(158, 200, 240, 0.045), transparent 62%),
+    linear-gradient(180deg, rgba(var(--overlay-rgb), 0.028), transparent 140px),
+    var(--surface-1);
+  border: 1px solid var(--hairline);
+  box-shadow:
+    inset 0 1px 0 0 rgba(var(--overlay-rgb), 0.07),
+    0 1px 0 0 rgba(0, 0, 0, 0.5),
+    0 34px 70px -52px rgba(0, 0, 0, 1);
+}
+
+.well {
+  background: rgba(0, 0, 0, 0.24);
+  border: 1px solid var(--hairline-soft);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.3);
+}
+
+.press-3d {
+  transition:
+    transform 240ms var(--ease-soft),
+    box-shadow 240ms var(--ease-soft),
+    border-color 200ms var(--ease-soft),
+    background-color 200ms var(--ease-soft);
+}
+
+.press-3d:hover {
+  transform: translateY(-1px);
+}
+
+.press-3d:active {
+  transform: translateY(0) scale(0.997);
+}
+
+.edge-light::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(235, 216, 178, 0.24),
+    rgba(var(--overlay-rgb), 0.32),
+    rgba(37, 220, 160, 0.16),
+    transparent
+  );
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.lift {
+  transition:
+    transform 260ms var(--ease-soft),
+    box-shadow 260ms var(--ease-soft),
+    border-color 200ms var(--ease-soft);
+}
+
+.lift:hover {
+  transform: translateY(-2px);
+  border-color: rgba(var(--overlay-rgb), 0.13);
+  box-shadow:
+    0 1px 0 0 rgba(var(--overlay-rgb), 0.07) inset,
+    0 26px 46px -30px rgba(0, 0, 0, 1);
+}
+
+/* ------------------------------------------------------------
+   Typography helpers
+   ------------------------------------------------------------ */
+.text-balance {
+  text-wrap: balance;
+}
+
+.font-display {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -0.035em;
+}
+
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-ink-500);
+}
+
+.eyebrow::before {
+  content: "";
+  width: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--color-gold-400);
+  opacity: 0.85;
+}
+
+.display-xl {
+  font-family: var(--font-display);
+  font-size: clamp(2.85rem, 6vw, 4.9rem);
+  font-weight: 600;
+  line-height: 0.99;
+  letter-spacing: -0.045em;
+}
+
+.display-lg {
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 3.8vw, 3.15rem);
+  font-weight: 600;
+  line-height: 1.04;
+  letter-spacing: -0.038em;
+}
+
+.index-label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  color: var(--color-ink-500);
+}
+
+.grid-paper {
+  background-image:
+    linear-gradient(to right, rgba(var(--overlay-rgb), 0.024) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(var(--overlay-rgb), 0.024) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+/* ------------------------------------------------------------
+   Focus & scrollbar
+   ------------------------------------------------------------ */
+/* One focus ring for the whole product.
+   - `var(--accent)` is theme-aware: champagne on night, deep gold on paper, so
+     the ring clears the 3:1 non-text contrast floor in both themes. The old
+     literal --color-gold-400 was 1.6:1 on paper.
+   - No border-radius here: an outline already follows the element's own
+     radius, and forcing 6px rounded a focused pill into a rectangle.
+   - Unlayered and outside @layer, so Tailwind's `outline-none` utilities
+     cannot suppress it. */
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+:where(button, [role="button"], summary):not(:disabled) {
+  cursor: pointer;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(var(--overlay-rgb), 0.08);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(var(--overlay-rgb), 0.15);
+  background-clip: content-box;
+}
+
+/* ------------------------------------------------------------
+   Motion primitives
+   ------------------------------------------------------------ */
+@keyframes pulse-ring {
+  0% {
+    transform: scale(0.85);
+    opacity: 0.55;
+  }
+  70% {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes shimmer {
+  from {
+    background-position: -200% 0;
+  }
+  to {
+    background-position: 200% 0;
+  }
+}
+
+.skeleton {
+  background: linear-gradient(
+    90deg,
+    rgba(var(--overlay-rgb), 0.025) 25%,
+    rgba(var(--overlay-rgb), 0.06) 37%,
+    rgba(var(--overlay-rgb), 0.025) 63%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.7s linear infinite;
+}
+
+.live-dot {
+  position: relative;
+}
+.live-dot::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  animation: pulse-ring 2.6s var(--ease-soft) infinite;
+}
+
+/* ------------------------------------------------------------
+   Sector chips — flat, tinted marks (no bevels, no gloss)
+   ------------------------------------------------------------ */
+.coin {
+  display: inline-grid;
+  place-items: center;
+  border-radius: 999px;
+  border: 1px solid rgba(var(--overlay-rgb), 0.1);
+  background: var(--surface-2);
+  color: var(--color-ink-300);
+}
+
+.coin.fx {
+  border-color: rgba(37, 220, 160, 0.3);
+  background: rgba(37, 220, 160, 0.08);
+  color: #93e9cd;
+}
+
+.coin-btc {
+  border-color: rgba(247, 147, 26, 0.3);
+  background: rgba(247, 147, 26, 0.08);
+  color: #ffd39a;
+}
+
+.coin-gold {
+  border-color: rgba(240, 185, 11, 0.3);
+  background: rgba(240, 185, 11, 0.08);
+  color: #ffe066;
+}
+
+.coin.energy {
+  border-color: rgba(255, 145, 92, 0.28);
+  background: rgba(255, 145, 92, 0.08);
+  color: #ffb08a;
+}
+
+/* ------------------------------------------------------------
+   Reveal on scroll
+   ------------------------------------------------------------ */
+/* Reveal is driven entirely by CSS scroll-driven animations. Nothing writes an
+   attribute from outside React, so there is no hydration mismatch to race, and
+   no JavaScript runs for this effect at all.
+
+   Browsers without scroll-driven animation support simply see the element in
+   its final state, which is the correct fallback: content is never hidden
+   behind a feature the browser does not have. */
+@supports (animation-timeline: view()) {
+  [data-reveal] {
+    animation: reveal-rise linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 42%;
+    animation-delay: var(--reveal-delay, 0ms);
+  }
+
+  /* The hero is above the fold on load and must never wait for a scroll that
+     may not happen. Everything below it animates on entry. */
+  section:first-of-type [data-reveal] {
+    animation: none;
+  }
+}
+
+@keyframes reveal-rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* The legacy attribute path is kept for the reduced-motion rule below and for
+   any element a script has already marked revealed. */
+[data-reveal][data-revealed] {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-reveal] {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}
+
+@layer utilities {
+  @keyframes mark-settle {
+    0%,
+    100% {
+      transform: translateY(0) scale(1);
+      opacity: 1;
+    }
+    50% {
+      transform: translateY(-3px) scale(1.03);
+      opacity: 0.9;
+    }
+  }
+
+  @keyframes breathe {
+    0%,
+    100% {
+      opacity: 0.3;
+      transform: scale(0.92);
+    }
+    50% {
+      opacity: 0.55;
+      transform: scale(1.08);
+    }
+  }
+
+  @keyframes bar-sweep {
+    0%,
+    100% {
+      opacity: 0.3;
+    }
+    50% {
+      opacity: 0.75;
+    }
+  }
+
+  @keyframes fade-slide-in {
+    from {
+      opacity: 0;
+      transform: translateY(-2px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  [data-reveal] {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+  .live-dot::after,
+  .skeleton,
+  .animate-spin {
+    animation: none !important;
+  }
+  .lift:hover,
+  .press-3d:hover {
+    transform: none;
+  }
+  /* The scan panel's beam is decoration: with motion turned off the panel still
+     reports the stage and the clock, it just stops sweeping. */
+  [data-scan-beam] {
+    animation: none !important;
+    opacity: 0.45;
+    width: 100%;
+  }
+}
+
+/* ------------------------------------------------------------
+   Reference surface classes
+   ------------------------------------------------------------
+   Visual primitives taken from the reference design: a raised card with a
+   hairline that lights on hover, a pill eyebrow, a softened icon tile, the
+   glass panel, a shimmer gradient for emphasised words, and the fine grid.
+   These are additive — nothing above depends on them.
+   ------------------------------------------------------------ */
+
+.lp-card {
+  position: relative;
+  border-radius: 1.25rem;
+  background: linear-gradient(rgba(var(--overlay-rgb), 0.043), rgba(var(--overlay-rgb), 0.016) 60%);
+  border: 1px solid rgba(var(--overlay-rgb), 0.078);
+  box-shadow: 0 10px 34px -18px #000000d9;
+  transition:
+    transform 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.35s,
+    background 0.35s;
+  will-change: transform;
+}
+
+/* Top hairline that appears on hover. */
+.lp-card::after {
+  content: "";
+  position: absolute;
+  inset: 0 12% auto;
+  height: 1px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #0000, rgba(var(--overlay-rgb), 0.549), #0000);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.35s;
+}
+
+.lp-card:hover {
+  background: linear-gradient(rgba(var(--overlay-rgb), 0.071), rgba(var(--overlay-rgb), 0.020) 60%);
+  transform: translateY(-6px);
+  box-shadow:
+    0 28px 60px -24px #000000e6,
+    0 0 40px -18px rgba(var(--overlay-rgb), 0.122);
+}
+
+.lp-card:hover::after {
+  opacity: 1;
+}
+
+.lp-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.32rem 0.9rem;
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
+  border-radius: 9999px;
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--accent) 12%, transparent), color-mix(in srgb, var(--accent) 4%, transparent));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 6px 18px -10px color-mix(in srgb, var(--accent) 45%, transparent);
+  backdrop-filter: blur(6px);
+  color: var(--accent-ink);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.lp-icon {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 1px solid rgba(var(--overlay-rgb), 0.141);
+  border-radius: 0.875rem;
+  background: linear-gradient(160deg, rgba(var(--overlay-rgb), 0.141), rgba(var(--overlay-rgb), 0.039));
+  box-shadow: inset 0 1px rgba(var(--overlay-rgb), 0.122);
+  color: #fff;
+  transition:
+    transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 0.35s;
+}
+
+.lp-card:hover .lp-icon {
+  transform: scale(1.08) rotate(-4deg);
+  box-shadow:
+    inset 0 1px rgba(var(--overlay-rgb), 0.149),
+    0 6px 22px -8px rgba(var(--overlay-rgb), 0.251);
+}
+
+.glass {
+  border: 1px solid rgba(var(--overlay-rgb), 0.078);
+  background: #0f0f0fb8;
+  backdrop-filter: blur(16px);
+  box-shadow: 0 20px 50px -20px #000000b3;
+}
+
+.glass-navy {
+  border: 1px solid rgba(var(--overlay-rgb), 0.078);
+  background: #0d1220d1;
+  backdrop-filter: blur(16px);
+  box-shadow: 0 20px 50px -20px #000000b3;
+}
+
+.text-shimmer {
+  color: transparent;
+  background: linear-gradient(110deg, #ffffff 16%, #cfe2f5 38%, #ffffff 52%, #b9cfe6 66%, #ffffff 84%) 0 0 / 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation: 5.5s ease-in-out infinite lpShimmer;
+}
+
+@keyframes lpShimmer {
+  0% {
+    background-position: 120% 0;
+  }
+  100% {
+    background-position: -120% 0;
+  }
+}
+
+/* The hero's second phrase.
+
+   `.text-shimmer` clips a gradient to the glyphs, which is beautiful when it
+   paints and invisible when it does not: the fill is transparent and the only
+   colour comes from the clipped background. A software-rendered browser (and
+   some GPU driver paths) drops that paint entirely, which silently deletes the
+   second half of the headline. This keeps the gentle sheen but paints the
+   letters themselves, so the words are never lost. */
+.hero-sheen {
+  /* paint-safe warm accent: solid colour carries the letters, the amber glow
+     is decoration only, so a dropped shadow can never erase the words */
+  color: var(--accent);
+  animation: hero-sheen 6s ease-in-out infinite;
+}
+
+@keyframes hero-sheen {
+  0%,
+  100% {
+    opacity: 1;
+    text-shadow: 0 0 0 rgba(240, 185, 11, 0);
+  }
+  50% {
+    opacity: 0.92;
+    text-shadow: 0 0 26px rgba(240, 185, 11, 0.4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-sheen {
+    animation: none;
+  }
+}
+
+.grid-bg {
+  background-image:
+    linear-gradient(rgba(var(--overlay-rgb), 0.039) 1px, #0000 1px),
+    linear-gradient(90deg, rgba(var(--overlay-rgb), 0.039) 1px, #0000 1px);
+  background-size: 44px 44px;
+}
+
+/* The reference hero: a deep navy base with a teal bloom high on the right,
+   fading to near-black at the bottom. */
+.hero-field {
+  background:
+    radial-gradient(120% 82% at 72% 10%, rgba(240, 185, 11, 0.17) 0%, rgba(120, 96, 56, 0.12) 34%, transparent 66%),
+    radial-gradient(90% 60% at 4% 0%, rgba(240, 185, 11, 0.06), transparent 58%),
+    var(--hero-base);
+}
+
+/* Underline that draws itself in under an emphasised heading word. */
+.lp-underline {
+  position: relative;
+  display: inline-block;
+}
+
+.lp-underline::after {
+  content: "";
+  position: absolute;
+  bottom: -0.18em;
+  left: 8%;
+  right: 8%;
+  height: 2px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #0000, rgba(var(--overlay-rgb), 0.800), #0000);
+  transform: scaleX(0);
+  transform-origin: 50%;
+  transition: transform 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.25s;
+}
+
+.lp-underline.is-drawn::after,
+[data-revealed] .lp-underline::after,
+.animate-rise .lp-underline::after {
+  transform: scaleX(1);
+}
+
+/* Where the browser supports scroll-driven animation, the reveal attribute is
+   never written — so draw the rule in as soon as the element is scrolled into
+   range, using the same timeline as the reveal. */
+@supports (animation-timeline: view()) {
+  .lp-underline::after {
+    animation: lp-underline-draw linear both;
+    animation-timeline: view();
+    animation-range: entry 20% entry 70%;
+  }
+}
+
+@keyframes lp-underline-draw {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+/* ════════════════════════════════════════════════════════════════
+   3D scroll stage
+   ════════════════════════════════════════════════════════════════
+
+   Real scroll-linked depth rather than a one-shot entrance.
+
+   Every effect here is a CSS scroll-driven animation, so the browser runs it
+   on the compositor: no listener, no re-render, no hydration concern, and no
+   work on the main thread while the user scrolls. `animation-timeline` is the
+   only dependency; browsers without it fall through to the resting state,
+   which is the correct-looking fallback rather than a broken one.
+
+   Two axes of depth are combined:
+
+     1. TRAVEL — layers move at different speeds as the section crosses the
+        viewport (`--par` sets the strength, larger = nearer the camera).
+     2. LIFT — the whole card rotates out of the floor plane toward the
+        reader, pivoting at its own centre.
+
+   Because travel and lift both write `transform`, they cannot share an
+   element. `.par` wraps `.lift` everywhere: the outer box translates, the
+   inner box rotates. That is the whole reason for the two-class split.
+   ════════════════════════════════════════════════════════════════ */
+
+/* ── the ground plane ────────────────────────────────────────────
+   A faint perspective grid that scrolls under the content. Its vanishing
+   point sits above the fold, so lines fan out downward like a floor. */
+.depth-ground {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  perspective: 620px;
+  perspective-origin: 50% 8%;
+  mask-image: radial-gradient(ellipse 70% 60% at 50% 15%, #000 8%, transparent 72%);
+  -webkit-mask-image: radial-gradient(ellipse 70% 60% at 50% 15%, #000 8%, transparent 72%);
+}
+
+.depth-ground::before {
+  content: "";
+  position: absolute;
+  inset: -55% -30%;
+  background-image:
+    linear-gradient(to right, rgba(158, 200, 240, 0.14) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(158, 200, 240, 0.11) 1px, transparent 1px);
+  background-size: 74px 74px;
+  transform: rotateX(66deg);
+  transform-origin: 50% 0;
+}
+
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .depth-ground::before {
+      animation: depth-ground-crawl linear both;
+      animation-timeline: view();
+      animation-range: cover 0% cover 100%;
+    }
+  }
+}
+
+@keyframes depth-ground-crawl {
+  from {
+    transform: rotateX(66deg) translate3d(0, 0, 0);
+  }
+  to {
+    transform: rotateX(66deg) translate3d(0, 148px, 0);
+  }
+}
+
+/* ── travel: parallax layers ────────────────────────────────────
+   `--par` is the amount of movement in px across the full traverse.
+   Positive values trail the scroll (they read as far away); the default is
+   a gentle drift. Set it per instance so a stack of three layers at
+   --par 90 / 40 / 14 reads as three distinct distances. */
+.par {
+  transform: translate3d(0, 0, 0);
+}
+
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .par {
+      animation: par-travel linear both;
+      animation-timeline: view();
+      animation-range: cover 0% cover 100%;
+      will-change: transform;
+    }
+  }
+}
+
+@keyframes par-travel {
+  from {
+    transform: translate3d(0, calc(var(--par, 30) * 1px), 0);
+  }
+  to {
+    transform: translate3d(0, calc(var(--par, 30) * -1px), 0);
+  }
+}
+
+/* ── lift: the card rises out of the floor ──────────────────────
+   Replaces the old one-shot entrance. The card is now driven by its whole
+   traverse, so it keeps turning while it is on screen instead of finishing
+   the motion in the first 34% and then sitting dead.
+
+   `transform-origin: 50% 100%` puts the hinge at the bottom edge, which makes
+   the rotation read as standing up rather than spinning in place. */
+.lift {
+  transform-origin: 50% 100%;
+  backface-visibility: hidden;
+}
+
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .lift {
+      animation: lift-rise linear both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 46%;
+      will-change: transform, opacity;
+    }
+
+    /* Neighbouring cards lean against each other so a row opens like a fan
+       instead of every card tilting the same way. */
+    .lift:nth-child(even) {
+      animation-name: lift-rise-alt;
+    }
+
+    /* Wide bands get a shallower, slower turn: a 1400px panel at 9° looks
+       broken, the same angle on a 260px card looks dimensional. */
+    .lift-wide {
+      animation-name: lift-wide;
+      animation-range: entry 0% cover 38%;
+      transform-origin: 50% 100%;
+    }
+  }
+}
+
+@keyframes lift-rise {
+  from {
+    opacity: 0.15;
+    transform: perspective(1300px) rotateX(11deg) rotateY(-6deg) translate3d(0, 54px, -110px)
+      scale(0.93);
+    filter: blur(3px);
+  }
+  55% {
+    filter: blur(0);
+  }
+  to {
+    opacity: 1;
+    transform: perspective(1300px) rotateX(0deg) rotateY(0deg) translate3d(0, 0, 0) scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes lift-rise-alt {
+  from {
+    opacity: 0.15;
+    transform: perspective(1300px) rotateX(11deg) rotateY(6deg) translate3d(0, 54px, -110px)
+      scale(0.93);
+    filter: blur(3px);
+  }
+  55% {
+    filter: blur(0);
+  }
+  to {
+    opacity: 1;
+    transform: perspective(1300px) rotateX(0deg) rotateY(0deg) translate3d(0, 0, 0) scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes lift-wide {
+  from {
+    opacity: 0.15;
+    transform: perspective(1700px) rotateX(5deg) translate3d(0, 44px, -70px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: perspective(1700px) rotateX(0deg) translate3d(0, 0, 0) scale(1);
+  }
+}
+
+/* ── hero: the copy settles back as you leave ─────────────────────
+   The hero is the only block pinned to the scroll root, because it is
+   already on screen at load and `view()` would start it mid-animation. */
+.depth-hero {
+  transform-origin: 50% 0%;
+}
+
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .depth-hero {
+      animation: hero-sink linear both;
+      animation-timeline: scroll(root block);
+      animation-range: 0 78vh;
+    }
+  }
+}
+
+@keyframes hero-sink {
+  from {
+    opacity: 1;
+    transform: perspective(1400px) rotateX(0deg) translate3d(0, 0, 0) scale(1);
+    filter: blur(0);
+  }
+  to {
+    opacity: 0.32;
+    transform: perspective(1400px) rotateX(5deg) translate3d(0, -46px, -120px) scale(0.955);
+    filter: blur(2.5px);
+  }
+}
+
+/* ── pointer tilt ────────────────────────────────────────────────
+   The one piece that needs JS, because it tracks a pointer rather than
+   scroll. Vanilla listener on the element itself; the maths is written
+   straight to custom properties so no React state is touched. */
+.tilt3d {
+  --tilt-x: 0deg;
+  --tilt-y: 0deg;
+  --tilt-z: 0px;
+  transform: perspective(900px) rotateX(var(--tilt-x)) rotateY(var(--tilt-y))
+    translate3d(0, 0, var(--tilt-z));
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  transform-style: preserve-3d;
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .tilt3d:hover {
+    --tilt-z: 14px;
+    transition-duration: 0.16s;
+  }
+}
+
+/* ── reduced motion ─────────────────────────────────────────────
+   Every block above is decoration. With the preference set, each layer is
+   pinned to its settled state: no travel, no rotation, no blur, full
+   opacity. The page keeps its hierarchy and loses only the movement. */
+@media (prefers-reduced-motion: reduce) {
+  .par,
+  .lift,
+  .lift-wide,
+  .depth-hero,
+  .depth-ground::before,
+  .tilt3d {
+    animation: none !important;
+    transform: none !important;
+    filter: none !important;
+    opacity: 1 !important;
+  }
+
+  .tilt3d {
+    --tilt-x: 0deg;
+    --tilt-y: 0deg;
+    --tilt-z: 0px;
+  }
+}
+
+/* ------------------------------------------------------------
+   Engine flow — a pipeline that visibly walks itself
+   ------------------------------------------------------------
+   Seven rules light in sequence on one shared 8.4s loop. Each card's delay is
+   its index times the beat, so the order is the engine's own order. The whole
+   figure holds still for the last beat, which lets the eye land on the result
+   before it starts again.
+   ------------------------------------------------------------ */
+
+.flow-card {
+  --beat: 1.2s;
+  --step-index: 0;
+  animation: flow-pulse calc(var(--beat) * 7) linear infinite;
+  animation-delay: calc(var(--beat) * var(--step-index));
+}
+
+/* Three states per card: dark → lit at the edge → settled. Written as one
+   keyframe pair per state so the mid-point (the "reading now") is the brightest
+   moment, which is what makes the walk legible. */
+@keyframes flow-pulse {
+  0% {
+    border-color: rgba(var(--overlay-rgb), 0.071);
+    background-color: rgba(var(--overlay-rgb), 0.020);
+    box-shadow: none;
+  }
+  2.5% {
+    border-color: #d4a01766;
+    background-color: #d4a01714;
+    box-shadow: 0 0 0 1px #d4a01733, 0 8px 24px -14px #d4a01755;
+  }
+  9% {
+    border-color: #d4a01733;
+    background-color: rgba(var(--overlay-rgb), 0.027);
+    box-shadow: 0 0 0 1px #d4a01714;
+  }
+  14% {
+    border-color: rgba(var(--overlay-rgb), 0.071);
+    background-color: rgba(var(--overlay-rgb), 0.020);
+    box-shadow: none;
+  }
+  100% {
+    border-color: rgba(var(--overlay-rgb), 0.071);
+    background-color: rgba(var(--overlay-rgb), 0.020);
+    box-shadow: none;
+  }
+}
+
+/* The dot brightens with its card, so the row scans as a progress light. */
+.flow-card .flow-dot {
+  animation: flow-dot calc(var(--beat) * 7) linear infinite;
+  animation-delay: calc(var(--beat) * var(--step-index));
+}
+
+@keyframes flow-dot {
+  0%,
+  2% {
+    background-color: rgba(var(--overlay-rgb), 0.200);
+    box-shadow: none;
+  }
+  4% {
+    background-color: #d4a017;
+    box-shadow: 0 0 0 3px #d4a0172e;
+  }
+  10%,
+  100% {
+    background-color: rgba(var(--overlay-rgb), 0.200);
+    box-shadow: none;
+  }
+}
+
+/* The weight bar fills as its step is read, then settles back. */
+.flow-bar {
+  transform-origin: left center;
+  animation: flow-bar calc(var(--beat) * 7) linear infinite;
+  animation-delay: calc(var(--beat) * var(--step-index, 0));
+}
+
+/* The bar's own width is set inline from the real weight; the animation only
+   scales it between faint and full so the number stays readable either way. */
+@keyframes flow-bar {
+  0%,
+  2% {
+    opacity: 0.45;
+  }
+  5% {
+    opacity: 1;
+  }
+  10%,
+  100% {
+    opacity: 0.45;
+  }
+}
+
+/* Arrows point the direction of travel and breathe a beat behind the card
+   they follow. */
+.flow-arrow,
+.flow-arrow-down {
+  animation: flow-arrow calc(var(--beat, 1.2s) * 7) linear infinite;
+}
+
+@keyframes flow-arrow {
+  0%,
+  3% {
+    opacity: 0.85;
+    transform: translateX(0);
+  }
+  6% {
+    opacity: 1;
+    transform: translateX(3px);
+  }
+  12%,
+  100% {
+    opacity: 0.85;
+    transform: translateX(0);
+  }
+}
+
+.flow-arrow-down {
+  animation-name: flow-arrow-down;
+}
+
+@keyframes flow-arrow-down {
+  0%,
+  3% {
+    opacity: 0.55;
+    transform: translateY(0);
+  }
+  6% {
+    opacity: 1;
+    transform: translateY(3px);
+  }
+  12%,
+  100% {
+    opacity: 0.55;
+    transform: translateY(0);
+  }
+}
+
+/* Nothing here may run for a reader who asked it not to. */
+@media (prefers-reduced-motion: reduce) {
+  .flow-card,
+  .flow-card .flow-dot,
+  .flow-bar,
+  .flow-arrow,
+  .flow-arrow-down {
+    animation: none !important;
+  }
+
+  .flow-card {
+    border-color: rgba(var(--overlay-rgb), 0.071);
+    background-color: rgba(var(--overlay-rgb), 0.020);
+  }
+
+  .flow-card .flow-dot {
+    background-color: rgba(var(--overlay-rgb), 0.200);
+  }
+
+  .flow-bar {
+    opacity: 0.7;
+  }
+
+  .flow-arrow,
+  .flow-arrow-down {
+    opacity: 0.7;
+  }
+}
+
+/* ================================================================
+   Engine flow -- four stations on one perspective plane
+   ================================================================
+
+   Every station is a card on a shared plane that leans away from the viewer.
+   At rest a station is dim and pushed back. When its stage arrives it lifts
+   toward the viewer (translateZ), rolls upright (rotateX to 0), warms to
+   ice-blue, and a scan line crosses its face. One transform per stage, so the
+   sequence reads as a single movement forward.
+
+   Palette is cold: glacial blue on near-black steel.
+   ================================================================ */
+
+@media (max-width: 639px) {
+  .fx-stage[style*="min-height"] {
+    min-height: 96px !important;
+  }
+}
+
+.fx-section {
+  --fx-ice: #9ec8f0;
+  --fx-ice-dim: #5f7d9c;
+  --fx-line: rgba(var(--overlay-rgb), 0.075);
+  --fx-ink: #6b7d90;
+  --fx-ink-2: #8fa4bd;
+  background: linear-gradient(180deg, #05070a 0%, #070a0f 45%, #05070a 100%);
+}
+
+.fx-field {
+  background-image:
+    linear-gradient(to right, rgba(var(--overlay-rgb), 0.028) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(var(--overlay-rgb), 0.028) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask-image: radial-gradient(ellipse 72% 62% at 50% 38%, #000 20%, transparent 78%);
+}
+
+.fx-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  border: 1px solid var(--fx-line);
+  border-radius: 9999px;
+  background: rgba(var(--overlay-rgb), 0.03);
+  padding: 0.3rem 0.7rem;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--fx-ink-2);
+}
+
+/* -- the plane --------------------------------------------------- */
+
+.fx-plane {
+  perspective: 1500px;
+  perspective-origin: 50% 42%;
+  transform-style: preserve-3d;
+}
+
+/* -- a station --------------------------------------------------- */
+
+.fx-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  border: 1px solid var(--fx-line);
+  background: linear-gradient(168deg, rgba(var(--overlay-rgb), 0.038), rgba(var(--overlay-rgb), 0.008) 58%);
+  padding: 0.85rem;
+  transform: perspective(1200px) rotateX(7deg) translateZ(-16px) scale(0.985);
+  transform-origin: 50% 100%;
+  transform-style: preserve-3d;
+  box-shadow:
+    inset 0 1px 0 rgba(var(--overlay-rgb), 0.05),
+    0 22px 44px -34px #000;
+  transition:
+    transform 900ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 700ms ease,
+    box-shadow 900ms ease,
+    background 700ms ease;
+}
+
+/* Live: step out of the plane and stand up. */
+.fx-stage.is-live {
+  transform: perspective(1200px) rotateX(0deg) translateZ(34px) scale(1.018);
+  border-color: rgba(158, 200, 240, 0.42);
+  background: linear-gradient(168deg, rgba(158, 200, 240, 0.1), rgba(158, 200, 240, 0.018) 60%);
+  box-shadow:
+    inset 0 1px 0 rgba(var(--overlay-rgb), 0.16),
+    0 0 0 1px rgba(158, 200, 240, 0.1),
+    0 34px 60px -34px rgba(90, 140, 200, 0.55);
+}
+
+/* Done: settled, cooler, no lift. */
+.fx-stage.is-done {
+  transform: perspective(1200px) rotateX(0deg) translateZ(0) scale(1);
+  border-color: rgba(158, 200, 240, 0.17);
+  background: linear-gradient(168deg, rgba(var(--overlay-rgb), 0.028), rgba(var(--overlay-rgb), 0.006) 58%);
+}
+
+/* A scan line crosses the live station's face. */
+.fx-stage.is-live::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(158, 200, 240, 0.16) 46%,
+    rgba(200, 228, 255, 0.3) 50%,
+    rgba(158, 200, 240, 0.16) 54%,
+    transparent 100%
+  );
+  background-size: 100% 200%;
+  animation: fx-scan 2.1s ease-in-out infinite;
+  pointer-events: none;
+  mix-blend-mode: screen;
+}
+
+@keyframes fx-scan {
+  0% {
+    background-position: 0 -100%;
+    opacity: 0;
+  }
+  18%,
+  82% {
+    opacity: 1;
+  }
+  100% {
+    background-position: 0 200%;
+    opacity: 0;
+  }
+}
+
+/* -- station internals ------------------------------------------- */
+
+.fx-icon {
+  color: var(--fx-ink);
+  background: rgba(var(--overlay-rgb), 0.04);
+  border: 1px solid var(--fx-line);
+  transition:
+    color 600ms ease,
+    background 600ms ease,
+    border-color 600ms ease,
+    transform 700ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fx-icon.is-live {
+  color: #dcecfb;
+  background: rgba(158, 200, 240, 0.16);
+  border-color: rgba(158, 200, 240, 0.45);
+  transform: translateZ(14px) rotateY(-8deg) scale(1.06);
+}
+
+.fx-icon.is-done {
+  color: var(--fx-ice);
+  background: rgba(158, 200, 240, 0.08);
+  border-color: rgba(158, 200, 240, 0.22);
+}
+
+.fx-n {
+  color: #64727f;
+  transition: color 600ms ease;
+}
+
+.fx-stage.is-live .fx-n {
+  color: var(--fx-ice);
+}
+
+.fx-title {
+  color: #dbe6f2;
+  transition: color 600ms ease;
+}
+
+.fx-stage.is-live .fx-title {
+  color: #fff;
+}
+
+.fx-sub {
+  margin-top: 1px;
+  color: var(--fx-ink);
+}
+
+.fx-foot {
+  margin-top: auto;
+  padding-top: 0.7rem;
+  color: #6f7d8b;
+  transition: color 600ms ease;
+}
+
+.fx-foot.is-live {
+  color: var(--fx-ice);
+}
+
+.fx-foot.is-done {
+  color: var(--fx-ice-dim);
+}
+
+/* the model's scanning bars */
+.fx-bar {
+  background: #2b3540;
+  transform-origin: left center;
+  transition:
+    background 600ms ease,
+    transform 700ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition-delay: calc(var(--i, 0) * 90ms);
+}
+
+.fx-stage.is-live .fx-bar {
+  background: linear-gradient(90deg, rgba(158, 200, 240, 0.85), rgba(158, 200, 240, 0.2));
+  transform: scaleX(1.02);
+}
+
+.fx-stage.is-done .fx-bar {
+  background: rgba(158, 200, 240, 0.3);
+}
+
+/* the rule ticks */
+.fx-rule {
+  color: #74828f;
+  transition:
+    color 500ms ease,
+    transform 600ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition-delay: calc(var(--i, 0) * 60ms);
+}
+
+.fx-rule-dot {
+  background: #2f3a46;
+  transition:
+    background 500ms ease,
+    box-shadow 500ms ease;
+  transition-delay: calc(var(--i, 0) * 60ms);
+}
+
+.fx-stage.is-live .fx-rule,
+.fx-stage.is-done .fx-rule {
+  color: var(--fx-ink-2);
+}
+
+.fx-stage.is-live .fx-rule {
+  transform: translateX(2px);
+}
+
+.fx-stage.is-live .fx-rule-dot,
+.fx-stage.is-done .fx-rule-dot {
+  background: var(--fx-ice);
+}
+
+.fx-stage.is-live .fx-rule-dot {
+  box-shadow: 0 0 0 3px rgba(158, 200, 240, 0.16);
+}
+
+/* -- the debate header ------------------------------------------- */
+
+.fx-label {
+  color: #71808f;
+}
+
+.fx-hair {
+  background: linear-gradient(90deg, rgba(158, 200, 240, 0.28), rgba(var(--overlay-rgb), 0.05));
+}
+
+/* -- a lens ------------------------------------------------------ */
+
+.fx-lens-edge {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 1.5px;
+  border-radius: 14px 14px 0 0;
+  background: linear-gradient(90deg, var(--fx-ice), rgba(158, 200, 240, 0.08));
+  transform-origin: left center;
+  transform: scaleX(0);
+  transition: transform 900ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fx-stage.is-live .fx-lens-edge,
+.fx-stage.is-done .fx-lens-edge {
+  transform: scaleX(1);
+}
+
+.fx-lens-label {
+  color: #71808f;
+  transition: color 600ms ease;
+}
+
+.fx-stage.is-live .fx-lens-label {
+  color: #dcecfb;
+}
+
+.fx-stage.is-done .fx-lens-label {
+  color: var(--fx-ink-2);
+}
+
+.fx-lens-score {
+  color: #5b6875;
+  transition:
+    color 600ms ease,
+    transform 700ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fx-stage.is-live .fx-lens-score {
+  color: #eaf3fd;
+  transform: translateZ(10px);
+}
+
+.fx-stage.is-done .fx-lens-score {
+  color: var(--fx-ice);
+}
+
+.fx-lens-sub {
+  color: #5d6b7a;
+}
+
+.fx-lens-note {
+  color: #7a8896;
+  transition: color 600ms ease;
+}
+
+.fx-stage.is-live .fx-lens-note {
+  color: #c2d3e4;
+}
+
+/* -- the arrow between stations ---------------------------------- */
+
+.fx-arrow-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.55rem 0;
+}
+
+@media (min-width: 1024px) {
+  .fx-arrow-wrap {
+    padding: 0 0.65rem;
+  }
+}
+
+.fx-arrow {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  perspective: 320px;
+}
+
+.fx-arrow-disc {
+  display: grid;
+  place-items: center;
+  width: 23px;
+  height: 23px;
+  border-radius: 9999px;
+  color: #67757f;
+  background: rgba(var(--overlay-rgb), 0.028);
+  border: 1px solid rgba(var(--overlay-rgb), 0.08);
+  transform: rotateX(0) rotateY(0) translateZ(0);
+  transform-style: preserve-3d;
+  transition:
+    transform 800ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 600ms ease,
+    background 600ms ease,
+    border-color 600ms ease,
+    box-shadow 800ms ease;
+}
+
+.fx-arrow.is-active .fx-arrow-disc {
+  color: #e8f3ff;
+  background: rgba(158, 200, 240, 0.16);
+  border-color: rgba(158, 200, 240, 0.5);
+  transform: rotateX(-16deg) rotateY(13deg) translateZ(12px) scale(1.1);
+  box-shadow:
+    0 10px 24px -10px rgba(120, 176, 236, 0.65),
+    inset 0 1px 0 rgba(var(--overlay-rgb), 0.28);
+}
+
+/* -- the verdict ------------------------------------------------- */
+
+.fx-verdict {
+  position: relative;
+  overflow: hidden;
+  margin-top: 0.9rem;
+  border-radius: 14px;
+  border: 1px solid var(--fx-line);
+  background: linear-gradient(168deg, rgba(var(--overlay-rgb), 0.035), rgba(var(--overlay-rgb), 0.006) 60%);
+  padding: 0.95rem 1.1rem;
+  transform: perspective(1200px) rotateX(4deg) translateZ(-8px);
+  transform-style: preserve-3d;
+  transition:
+    transform 950ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 800ms ease,
+    box-shadow 950ms ease,
+    background 800ms ease;
+}
+
+.fx-verdict.is-live {
+  transform: perspective(1200px) rotateX(0) translateZ(26px);
+  border-color: rgba(158, 200, 240, 0.45);
+  background: linear-gradient(168deg, rgba(158, 200, 240, 0.12), rgba(158, 200, 240, 0.02) 62%);
+  box-shadow:
+    inset 0 1px 0 rgba(var(--overlay-rgb), 0.16),
+    0 30px 64px -36px rgba(90, 140, 200, 0.7);
+}
+
+.fx-verdict-sheen {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(100deg, transparent 30%, rgba(200, 228, 255, 0.1) 50%, transparent 70%);
+  opacity: 0;
+  transition: opacity 900ms ease 240ms;
+  pointer-events: none;
+}
+
+.fx-verdict.is-live .fx-verdict-sheen {
+  opacity: 1;
+}
+
+.fx-verdict-mark {
+  color: #55626f;
+  background: rgba(var(--overlay-rgb), 0.04);
+  transition:
+    color 700ms ease,
+    background 700ms ease,
+    box-shadow 700ms ease;
+}
+
+.fx-verdict.is-live .fx-verdict-mark {
+  color: #0a1118;
+  background: var(--fx-ice);
+  box-shadow: 0 0 0 4px rgba(158, 200, 240, 0.16);
+}
+
+.fx-verdict-title {
+  color: #9aa8b5;
+  transition: color 700ms ease;
+}
+
+.fx-verdict.is-live .fx-verdict-title {
+  color: #eaf3fd;
+}
+
+.fx-verdict-sub {
+  color: #77909f;
+}
+
+.fx-verdict-pill {
+  color: #55626f;
+  background: rgba(var(--overlay-rgb), 0.045);
+  border: 1px solid var(--fx-line);
+  transition:
+    color 700ms ease,
+    background 700ms ease,
+    border-color 700ms ease;
+}
+
+.fx-verdict-side {
+  color: #55626f;
+  transition: color 700ms ease;
+}
+
+.fx-verdict.is-live .fx-verdict-side {
+  color: #a8c6e0;
+}
+
+.fx-verdict.is-live .fx-verdict-pill {
+  color: #d5eaff;
+  background: rgba(158, 200, 240, 0.14);
+  border-color: rgba(158, 200, 240, 0.4);
+}
+
+.fx-plan-val {
+  color: #5b6875;
+  transition:
+    color 600ms ease,
+    transform 700ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition-delay: calc(var(--i, 0) * 110ms);
+}
+
+.fx-verdict.is-live .fx-plan-val {
+  color: #eef5fd;
+  transform: translateZ(8px);
+}
+
+.fx-fine {
+  color: #5a6774;
+}
+
+/* -- respect the preference -------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .fx-stage,
+  .fx-verdict,
+  .fx-icon,
+  .fx-arrow-disc,
+  .fx-lens-edge,
+  .fx-plan-val {
+    transform: none !important;
+    transition: none !important;
+  }
+
+  .fx-stage.is-live::after {
+    animation: none !important;
+    opacity: 0;
+  }
+}
+
+/* ── app page entrance ─────────────────────────────────────────────────────
+ * One 260ms lift when a route mounts. Deliberately not staggered and never
+ * repeated: a data screen that keeps moving is a screen you cannot read. The
+ * whole rule disappears under reduced motion.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  .app-enter {
+    animation: app-enter 260ms var(--ease-out) both;
+  }
+  @keyframes app-enter {
+    from {
+      opacity: 0;
+      transform: translate3d(0, 8px, 0);
+    }
+    to {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+  }
+}
+
+/* ================================================================
+   App surface system
+   ================================================================
+
+   The workspace pages were a wall of identical rounded rectangles with the
+   same border and the same background, so nothing had hierarchy. This gives
+   four deliberate surface levels instead:
+
+     .sv-panel    a section that holds content    (level 1, quiet)
+     .sv-card     a discrete item worth reading   (level 2, raised)
+     .sv-stat     a single number                 (level 2, tighter)
+     .sv-hero     the one thing that matters      (level 3, lit)
+
+   Each level differs in background, border, inset highlight and shadow, so the
+   eye can rank them without reading anything. Ridge highlights come from a
+   1px inset top line -- that is what makes a dark card read as soft-3D rather
+   than as a flat box.
+
+   Palette is cold: steel plate, glacial blue accent, one warm gold for value.
+   ================================================================ */
+
+/* The surface ramp reads from the global ground tokens so a page can never
+   drift out of temperature. Each level steps 4-6 lightness values and adds one
+   more shadow, which is what lets the eye rank them without reading. */
+:root {
+  --sv-plate: var(--surface-0);
+  --sv-plate-2: var(--surface-1);
+  --sv-line: var(--hairline);
+  --sv-line-2: var(--hairline-strong);
+  --sv-ice: #9ec8f0;
+  --sv-ice-dim: #7fa3c8;
+  --sv-gold: #d4a017;
+  --sv-ink-1: #e9f1f9;
+  --sv-ink-2: #b3c3d4;
+  --sv-ink-3: #8698a9;
+  --sv-ink-4: #67788a;
+}
+
+/* -- level 1: a quiet section shell ------------------------------ */
+
+.sv-panel {
+  position: relative;
+  border-radius: 16px;
+  border: 1px solid var(--sv-line);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.008) 58%),
+    var(--surface-1);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    0 20px 44px -34px #000;
+}
+
+/* -- level 2: a raised item -------------------------------------- */
+
+.sv-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 13px;
+  border: 1px solid var(--sv-line);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.012) 62%),
+    var(--surface-2);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    0 16px 34px -26px #000;
+  transition:
+    border-color 320ms ease,
+    background 320ms ease,
+    box-shadow 320ms ease,
+    transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sv-card:hover {
+  border-color: var(--sv-line-2);
+  transform: translateY(-2px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.13),
+    0 24px 46px -26px #000;
+}
+
+/* -- level 3: the lit surface ------------------------------------ */
+
+.sv-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: 16px;
+  border: 1px solid rgba(158, 200, 240, 0.22);
+  background:
+    radial-gradient(115% 130% at 8% 0%, rgba(158, 200, 240, 0.13), transparent 56%),
+    radial-gradient(90% 110% at 96% 100%, rgba(90, 140, 200, 0.09), transparent 60%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.012) 66%),
+    var(--surface-1);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 30px 68px -38px rgba(50, 100, 165, 0.65);
+}
+
+/* -- a stat block ------------------------------------------------ */
+
+.sv-stat {
+  position: relative;
+  border-radius: 12px;
+  border: 1px solid var(--sv-line);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.008) 70%);
+  padding: 0.7rem 0.8rem;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+
+/* -- shared type helpers ----------------------------------------- */
+
+.sv-eyebrow {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--sv-ink-3);
+}
+
+.sv-label {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--sv-ink-4);
+}
+
+.sv-title {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--sv-ink-1);
+}
+
+.sv-num {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+/* -- page masthead (every workspace page opens the same way) ------ */
+
+.sv-mast {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.9rem;
+  padding-bottom: 1.05rem;
+}
+
+/* A single cold accent travelling from the page edge keeps every workspace
+   page opening on the same note without adding a second visual system. */
+.sv-mast::before {
+  content: "";
+  position: absolute;
+  inset: -1.15rem -0.5rem auto -0.5rem;
+  height: 4.5rem;
+  pointer-events: none;
+  background: radial-gradient(
+    52% 100% at 12% 100%,
+    rgba(158, 200, 240, 0.07),
+    transparent 74%
+  );
+}
+
+.sv-mast::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    rgba(158, 200, 240, 0.42),
+    rgba(240, 185, 11, 0.22) 22%,
+    rgba(var(--overlay-rgb), 0.05) 52%,
+    transparent
+  );
+}
+
+.sv-mast h1 {
+  font-family: var(--font-display-face, var(--font-display, inherit));
+  font-size: clamp(1.35rem, 1.1rem + 0.8vw, 1.7rem);
+  line-height: 1.1;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: #fff;
+  background: linear-gradient(180deg, #ffffff, rgba(224, 228, 223, 0.82));
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.sv-mast p {
+  margin-top: 0.35rem;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--sv-ink-3);
+  max-width: 58ch;
+  text-wrap: pretty;
+}
+
+/* -- an empty state that looks designed, not broken -------------- */
+
+.sv-empty {
+  position: relative;
+  display: grid;
+  place-items: center;
+  gap: 0.55rem;
+  border-radius: 14px;
+  border: 1px dashed rgba(var(--overlay-rgb), 0.1);
+  background:
+    radial-gradient(70% 100% at 50% 0%, rgba(158, 200, 240, 0.045), transparent 70%);
+  padding: 3.2rem 1.5rem;
+  text-align: center;
+}
+
+.sv-empty-icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 9999px;
+  border: 1px solid rgba(158, 200, 240, 0.22);
+  background: rgba(158, 200, 240, 0.08);
+  color: var(--sv-ice);
+}
+
+/* -- the app page ground ----------------------------------------- */
+
+.sv-ground {
+  background:
+    radial-gradient(90% 55% at 50% -10%, rgba(158, 200, 240, 0.055), transparent 70%),
+    var(--sv-plate);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sv-card {
+    transition: none !important;
+  }
+
+  .sv-card:hover {
+    transform: none;
+  }
+}
+
+/* ---------------------------------------------------------------
+   App chrome: the rail and the topbar
+   ---------------------------------------------------------------
+   The rail used to be the same colour as the page, so the workspace had no
+   left edge -- everything bled into one black field. It now sits on the deeper
+   plate with a lit inner edge and a faint cold wash at its top, which frames the
+   content instead of disappearing behind it.
+   --------------------------------------------------------------- */
+
+.app-rail {
+  background:
+    radial-gradient(120% 40% at 50% 0%, rgba(158, 200, 240, 0.05), transparent 68%),
+    var(--surface-0);
+  border-right: 1px solid var(--hairline);
+  box-shadow:
+    inset -1px 0 0 rgba(255, 255, 255, 0.035),
+    1px 0 32px -18px #000;
+}
+
+.app-topbar {
+  border-color: var(--hairline);
+  background: color-mix(in srgb, var(--surface-1) 82%, transparent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.055),
+    0 12px 28px -26px #000;
+}
+
+/* The main content area gets a soft cold wash from the top so pages are lit
+   rather than evenly black. */
+.app-main {
+  background:
+    radial-gradient(95% 45% at 50% 0%, rgba(120, 170, 225, 0.045), transparent 66%);
+}
+
+/* ---------------------------------------------------------------
+   Run overlay: the step-by-step read, drawn over the plot
+   ---------------------------------------------------------------
+   Floating a progress panel over the candles used to be wrong because it hid
+   the price action. It is right here for one reason: while a run is in flight
+   the reader is not trading off the candles, they are watching the engine walk
+   them. The panel is a translucent HUD at the foot of the plot, it never
+   intercepts the chart itself, and it clears the instant the run resolves.
+   --------------------------------------------------------------- */
+
+.run-overlay {
+  background:
+    linear-gradient(180deg, rgba(10, 15, 22, 0.94), rgba(7, 11, 17, 0.97));
+  backdrop-filter: blur(14px) saturate(1.2);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 22px 50px -28px #000;
+}
+
+/* ---------------------------------------------------------------
+   The AI thinking bead
+   ---------------------------------------------------------------
+   A ball that bobs inside a rotating ring, sitting at the left edge of the
+   run strip while the desk reads. It is decoration with a job: a spinner
+   promises a fixed duration, and a model round does not have one, so the bead
+   only says "work is happening" and the line beside it says what the work is.
+   --------------------------------------------------------------- */
+
+.ai-think {
+  position: relative;
+  display: grid;
+  width: 1.5rem;
+  height: 1.5rem;
+  flex: none;
+  place-items: center;
+}
+
+.ai-think::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    rgba(94, 234, 212, 0.9) 70deg,
+    transparent 170deg
+  );
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 0);
+  mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 0);
+  animation: ai-orbit 1.5s linear infinite;
+}
+
+.ai-think::after {
+  content: "";
+  width: 0.44rem;
+  height: 0.44rem;
+  border-radius: 9999px;
+  background: #5eead4;
+  box-shadow: 0 0 12px 2px rgba(94, 234, 212, 0.45);
+  animation: ai-bob 900ms cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+
+/* The line that cycles under the run name: "Reading market", "Reading news"…
+   It is keyed so each change replays the fade, which is what makes a 30-second
+   model round feel alive rather than stuck. */
+.ai-read {
+  animation: fade-slide-in 220ms ease-out;
+}
+
+@keyframes ai-orbit {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes ai-bob {
+  0%,
+  100% {
+    transform: translateY(-3px) scale(1);
+  }
+  50% {
+    transform: translateY(3px) scale(0.88);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-think::before,
+  .ai-think::after,
+  .ai-read {
+    animation: none;
+  }
+}
+
+/* the dock under the plot, holding the two run actions */
+.run-dock {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.028), transparent 70%);
+}
+
+/* ================================================================
+   Analyze panel -- the compact dock under the chart
+   ================================================================
+
+   A terminal panel: thin borders, one row of controls, one row of results.
+   It reads as part of the chart frame, not as a card, so it uses hairlines
+   instead of a box and never lifts on hover.
+   ================================================================ */
+
+.ap {
+  --ap-line: rgba(255, 255, 255, 0.1);
+  --ap-line-2: rgba(255, 255, 255, 0.18);
+  --ap-buy: #2ebd85;
+  --ap-sell: #f6465d;
+  --ap-ink: #93a4b6;
+  --ap-ink-2: #5f7082;
+  position: relative;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.022), transparent 60%);
+}
+
+/* -- tabs -------------------------------------------------------- */
+
+.ap-tabs {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  border-bottom: 1px solid var(--ap-line);
+  padding: 0 0.35rem;
+}
+
+.ap-tab {
+  position: relative;
+  padding: 0.55rem 0.7rem;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ap-ink-2);
+  transition: color 180ms ease;
+}
+
+.ap-tab:hover {
+  color: var(--ap-ink);
+}
+
+.ap-tab.is-on {
+  color: #e9f1f9;
+}
+
+/* the underline is the only weight the active tab needs */
+.ap-tab.is-on::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -1px 0;
+  height: 1.5px;
+  background: linear-gradient(90deg, #9ec8f0, rgba(158, 200, 240, 0.15));
+}
+
+/* -- header row -------------------------------------------------- */
+
+.ap-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  border-bottom: 1px solid var(--ap-line);
+  padding: 0.6rem 0.75rem;
+}
+
+.ap-sym {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: #eef5fd;
+}
+
+.ap-dot {
+  width: 2px;
+  height: 2px;
+  border-radius: 9999px;
+  background: var(--ap-ink-2);
+}
+
+.ap-tf {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  color: var(--ap-ink);
+}
+
+.ap-state {
+  border-radius: 3px;
+  border: 1px solid;
+  padding: 1px 5px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+}
+
+.ap-state.is-ready {
+  border-color: rgba(74, 222, 155, 0.35);
+  background: rgba(74, 222, 155, 0.1);
+  color: #6ee7ac;
+}
+
+.ap-state.is-wait {
+  border-color: var(--ap-line-2);
+  background: rgba(var(--overlay-rgb), 0.035);
+  color: var(--ap-ink-2);
+}
+
+/* -- buttons ----------------------------------------------------- */
+
+.ap-btn {
+  display: inline-flex;
+  height: 26px;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  border-radius: 5px;
+  border: 1px solid var(--ap-line-2);
+  padding: 0 0.7rem;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: #e9f1f9;
+  background: rgba(var(--overlay-rgb), 0.045);
+  transition:
+    background 180ms ease,
+    border-color 180ms ease,
+    color 180ms ease;
+}
+
+.ap-btn:hover:not(:disabled) {
+  border-color: rgba(255, 255, 255, 0.32);
+  background: rgba(var(--overlay-rgb), 0.09);
+}
+
+.ap-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.ap-btn-accent {
+  border-color: rgba(158, 200, 240, 0.5);
+  background: rgba(158, 200, 240, 0.16);
+  color: #eaf4ff;
+}
+
+.ap-btn-accent:hover:not(:disabled) {
+  border-color: rgba(158, 200, 240, 0.75);
+  background: rgba(158, 200, 240, 0.26);
+}
+
+/* -- controls ---------------------------------------------------- */
+
+.ap-controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-bottom: 1px solid var(--ap-line);
+}
+
+@media (min-width: 640px) {
+  .ap-controls {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.ap-ctrl {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+  border-right: 1px solid var(--ap-line);
+  padding: 0.4rem 0.7rem;
+}
+
+.ap-ctrl:nth-child(2n) {
+  border-right: 0;
+}
+
+@media (min-width: 640px) {
+  .ap-ctrl:nth-child(2n) {
+    border-right: 1px solid var(--ap-line);
+  }
+
+  .ap-ctrl:last-child {
+    border-right: 0;
+  }
+}
+
+.ap-ctrl:nth-child(n + 3) {
+  border-top: 1px solid var(--ap-line);
+}
+
+@media (min-width: 640px) {
+  .ap-ctrl:nth-child(n + 3) {
+    border-top: 0;
+  }
+}
+
+.ap-ctrl-k {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--ap-ink-2);
+}
+
+.ap-ctrl-btn {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.3rem;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  color: #d5e2f0;
+  text-align: left;
+}
+
+@media (max-width: 639px) {
+  /* with three controls the last one owns the second row */
+  .ap-controls > :last-child:nth-child(odd) {
+    grid-column: span 2;
+    border-right: 0;
+  }
+}
+
+.ap-ctrl-menu {
+  padding: 0.4rem 0.5rem 0.4rem 0.7rem;
+}
+
+.ap-ctrl-btn {
+  width: 100%;
+  border-radius: 3px;
+  padding: 0 0.2rem;
+  color: #d5e2f0;
+  transition: color 150ms ease;
+}
+
+.ap-ctrl-btn:hover:not(:disabled) {
+  color: var(--text-1);
+}
+
+.ap-ctrl-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  cursor: default;
+}
+
+.ap-ctrl-list {
+  position: absolute;
+  top: calc(100% - 2px);
+  left: 0.35rem;
+  z-index: 21;
+  min-width: 8.5rem;
+  overflow: hidden;
+  border-radius: 6px;
+  border: 1px solid var(--ap-line-2);
+  background: #0b1017;
+  padding: 3px;
+  box-shadow: 0 18px 40px -22px #000;
+}
+
+.ap-ctrl-opt {
+  display: block;
+  width: 100%;
+  border-radius: 4px;
+  padding: 0.3rem 0.45rem;
+  text-align: left;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  color: var(--ap-ink);
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.ap-ctrl-opt:hover {
+  background: rgba(var(--overlay-rgb), 0.06);
+  color: #eef5fd;
+}
+
+.ap-ctrl-opt.is-on {
+  background: rgba(158, 200, 240, 0.14);
+  color: #eaf4ff;
+}
+
+/* -- result ------------------------------------------------------ */
+
+.ap-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.6rem 0.75rem 0.7rem;
+}
+
+.ap-empty {
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--ap-ink-2);
+}
+
+.ap-pulse {
+  animation: ap-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes ap-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.ap-verdict {
+  border-radius: 3px;
+  border: 1px solid;
+  padding: 1.5px 7px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+}
+
+.ap-verdict.is-buy {
+  border-color: rgba(46, 189, 133, 0.45);
+  background: rgba(46, 189, 133, 0.12);
+  color: var(--ap-buy);
+}
+
+.ap-verdict.is-sell {
+  border-color: rgba(246, 70, 93, 0.45);
+  background: rgba(246, 70, 93, 0.12);
+  color: var(--ap-sell);
+}
+
+.ap-verdict.is-none {
+  border-color: var(--ap-line-2);
+  background: rgba(var(--overlay-rgb), 0.04);
+  color: var(--ap-ink);
+}
+
+.ap-conf {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  color: var(--ap-ink);
+}
+
+.ap-conf-track {
+  display: block;
+  width: 34px;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 9999px;
+  background: rgba(var(--overlay-rgb), 0.09);
+}
+
+.ap-conf-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  transition: width 600ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ap-conf-fill.is-buy {
+  background: var(--ap-buy);
+}
+
+.ap-conf-fill.is-sell {
+  background: var(--ap-sell);
+}
+
+.ap-meta {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  color: var(--ap-ink-2);
+}
+
+.ap-meta-val {
+  color: #d5e2f0;
+}
+
+/* a compact action inside the panel (convene / re-run the debate) */
+.ap-run {
+  display: inline-flex;
+  height: 28px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  border: 1px solid rgba(158, 200, 240, 0.28);
+  border-radius: 7px;
+  background: rgba(158, 200, 240, 0.08);
+  padding: 0 0.7rem;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #d8e9fb;
+  transition:
+    background 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease;
+}
+
+.ap-run:hover:not(:disabled) {
+  border-color: rgba(158, 200, 240, 0.45);
+  background: rgba(158, 200, 240, 0.14);
+  color: #eef7ff;
+}
+
+.ap-run:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+/* the plan row: Entry / SL / TP1 / TP2 / TP3 */
+.ap-plan {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  border: 1px solid var(--ap-line);
+  border-radius: 5px;
+  overflow: hidden;
+}
+
+.ap-cell {
+  min-width: 0;
+  border-right: 1px solid var(--ap-line);
+  padding: 0.35rem 0.5rem;
+  background: rgba(var(--overlay-rgb), 0.014);
+}
+
+.ap-cell:last-child {
+  border-right: 0;
+}
+
+.ap-cell-k {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ap-ink-2);
+}
+
+.ap-cell-v {
+  margin-top: 1px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: #dbe7f4;
+}
+
+.ap-cell-v.is-stop {
+  color: var(--ap-sell);
+}
+
+.ap-cell-v.is-tp {
+  color: var(--ap-buy);
+}
+
+.ap-cell.is-optional {
+  background: rgba(158, 200, 240, 0.03);
+}
+
+/* the reason line */
+.ap-reason {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.4rem;
+}
+
+.ap-reason-k {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ap-ink-2);
+}
+
+.ap-reason-v {
+  min-width: 0;
+  flex: 1;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--ap-ink);
+}
+
+.ap-reasons {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: 0.65rem;
+}
+
+.ap-reasons li {
+  position: relative;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--ap-ink-2);
+}
+
+.ap-reasons li::before {
+  content: "";
+  position: absolute;
+  left: -0.65rem;
+  top: 0.45em;
+  width: 3px;
+  height: 3px;
+  border-radius: 9999px;
+  background: currentColor;
+  opacity: 0.6;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ap-pulse,
+  .ap-conf-fill {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* ── quote ticker ────────────────────────────────────────────────────
+   The strip under the header. Two copies of the list scroll in a loop, so
+   it reads as a continuous tape. Paused on hover and for reduced motion,
+   and paused while the page is being scrolled (it costs a repaint a frame). */
+.quote-marquee {
+  /* One full cycle every 46s across six rows: slow enough to read a price,
+     fast enough that the strip is obviously moving rather than stalled. */
+  animation: quote-scroll 46s linear infinite;
+}
+
+.quote-marquee:hover {
+  animation-play-state: paused;
+}
+
+@keyframes quote-scroll {
+  from {
+    transform: translateX(0);
+  }
+  /* the list is duplicated, so half the width is one full cycle */
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@media (hover: none) {
+  .quote-marquee {
+    animation-duration: 60s;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .quote-marquee {
+    animation: none;
+    flex-wrap: wrap;
+    width: 100%;
+    justify-content: center;
+    gap: 0.75rem;
+    padding-inline: 1rem;
+  }
+}
+
+/* ════════════════════════════════════════════════════════════════
+   Landing detail layer
+   ════════════════════════════════════════════════════════════════
+
+   Seven pieces ported from the reference build, re-tinted to the cold
+   palette (#9ec8f0 on blue-black) instead of the original gold/emerald.
+   All are pure CSS on state we already toggle, so nothing here can
+   desync from React.
+   ════════════════════════════════════════════════════════════════ */
+
+/* ── 1. cursor spotlight on cards ─────────────────────────────────
+   A radial mask follows the cursor and reveals a dot matrix. The dots
+   inherit the card's text colour, so this works on every surface. */
+.zq-spot {
+  position: relative;
+  isolation: isolate;
+}
+
+.zq-spot-overlay {
+  position: absolute;
+  inset: -1px;
+  z-index: 0;
+  border-radius: inherit;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s ease;
+  background-color: rgba(24, 32, 44, 0.85);
+  -webkit-mask-image: radial-gradient(280px circle at var(--mx, 50%) var(--my, 50%), #000, transparent 78%);
+  mask-image: radial-gradient(280px circle at var(--mx, 50%) var(--my, 50%), #000, transparent 78%);
+}
+
+.zq-spot:hover .zq-spot-overlay,
+.zq-spot:focus-within .zq-spot-overlay {
+  opacity: 1;
+}
+
+.zq-spot-overlay::before,
+.zq-spot-overlay::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background-image: radial-gradient(circle, currentColor 1.1px, transparent 1.5px);
+  background-size: 12px 12px;
+  animation: zq-dot-tick 1.1s steps(2) infinite;
+}
+
+.zq-spot-overlay::before {
+  color: rgba(158, 200, 240, 0.42);
+}
+
+.zq-spot-overlay::after {
+  color: rgba(124, 196, 176, 0.3);
+  background-position: 6px 6px;
+  animation-duration: 1.7s;
+  animation-direction: reverse;
+}
+
+@keyframes zq-dot-tick {
+  0% { opacity: 0.35; }
+  50% { opacity: 0.9; }
+  100% { opacity: 0.35; }
+}
+
+/* ── 2. side rail (section dots) ──────────────────────────────────
+   Fixed dots down the right edge, one per section, with a label that
+   slides out on hover. Hidden below xl so phones keep the margin. */
+.lp-rail {
+  position: fixed;
+  top: 50%;
+  right: 1.1rem;
+  z-index: 40;
+  display: none;
+  flex-direction: column;
+  gap: 0.8rem;
+  transform: translateY(-50%);
+}
+
+@media (min-width: 1280px) {
+  .lp-rail {
+    display: flex;
+  }
+}
+
+.lp-rail a {
+  position: relative;
+  display: block;
+  width: 0.42rem;
+  height: 0.42rem;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.26);
+  transition:
+    background 0.35s ease,
+    height 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.lp-rail a:hover {
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.lp-rail a.is-active {
+  height: 1.35rem;
+  background: linear-gradient(#9ec8f0, #7cc4b0);
+  box-shadow: 0 0 12px rgba(158, 200, 240, 0.55);
+}
+
+.lp-rail a span {
+  position: absolute;
+  top: 50%;
+  right: 1.05rem;
+  padding: 0.2rem 0.45rem;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(9, 13, 20, 0.94);
+  font-size: 11px;
+  white-space: nowrap;
+  color: #93a4b6;
+  opacity: 0;
+  transform: translateY(-50%) translateX(4px);
+  pointer-events: none;
+  transition:
+    opacity 0.28s ease,
+    transform 0.28s ease;
+}
+
+.lp-rail a:hover span,
+.lp-rail a:focus-visible span {
+  opacity: 1;
+  transform: translateY(-50%);
+}
+
+/* ── 3. scroll progress ───────────────────────────────────────────
+   A 2px bar across the top. Driven purely by scroll timeline where the
+   browser supports it; otherwise the JS fallback sets --lp-scroll. */
+.lp-progress {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 60;
+  height: 2px;
+  pointer-events: none;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.lp-progress i {
+  display: block;
+  height: 100%;
+  width: 100%;
+  transform-origin: 0 50%;
+  transform: scaleX(var(--lp-scroll, 0));
+  background: linear-gradient(90deg, #9ec8f0, #7cc4b0);
+  box-shadow: 0 0 12px rgba(158, 200, 240, 0.5);
+}
+
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .lp-progress i {
+      animation: lp-progress-grow linear both;
+      animation-timeline: scroll(root block);
+    }
+    @keyframes lp-progress-grow {
+      from { transform: scaleX(0); }
+      to { transform: scaleX(1); }
+    }
+  }
+}
+
+/* ── 4. per-letter headline stagger ───────────────────────────────
+   Each character rises in sequence. `--i` sets its place in the queue. */
+.zq-letter {
+  display: inline-block;
+  opacity: 0;
+  transform: translateY(0.5em);
+  animation: zq-letter-in 0.62s cubic-bezier(0.22, 1.2, 0.36, 1) both;
+  animation-delay: calc(var(--i, 0) * 26ms + 140ms);
+}
+
+@keyframes zq-letter-in {
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ── 5. border beam (CTA frame) ───────────────────────────────────
+   A conic light rotates behind the panel; the inner fill masks all but
+   the 1px edge, so only a travelling rim is visible. */
+.border-beam {
+  position: relative;
+  overflow: hidden;
+  border-radius: 1.5rem;
+}
+
+.border-beam::before {
+  content: "";
+  position: absolute;
+  inset: -150%;
+  pointer-events: none;
+  background: conic-gradient(
+    transparent 0 68%,
+    rgba(158, 200, 240, 0.5) 84%,
+    rgba(220, 236, 252, 0.85) 90%,
+    transparent 100%
+  );
+  animation: lp-beam-rotate 8s linear infinite;
+}
+
+.border-beam::after {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  pointer-events: none;
+  border-radius: calc(1.5rem - 1px);
+  background: linear-gradient(180deg, rgba(var(--overlay-rgb), 0.045), rgba(var(--overlay-rgb), 0.012));
+  backdrop-filter: blur(1px);
+}
+
+.border-beam > * {
+  position: relative;
+  z-index: 1;
+}
+
+@keyframes lp-beam-rotate {
+  to { transform: rotate(360deg); }
+}
+
+/* ── 6. published-card aura bloom ─────────────────────────────────
+   Used by the engine reveal: a coloured glow spreads behind the panel
+   as the verdict lands. */
+.lp-aura {
+  position: relative;
+}
+
+.lp-aura::before {
+  content: "";
+  position: absolute;
+  inset: 6% 4%;
+  z-index: 0;
+  border-radius: 1.6rem;
+  opacity: 0;
+  filter: blur(26px);
+  background: radial-gradient(circle at 50% 45%, rgba(158, 200, 240, 0.42), transparent 70%);
+  transition: opacity 0.7s ease;
+}
+
+.lp-aura.is-lit::before {
+  opacity: 0.6;
+}
+
+.lp-aura.is-lit.is-down::before {
+  background: radial-gradient(circle at 50% 45%, rgba(242, 100, 122, 0.42), transparent 70%);
+}
+
+.lp-aura.is-lit.is-up::before {
+  background: radial-gradient(circle at 50% 45%, rgba(74, 222, 155, 0.42), transparent 70%);
+}
+
+.lp-aura > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* decorative layers inside an aura keep their own positioning */
+.lp-aura > [aria-hidden] {
+  position: absolute;
+}
+
+/* ── 7. seat rows (analyst/agent list) ────────────────────────────
+   A left accent rail that lights to the verdict colour, plus a single
+   light sweep at the moment of the call. */
+.lp-seat {
+  position: relative;
+  overflow: hidden;
+}
+
+.lp-seat::before {
+  content: "";
+  position: absolute;
+  top: 14%;
+  bottom: 14%;
+  left: 0;
+  width: 2px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.18);
+  transition:
+    background 0.45s ease,
+    box-shadow 0.45s ease;
+}
+
+.lp-seat::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(105deg, transparent 22%, rgba(var(--overlay-rgb), 0.13), transparent 78%);
+}
+
+.lp-seat.is-called::after {
+  animation: lp-seat-sweep 0.85s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+@keyframes lp-seat-sweep {
+  0% { opacity: 1; transform: translateX(-100%); }
+  100% { opacity: 0; transform: translateX(100%); }
+}
+
+.lp-seat.is-up::before {
+  background: #4ade9b;
+  box-shadow: 0 0 12px rgba(74, 222, 155, 0.7);
+}
+
+.lp-seat.is-down::before {
+  background: #f2647a;
+  box-shadow: 0 0 12px rgba(242, 100, 122, 0.7);
+}
+
+.lp-seat.is-flat::before {
+  background: #8a97a8;
+  box-shadow: 0 0 9px rgba(138, 151, 168, 0.55);
+}
+
+/* ── motion preferences ─────────────────────────────────────────
+   Everything above is decoration. With reduced motion the states are
+   shown at rest, never mid-animation. */
+@media (prefers-reduced-motion: reduce) {
+  .zq-spot-overlay::before,
+  .zq-spot-overlay::after,
+  .border-beam::before,
+  .zq-letter {
+    animation: none !important;
+  }
+
+  .zq-letter {
+    opacity: 1;
+    transform: none;
+  }
+
+  .lp-seat::after {
+    opacity: 0 !important;
+  }
+
+  .lp-progress i {
+    animation: none !important;
+  }
+}
+
+/* ════════════════════════════════════════════════════════════════
+   Founders — terminal window beside the markets headline
+   ════════════════════════════════════════════════════════════════
+
+   The block reads as a macOS terminal: three traffic lights, a title bar,
+   then the two people as rows of output. It sits to the right of the markets
+   copy and slides in from the right once that section is on screen.
+
+   Nothing here depends on JS state. The slide is a scroll-driven animation,
+   so it is compositor-only and cannot desync from React.
+   ════════════════════════════════════════════════════════════════ */
+
+.term-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 1rem;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background:
+    linear-gradient(180deg, rgba(18, 24, 33, 0.96), rgba(8, 12, 18, 0.97));
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.09) inset,
+    0 28px 60px -30px #000,
+    0 0 46px -26px rgba(158, 200, 240, 0.5);
+  backdrop-filter: blur(12px);
+}
+
+/* the title bar */
+.term-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.7rem 0.9rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  background: linear-gradient(180deg, rgba(30, 38, 50, 0.9), rgba(19, 25, 34, 0.75));
+}
+
+.term-dot {
+  width: 0.58rem;
+  height: 0.58rem;
+  border-radius: 9999px;
+  flex: 0 0 auto;
+}
+
+/* macOS traffic lights, in their real order and colours */
+.term-dot-red {
+  background: #ff5f57;
+  box-shadow: 0 0 6px rgba(255, 95, 87, 0.55);
+}
+
+.term-dot-amber {
+  background: #febc2e;
+  box-shadow: 0 0 6px rgba(254, 188, 46, 0.5);
+}
+
+.term-dot-green {
+  background: #28c840;
+  box-shadow: 0 0 6px rgba(40, 200, 64, 0.5);
+}
+
+.term-title {
+  margin-left: 0.4rem;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: rgba(158, 200, 240, 0.68);
+}
+
+/* ── the slide-in ────────────────────────────────────────────────
+   Comes from the right, which is the side it lives on. The start offset is
+   large enough to read as movement without pushing it out of view first. */
+.term-slide {
+  transform: translate3d(0, 0, 0);
+}
+
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .term-slide {
+      animation: term-in linear both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 40%;
+    }
+  }
+}
+
+@keyframes term-in {
+  from {
+    opacity: 0;
+    transform: translate3d(64px, 0, 0) scale(0.97);
+    filter: blur(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: blur(0);
+  }
+}
+
+/* ── a person row ────────────────────────────────────────────────
+   Reuses the left accent rail from `.lp-seat`, tinted cold. */
+.term-row {
+  position: relative;
+  display: flex;
+  gap: 0.85rem;
+  padding: 0.9rem 0.9rem 0.9rem 1rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.term-row:first-of-type {
+  border-top: 0;
+}
+
+.term-row::before {
+  content: "";
+  position: absolute;
+  top: 18%;
+  bottom: 18%;
+  left: 0;
+  width: 2px;
+  border-radius: 9999px;
+  background: linear-gradient(#9ec8f0, #7cc4b0);
+  opacity: 0.6;
+  transition: opacity 0.4s ease;
+}
+
+.term-row:hover::before {
+  opacity: 1;
+}
+
+
+/* the portrait: square, cool-framed, scales slightly on hover */
+.term-face {
+  position: relative;
+  flex: 0 0 auto;
+  width: 3.4rem;
+  height: 3.4rem;
+  overflow: hidden;
+  border-radius: 0.5rem;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: #0b1017;
+}
+
+.term-face img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  /* the source photos crop to the face, which is all we show at this size */
+  object-position: 50% 18%;
+  transform: scale(1.02);
+  transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.term-row:hover .term-face img {
+  transform: scale(1.09);
+}
+
+/* The card sits in a wide column on desktop, so the portrait can grow with
+   it. Declared after the base rule: media queries do not add specificity, so
+   order is what decides the winner. */
+@media (min-width: 1024px) {
+  .term-face {
+    width: 4.25rem;
+    height: 4.25rem;
+  }
+}
+
+/* a faint cool wash over the portrait so the source blue background does not
+   fight the card surface */
+.term-face::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    transparent 40%,
+    rgba(5, 7, 11, 0.55) 100%
+  );
+}
+
+/* ── the text column ────────────────────────────────────────────── */
+.term-meta {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.1rem;
+}
+
+.term-name {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: #eef4fb;
+}
+
+.term-role {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(158, 200, 240, 0.72);
+}
+
+.term-handle {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  color: rgba(147, 164, 182, 0.9);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* the TikTok link sits at the row's right edge */
+.term-link {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  align-self: center;
+  justify-content: center;
+  width: 2.3rem;
+  height: 2.3rem;
+  border-radius: 0.45rem;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(var(--overlay-rgb), 0.03);
+  color: rgba(255, 255, 255, 0.85);
+  transition:
+    color 0.3s ease,
+    border-color 0.3s ease,
+    background 0.3s ease,
+    transform 0.3s ease;
+}
+
+.term-link:hover,
+.term-link:focus-visible {
+  border-color: rgba(158, 200, 240, 0.5);
+  background: rgba(158, 200, 240, 0.12);
+  color: #dcecfa;
+  transform: translateY(-1px);
+}
+
+/* ── the fake command prompt at the foot ────────────────────────── */
+.term-prompt {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.62rem 0.9rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(5, 7, 11, 0.6);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  color: rgba(147, 164, 182, 0.85);
+}
+
+.term-caret {
+  display: inline-block;
+  width: 0.42rem;
+  height: 0.72rem;
+  background: rgba(158, 200, 240, 0.85);
+  animation: term-blink 1.1s steps(1) infinite;
+}
+
+@keyframes term-blink {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+
+/* ── reduced motion ─────────────────────────────────────────────
+   The card is already in place; only the entrance and the caret stop. */
+@media (prefers-reduced-motion: reduce) {
+  .term-slide {
+    animation: none !important;
+    transform: none !important;
+    filter: none !important;
+    opacity: 1 !important;
+  }
+
+  .term-caret {
+    animation: none !important;
+    opacity: 1;
+  }
+
+  .term-face img {
+    transition: none !important;
+  }
+}
+
+/* ════════════════════════════════════════════════════════════════
+   Engine section — animated atmosphere
+   ════════════════════════════════════════════════════════════════
+
+   Drifting colour fields behind the pipeline. The reference build does the
+   same thing with a `.lp-orb` div carrying a `--zq-orb` colour; this keeps the
+   structure and drops the gold/emerald for our cold palette, so the section
+   reads as one blue-black scene rather than two competing temperatures.
+
+   Three layers, all pure CSS, no JS:
+
+     1. ORBS      soft radial blooms that drift and breathe (18-26s)
+     2. GRID      a faint perspective grid, already used by .depth-ground
+     3. SWEEP     one slow band of light crossing the section
+
+   Every layer sits under `pointer-events: none` and `aria-hidden`, so nothing
+   here can take a click or reach a screen reader. Motion is compositor-only
+   (transform/opacity) and pinned to its settled state under reduced motion.
+   ════════════════════════════════════════════════════════════════ */
+
+/* ── 1. orbs ────────────────────────────────────────────────────
+   `--orb` is the glow colour, `--orb-size` the box. The visible bloom is a
+   ::before inset by -90px, which is what stops the box edge showing as a hard
+   circle: the gradient has already faded out before the box starts. */
+.lp-orb {
+  position: absolute;
+  z-index: 0;
+  border-radius: 9999px;
+  pointer-events: none;
+  background: none;
+  filter: none;
+}
+
+.lp-orb::before {
+  content: "";
+  position: absolute;
+  inset: -90px;
+  border-radius: 9999px;
+  background: radial-gradient(closest-side, var(--orb, rgba(158, 200, 240, 0.07)), transparent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .lp-orb {
+    animation: orb-drift var(--orb-dur, 22s) ease-in-out infinite alternate;
+    animation-delay: var(--orb-delay, 0s);
+    will-change: transform;
+  }
+
+  .lp-orb--slow {
+    animation-duration: var(--orb-dur, 30s);
+  }
+}
+
+/* Drift and swell at once, so the bloom never repeats on an obvious beat. */
+@keyframes orb-drift {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(26px, -20px, 0) scale(1.08);
+  }
+  100% {
+    transform: translate3d(-18px, 22px, 0) scale(1.13);
+  }
+}
+
+/* ── 2. the sweep ────────────────────────────────────────────────
+   A single wide band that crosses the section every 26s. Very low alpha: it
+   should be felt as movement, not read as a stripe. */
+.fx-sweep {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.fx-sweep::before {
+  content: "";
+  position: absolute;
+  top: -40%;
+  bottom: -40%;
+  left: -35%;
+  width: 32%;
+  transform: rotate(14deg);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(158, 200, 240, 0.055) 45%,
+    rgba(124, 196, 176, 0.04) 60%,
+    transparent
+  );
+  filter: blur(26px);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .fx-sweep::before {
+    animation: sweep-cross 26s linear infinite;
+  }
+}
+
+@keyframes sweep-cross {
+  0% {
+    transform: translate3d(-10%, 0, 0) rotate(14deg);
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+  82% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(420%, 0, 0) rotate(14deg);
+    opacity: 0;
+  }
+}
+
+/* ── 3. a faint horizon glow along the top of the section ────────
+   Ties the section to the navbar instead of starting on a hard edge. */
+.fx-horizon {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 0;
+  height: 220px;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 60% 100% at 50% 0%,
+    rgba(158, 200, 240, 0.1),
+    transparent 72%
+  );
+}
+
+/* ── motion preference ─────────────────────────────────────────
+   The atmosphere is decoration. With reduced motion the orbs and sweep hold
+   still at a fixed, calm position rather than disappearing. */
+@media (prefers-reduced-motion: reduce) {
+  .lp-orb,
+  .lp-orb--slow,
+  .fx-sweep::before {
+    animation: none !important;
+    transform: none !important;
+  }
+
+  .fx-sweep::before {
+    opacity: 0.4;
+  }
+}
+
+/* ════════════════════════════════════════════════════════════════
+   Thinking brain — the hero's background
+   ════════════════════════════════════════════════════════════════
+
+   The figure starts small, six market documents fly in one by one, and each
+   one it absorbs steps the brain up in size until it reaches its resting
+   size. Then an open-ended "thinking" loop takes over: a pulse, expanding
+   rings, two orbiting sparks and a light sweep masked by the brain's own
+   alpha.
+
+   The whole timeline is CSS with fixed delays. No JS runs per frame, no
+   layout is read, and every layer is decorative.
+   ════════════════════════════════════════════════════════════════ */
+
+.brain-field {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  pointer-events: none;
+  -webkit-mask-image: radial-gradient(
+    ellipse 56% 58% at 50% 52%,
+    #000 38%,
+    rgba(0, 0, 0, 0.65) 70%,
+    transparent 93%
+  );
+  mask-image: radial-gradient(
+    ellipse 56% 58% at 50% 52%,
+    #000 38%,
+    rgba(0, 0, 0, 0.65) 70%,
+    transparent 93%
+  );
+}
+
+.brain-stage {
+  position: relative;
+  width: clamp(14.5rem, 21vw, 20.5rem);
+  aspect-ratio: 760 / 811;
+}
+
+/* ── the figure ───────────────────────────────────────────────── */
+.brain-bounce {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+
+.brain-bounce.is-hit {
+  animation: brain-bounce 0.56s cubic-bezier(0.3, 1.45, 0.45, 1);
+}
+
+.brain-grow {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 50%;
+  animation: brain-grow 6.4s linear 2.6s both;
+}
+
+.brain-spin {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-origin: 50% 50%;
+  animation: brain-spin 2.6s cubic-bezier(0.52, 0.04, 0.2, 1) both;
+}
+
+.brain-art {
+  position: relative;
+  width: 100%;
+  transform: translateY(1.1rem);
+  animation: brain-float 14s ease-in-out 9.2s infinite;
+}
+
+.brain-image {
+  display: block;
+  width: 100%;
+  height: auto;
+  opacity: 0.66;
+  filter: drop-shadow(0 0 18px rgba(130, 205, 255, 0.22)) drop-shadow(0 22px 44px rgba(4, 18, 32, 0.5)) saturate(0.94) contrast(1.06);
+  animation: brain-glow 4.8s ease-in-out 9.2s infinite;
+}
+
+.brain-sweep {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  opacity: 0;
+  mix-blend-mode: screen;
+  background: linear-gradient(
+    112deg,
+    transparent 33%,
+    rgba(205, 245, 255, 0.42) 47%,
+    rgba(190, 255, 235, 0.22) 53%,
+    transparent 66%
+  );
+  background-size: 260% 260%;
+  -webkit-mask-image: url("/hero-brain.webp");
+  mask-image: url("/hero-brain.webp");
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  animation: brain-scan 6.8s ease-in-out 9.8s infinite;
+}
+
+/* Keeps the copy legible where the figure passes under it. The scrim sits
+   above the brain but below the documents, so the flight stays bright. */
+.brain-scrim {
+  position: absolute;
+  inset: -12%;
+  z-index: 2;
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse 58% 56% at 50% 47%,
+    rgba(3, 12, 21, 0.45),
+    rgba(3, 12, 21, 0.15) 58%,
+    transparent 78%
+  );
+}
+
+/* ── the incoming documents ───────────────────────────────────── */
+.brain-inbox {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+}
+
+.brain-file {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  width: 6.8rem;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.34rem;
+  padding: 0.66rem 0.72rem 0.6rem;
+  border: 1px solid rgba(190, 232, 250, 0.46);
+  border-left: 2px solid var(--tone);
+  border-radius: 0.8rem;
+  background: linear-gradient(145deg, rgba(26, 56, 80, 0.98), rgba(11, 28, 46, 0.97));
+  box-shadow:
+    0 18px 40px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(var(--overlay-rgb), 0.1),
+    0 0 26px -6px var(--tone);
+  opacity: 0;
+  transform: translate(-50%, -50%);
+  animation: brain-file-in 1.3s cubic-bezier(0.55, 0.03, 0.7, 0.28) var(--delay) both;
+  will-change: transform, opacity;
+}
+
+.brain-file-label {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+@keyframes brain-file-in {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) translate3d(var(--fx), var(--fy), 0) rotate(var(--rot)) scale(0.92);
+  }
+  9% {
+    opacity: 1;
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) translate3d(0, 0, 0) rotate(0deg) scale(0.14);
+  }
+}
+
+/* ── growth, one step per absorbed file ───────────────────────── */
+@keyframes brain-grow {
+  0%,
+  18.8% {
+    transform: scale(0.42);
+  }
+  20.3% {
+    transform: scale(0.52);
+  }
+  21.9% {
+    transform: scale(0.49);
+  }
+  29.7% {
+    transform: scale(0.49);
+  }
+  31.3% {
+    transform: scale(0.6);
+  }
+  32.8% {
+    transform: scale(0.57);
+  }
+  40.6% {
+    transform: scale(0.57);
+  }
+  42.2% {
+    transform: scale(0.67);
+  }
+  43.8% {
+    transform: scale(0.64);
+  }
+  51.6% {
+    transform: scale(0.64);
+  }
+  53.1% {
+    transform: scale(0.74);
+  }
+  54.7% {
+    transform: scale(0.71);
+  }
+  62.5% {
+    transform: scale(0.71);
+  }
+  64.1% {
+    transform: scale(0.81);
+  }
+  65.6% {
+    transform: scale(0.78);
+  }
+  73.4% {
+    transform: scale(0.78);
+  }
+  75% {
+    transform: scale(0.89);
+  }
+  76.6% {
+    transform: scale(0.86);
+  }
+  84.4% {
+    transform: scale(0.86);
+  }
+  85.9% {
+    transform: scale(0.96);
+  }
+  87.5% {
+    transform: scale(0.93);
+  }
+  95.3% {
+    transform: scale(0.93);
+  }
+  96.9% {
+    transform: scale(1.02);
+  }
+  98.4% {
+    transform: scale(0.995);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+/* the first beat: the smallest brain rolls once */
+@keyframes brain-spin {
+  0% {
+    opacity: 0;
+    transform: rotate(0deg) scale(0.82);
+  }
+  10% {
+    opacity: 1;
+  }
+  68% {
+    transform: rotate(286deg) scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: rotate(360deg) scale(1);
+  }
+}
+
+/* each absorbed file kicks the whole figure up and settles it */
+@keyframes brain-bounce {
+  0% {
+    transform: translateY(0) scale(1);
+  }
+  28% {
+    transform: translateY(-11px) scale(1.035, 0.965);
+  }
+  54% {
+    transform: translateY(3px) scale(0.985, 1.015);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* ── impact rings ─────────────────────────────────────────────── */
+.brain-impacts {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+}
+
+.brain-impact {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 72%;
+  aspect-ratio: 1;
+  border: 1px solid rgba(160, 235, 220, 0.45);
+  border-radius: 50%;
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0.5);
+  animation: brain-impact 1.25s ease-out calc(var(--delay) + 1.15s) forwards;
+}
+
+@keyframes brain-impact {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.5);
+  }
+  16% {
+    opacity: 0.55;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.18);
+  }
+}
+
+/* ── the thinking loop ────────────────────────────────────────── */
+.brain-thinking {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+}
+
+.brain-think-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 76%;
+  aspect-ratio: 1;
+  border: 1.5px solid rgba(170, 235, 255, 0.62);
+  border-radius: 50%;
+  box-shadow:
+    0 0 18px rgba(120, 210, 255, 0.22),
+    inset 0 0 18px rgba(120, 210, 255, 0.14);
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0.78);
+  animation: brain-think-ring 5.2s ease-out 9.2s infinite;
+  animation-fill-mode: backwards;
+}
+
+.brain-think-ring--late {
+  animation-delay: 11.8s;
+}
+
+@keyframes brain-think-ring {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.76);
+  }
+  12% {
+    opacity: 0.85;
+  }
+  58% {
+    opacity: 0.22;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.3);
+  }
+}
+
+.brain-arc {
+  position: absolute;
+  inset: 2%;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    transparent 262deg,
+    rgba(175, 240, 255, 0.9) 322deg,
+    rgba(143, 240, 207, 0.65) 348deg,
+    transparent 360deg
+  );
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 1.5px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 1.5px));
+  filter: drop-shadow(0 0 5px rgba(140, 225, 255, 0.8));
+  opacity: 0;
+  animation: brain-arc 6.6s linear 9.2s infinite;
+  animation-fill-mode: backwards;
+}
+
+/* a slow dashed orbit: the clearest "it is thinking" cue */
+.brain-loop {
+  position: absolute;
+  inset: -5%;
+  border: 1px dashed rgba(160, 230, 255, 0.4);
+  border-radius: 50%;
+  opacity: 0;
+  animation: brain-loop 28s linear 9.2s infinite;
+  animation-fill-mode: backwards;
+}
+
+@keyframes brain-loop {
+  0% {
+    opacity: 0;
+    transform: rotate(0deg);
+  }
+  10% {
+    opacity: 1;
+  }
+  90% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(360deg);
+  }
+}
+
+/* a soft heartbeat under the folds */
+.brain-core {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 64%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(170, 240, 255, 0.32),
+    rgba(120, 205, 255, 0.12) 46%,
+    transparent 72%
+  );
+  filter: blur(13px);
+  mix-blend-mode: screen;
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0.9);
+  animation: brain-core 3.8s ease-in-out 9.2s infinite;
+  animation-fill-mode: backwards;
+}
+
+@keyframes brain-core {
+  0%,
+  100% {
+    opacity: 0.18;
+    transform: translate(-50%, -50%) scale(0.9);
+  }
+  50% {
+    opacity: 0.62;
+    transform: translate(-50%, -50%) scale(1.08);
+  }
+}
+
+@keyframes brain-arc {
+  0% {
+    opacity: 0;
+    transform: rotate(0deg);
+  }
+  8% {
+    opacity: 1;
+  }
+  88% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(360deg);
+  }
+}
+
+.brain-rise {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #e3faff;
+  box-shadow:
+    0 0 10px 2px rgba(170, 235, 255, 0.75),
+    0 0 24px 6px rgba(120, 210, 255, 0.28);
+  opacity: 0;
+  animation: brain-rise var(--dur) ease-out var(--delay) infinite;
+  animation-fill-mode: backwards;
+}
+
+@keyframes brain-rise {
+  0% {
+    opacity: 0;
+    transform: translateY(0) scale(0.6);
+  }
+  18% {
+    opacity: 0.95;
+  }
+  70% {
+    opacity: 0.55;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-92px) scale(1.15);
+  }
+}
+
+.brain-thought {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  animation: brain-orbit 12s linear 9.2s infinite;
+  animation-fill-mode: backwards;
+}
+
+.brain-thought::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 4px;
+  height: 4px;
+  margin: -2px;
+  border-radius: 50%;
+  background: #d9f7ff;
+  box-shadow: 0 0 10px 2px rgba(160, 230, 255, 0.75);
+  transform: translateX(9.6rem);
+}
+
+.brain-thought--b {
+  animation-duration: 17s;
+  animation-direction: reverse;
+}
+
+.brain-thought--b::before {
+  width: 3px;
+  height: 3px;
+  margin: -1.5px;
+  background: #c8ffe9;
+  box-shadow: 0 0 9px 2px rgba(143, 240, 207, 0.6);
+  transform: translateX(7.4rem);
+}
+
+@keyframes brain-orbit {
+  0% {
+    opacity: 0;
+    transform: rotate(0deg);
+  }
+  4% {
+    opacity: 0.9;
+  }
+  92% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes brain-float {
+  0%,
+  100% {
+    transform: translateY(1.1rem) rotate(-1.1deg) scale(1);
+  }
+  50% {
+    transform: translateY(0.45rem) rotate(1.1deg) scale(1.012);
+  }
+}
+
+@keyframes brain-glow {
+  0%,
+  100% {
+    opacity: 0.72;
+  }
+  50% {
+    opacity: 0.84;
+  }
+}
+
+@keyframes brain-scan {
+  0% {
+    opacity: 0;
+    background-position: 130% 0;
+  }
+  10% {
+    opacity: 0.9;
+  }
+  46% {
+    opacity: 0;
+    background-position: -30% 0;
+  }
+  100% {
+    opacity: 0;
+    background-position: -30% 0;
+  }
+}
+
+/* ── the halo ─────────────────────────────────────────────────── */
+.brain-halo {
+  position: absolute;
+  left: 50%;
+  top: 51%;
+  width: min(40rem, 86%);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border-radius: 9999px;
+  background: radial-gradient(
+    circle,
+    rgba(143, 208, 246, 0.12) 0%,
+    rgba(110, 200, 176, 0.05) 38%,
+    transparent 68%
+  );
+  filter: blur(16px);
+  animation: brain-breathe 17s ease-in-out 9.2s infinite;
+  animation-fill-mode: backwards;
+}
+
+@keyframes brain-breathe {
+  0%,
+  100% {
+    opacity: 0.7;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.05);
+  }
+}
+
+/* ── motion preference ─────────────────────────────────────────
+   Reduced motion gets the finished brain, not a blank one. */
+@media (prefers-reduced-motion: reduce) {
+  .brain-grow,
+  .brain-spin,
+  .brain-bounce,
+  .brain-art,
+  .brain-image,
+  .brain-halo,
+  .brain-sweep,
+  .brain-arc,
+  .brain-loop,
+  .brain-core,
+  .brain-rise,
+  .brain-thought,
+  .brain-think-ring,
+  .brain-impact,
+  .brain-file {
+    animation: none !important;
+  }
+
+  .brain-grow,
+  .brain-spin {
+    transform: none;
+  }
+
+  .brain-image {
+    opacity: 0.66;
+  }
+
+  .brain-sweep,
+  .brain-file,
+  .brain-impact,
+  .brain-thought,
+  .brain-think-ring,
+  .brain-arc,
+  .brain-loop,
+  .brain-core,
+  .brain-rise {
+    display: none;
+  }
+}
+
+/* ── small screens ───────────────────────────────────────────────
+   Behind the headline and buttons the figure is atmosphere, so it moves down,
+   shrinks and is dimmed. */
+@media (max-width: 767px) {
+  .brain-field {
+    -webkit-mask-image: linear-gradient(
+      180deg,
+      transparent 0%,
+      #000 18%,
+      #000 74%,
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      180deg,
+      transparent 0%,
+      #000 18%,
+      #000 74%,
+      transparent 100%
+    );
+  }
+
+  .brain-stage {
+    width: min(16rem, 70vw);
+    transform: translateY(1.6rem);
+  }
+
+  .brain-image {
+    opacity: 0.4;
+  }
+
+  /* on a phone the figure is atmosphere: keep the pulse, drop the busy bits */
+  .brain-loop,
+  .brain-arc,
+  .brain-rise {
+    display: none;
+  }
+
+  .brain-file {
+    width: 6.4rem;
+    padding: 0.5rem 0.56rem 0.46rem;
+  }
+
+  .brain-scrim {
+    inset: -20%;
+  }
+
+  .brain-halo {
+    top: 44%;
+    width: 100%;
+  }
+}
+
+/* ════════════════════════════════════════════════════════════════
+   Auth — the lit card
+   ════════════════════════════════════════════════════════════════
+
+   A single surface above the page atmosphere: one gradient wash from the top,
+   a 1px ice highlight on the ridge, and a shadow deep enough to lift it off
+   the background without making it look like a floating modal. */
+
+.auth-card {
+  position: relative;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  background:
+    radial-gradient(130% 72% at 50% -8%, rgba(158, 200, 240, 0.09), transparent 62%),
+    linear-gradient(180deg, rgba(14, 19, 28, 0.92), rgba(7, 10, 16, 0.96));
+  box-shadow:
+    inset 0 1px 0 rgba(var(--overlay-rgb), 0.07),
+    0 30px 70px -42px #000;
+  backdrop-filter: blur(14px);
+}
+
+.auth-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 18%;
+  right: 18%;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(201, 236, 255, 0.55), transparent);
+}
+
+/* The auth brain is the landing hero's figure, so it gets the same slow life:
+   a breath in opacity and a few pixels of drift. The card ridge catches a soft
+   pulse of light. Both stop under reduced motion. */
+.auth-brain {
+  animation: auth-brain 18s ease-in-out infinite;
+}
+
+@keyframes auth-brain {
+  0%,
+  100% {
+    opacity: 0.24;
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    opacity: 0.31;
+    transform: translateY(-9px) scale(1.012);
+  }
+}
+
+.auth-card::before {
+  animation: auth-ridge 9s ease-in-out infinite;
+}
+
+@keyframes auth-ridge {
+  0%,
+  100% {
+    opacity: 0.4;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-brain,
+  .auth-card::before {
+    animation: none !important;
+  }
+}
+
+/* ================================================================
+   Terminal — the desk frame
+   ================================================================
+
+   The terminal is one object: an outer plate with a lit top edge, a market
+   context strip above it, and a chart that carries the analysis console. The
+   frame gets a cold wash from the top-left so it reads as a desk under light,
+   not a black rectangle. */
+
+.tframe {
+  position: relative;
+  background:
+    radial-gradient(90% 60% at 18% 0%, rgba(158, 200, 240, 0.055), transparent 62%),
+    linear-gradient(180deg, rgba(var(--overlay-rgb), 0.028), transparent 130px),
+    var(--surface-1);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow:
+    inset 0 1px 0 rgba(var(--overlay-rgb), 0.07),
+    0 30px 80px -54px #000;
+}
+
+.tframe::before {
+  content: "";
+  position: absolute;
+  inset: 0 10% auto;
+  z-index: 2;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(158, 200, 240, 0.38),
+    rgba(240, 185, 11, 0.22),
+    transparent
+  );
+}
+
+.tctx {
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+  background:
+    linear-gradient(180deg, rgba(var(--overlay-rgb), 0.025), rgba(var(--overlay-rgb), 0.006)),
+    rgba(6, 10, 16, 0.55);
+  box-shadow: inset 0 1px 0 rgba(var(--overlay-rgb), 0.04);
+}
+
+/* one console row: tighter tabs and a segmented control group */
+.ap .ap-tab {
+  padding: 0.45rem 0.6rem;
+  font-size: 11px;
+}
+
+.ap .ap-ctrl {
+  min-width: 5.15rem;
+  border-right: 1px solid var(--ap-line);
+}
+
+.ap .ap-ctrl:last-child {
+  border-right: 0;
+}
+
+.ap-result.is-buy {
+  background:
+    linear-gradient(90deg, rgba(46, 189, 133, 0.055), transparent 26%),
+    transparent;
+  box-shadow: inset 0 1px 0 rgba(46, 189, 133, 0.22);
+}
+
+.ap-result.is-sell {
+  background:
+    linear-gradient(90deg, rgba(246, 70, 93, 0.055), transparent 26%),
+    transparent;
+  box-shadow: inset 0 1px 0 rgba(246, 70, 93, 0.2);
+}
+
+.ap-scanline {
+  animation: ap-scanline 1.4s ease-in-out infinite;
+}
+
+@keyframes ap-scanline {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(420%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ap-scanline {
+    animation: none;
+    width: 100%;
+    opacity: 0.5;
+  }
+}
+
+/* The dock's prose and plan values read at arm's length, not up close. */
+.ap-empty {
+  font-size: 12px;
+}
+
+.ap-cell-v {
+  font-size: 12px;
+}
+
+/* ============================================================
+   Boot screen — the workspace opening.
+   One mark, one price path, one progress hairline.
+   ============================================================ */
+.boot {
+  position: relative;
+  display: grid;
+  min-height: 100dvh;
+  place-items: center;
+  overflow: hidden;
+  padding: 5rem 1.5rem;
+  background: #04070c;
+}
+
+.boot::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.032) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.032) 1px, transparent 1px);
+  background-size: 72px 72px;
+  mask-image: radial-gradient(ellipse 48% 42% at 50% 47%, #000 8%, transparent 72%);
+  opacity: 0.7;
+}
+
+.boot-glow {
+  position: absolute;
+  top: 44%;
+  left: 50%;
+  width: min(46rem, 130vw);
+  aspect-ratio: 1.4;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  background:
+    radial-gradient(closest-side, rgba(158, 200, 240, 0.12), transparent 70%),
+    radial-gradient(42% 40% at 50% 68%, rgba(240, 185, 11, 0.075), transparent 74%);
+  filter: blur(6px);
+  animation: boot-glow 12s ease-in-out infinite alternate;
+}
+
+.boot-stage {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  width: 100%;
+  max-width: 24rem;
+  flex-direction: column;
+  align-items: center;
+  animation: boot-enter 520ms var(--ease-glide) both;
+}
+
+.boot-brand {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+
+.boot-brand::before {
+  content: "";
+  position: absolute;
+  width: 11rem;
+  height: 11rem;
+  border-radius: 999px;
+  background: radial-gradient(closest-side, rgba(240, 185, 11, 0.12), transparent 72%);
+}
+
+.boot-brand svg {
+  position: relative;
+  filter: drop-shadow(0 16px 30px rgba(0, 0, 0, 0.6));
+  animation: boot-mark 680ms var(--ease-glide) both;
+}
+
+.boot-tagline {
+  margin-top: 0.7rem;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.2em;
+  color: var(--color-ink-400);
+  text-transform: uppercase;
+}
+
+.boot-chart {
+  width: min(320px, 78vw);
+  margin-top: 2rem;
+}
+
+.boot-chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.boot-line,
+.boot-line-glow {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: boot-draw 1.05s var(--ease-glide) 0.12s both;
+}
+
+.boot-area {
+  opacity: 0;
+  animation: boot-area 0.7s ease-out 0.55s both;
+}
+
+.boot-tip {
+  opacity: 0;
+  animation:
+    boot-tip 380ms ease-out 1.05s both,
+    boot-tip-pulse 3.2s ease-in-out 2s infinite;
+}
+
+.boot-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 1.6rem;
+}
+
+.boot-steps {
+  display: flex;
+  width: 13.5rem;
+  flex-direction: column;
+  gap: 0.34rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.boot-step {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.13em;
+  line-height: 1.5;
+  color: var(--color-ink-600);
+  text-transform: uppercase;
+  opacity: 0.5;
+  transition:
+    color 220ms ease,
+    opacity 220ms ease;
+}
+
+.boot-step[data-state="active"] {
+  color: var(--color-ink-200);
+  opacity: 1;
+}
+
+.boot-step[data-state="done"] {
+  color: var(--color-gold-400);
+  opacity: 0.9;
+}
+
+.boot-dot {
+  display: block;
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 999px;
+  transition:
+    border-color 220ms ease,
+    background-color 220ms ease,
+    box-shadow 220ms ease;
+}
+
+.boot-step[data-state="active"] .boot-dot {
+  border-color: var(--color-gold-300);
+  background: var(--color-gold-300);
+  box-shadow: 0 0 0 3px rgba(240, 185, 11, 0.12);
+  animation: boot-dot-pulse 1.4s ease-in-out infinite;
+}
+
+.boot-step[data-state="done"] .boot-dot {
+  border-color: var(--color-gold-500);
+  background: var(--color-gold-500);
+}
+
+.boot-rail {
+  position: relative;
+  display: block;
+  width: 12rem;
+  height: 2px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: linear-gradient(
+    90deg,
+    rgba(240, 185, 11, 0.24),
+    rgba(240, 185, 11, 0.07) 55%,
+    rgba(var(--overlay-rgb), 0.04)
+  );
+}
+
+.boot-rail span {
+  position: absolute;
+  inset-block: 0;
+  width: 0;
+  border-radius: 2px;
+  background: linear-gradient(
+    90deg,
+    rgba(240, 185, 11, 0.45),
+    rgba(240, 185, 11, 0.85) 55%,
+    #fff4c2
+  );
+  transition: width 720ms var(--ease-glide);
+}
+
+.boot-foot {
+  position: absolute;
+  bottom: 2rem;
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.2em;
+  color: var(--color-ink-500);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.boot-foot span {
+  margin: 0 0.45rem;
+  color: var(--color-gold-600);
+  opacity: 0.6;
+}
+
+@keyframes boot-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes boot-mark {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 5px, 0) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes boot-glow {
+  from {
+    opacity: 0.65;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes boot-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes boot-area {
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes boot-tip {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes boot-tip-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.62;
+  }
+}
+
+@keyframes boot-dot-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 3px rgba(240, 185, 11, 0.12);
+  }
+  50% {
+    box-shadow: 0 0 0 5px rgba(240, 185, 11, 0.05);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .boot-glow,
+  .boot-stage,
+  .boot-brand svg,
+  .boot-line,
+  .boot-area,
+  .boot-tip,
+  .boot-dot {
+    animation: none !important;
+  }
+  .boot-line,
+  .boot-line-glow {
+    stroke-dashoffset: 0;
+  }
+  .boot-area,
+  .boot-tip {
+    opacity: 1;
+  }
+  .boot-step,
+  .boot-dot,
+  .boot-rail span {
+    transition: none;
+  }
+}
+
+/* The boot footer is a single quiet line; on a phone it must fit without
+   clipping, so it tightens its tracking rather than wrapping. */
+@media (max-width: 480px) {
+  .boot-foot {
+    font-size: 11px;
+    letter-spacing: 0.13em;
+  }
+  .boot-foot span {
+    margin: 0 0.3rem;
+  }
+}
+
+@media (max-height: 34rem) {
+  .boot {
+    padding: 2.5rem 1.5rem 4rem;
+  }
+  .boot-chart {
+    margin-top: 1.5rem;
+  }
+  .boot-loading {
+    margin-top: 1.5rem;
+  }
+  .boot-foot {
+    bottom: 1rem;
+  }
+}
+
+/* ================================================================
+   Terminal — cold pass
+   Flat plates, one accent, quieter chrome. Scoped to the terminal so
+   the rest of the workspace keeps its own temperature.
+   ================================================================ */
+
+.terminal-cold .tframe {
+  background: #070b10;
+  border-color: rgba(255, 255, 255, 0.1);
+  box-shadow:
+    inset 0 1px 0 rgba(var(--overlay-rgb), 0.045),
+    0 28px 64px -52px #000;
+}
+
+.terminal-cold .tframe::before {
+  display: none;
+}
+
+.terminal-cold .ap {
+  background: transparent;
+}
+
+.terminal-cold .ap-tab {
+  color: #5f7082;
+}
+
+.terminal-cold .ap-tab.is-on {
+  color: #dceeff;
+}
+
+.terminal-cold .ap-tab.is-on::after {
+  background: #9ec8f0;
+  opacity: 0.75;
+}
+
+.terminal-cold .ap-result.is-buy {
+  background: linear-gradient(90deg, rgba(46, 189, 133, 0.035), transparent 30%);
+  box-shadow: none;
+}
+
+.terminal-cold .ap-result.is-sell {
+  background: linear-gradient(90deg, rgba(246, 70, 93, 0.035), transparent 30%);
+  box-shadow: none;
+}
+
+.terminal-cold .ap-plan {
+  border-color: rgba(255, 255, 255, 0.08);
+  background: rgba(var(--overlay-rgb), 0.008);
+}
+
+.terminal-cold .ap-cell {
+  border-color: rgba(255, 255, 255, 0.07);
+  background: transparent;
+}
+
+.terminal-cold .ap-cell.is-optional {
+  background: rgba(158, 200, 240, 0.025);
+}
+
+.terminal-cold .ap-ctrl-list {
+  background: #080d13;
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+.terminal-cold .well {
+  background: rgba(0, 0, 0, 0.3);
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow: none;
+}
+
+.terminal-cold .ap-body {
+  padding: 0.7rem 1rem 0.85rem;
+}
+
+/* ================================================================
+   Chart Analyzer — analyzer pass
+   ================================================================
+   The analyzer is a workspace tool, so it borrows the terminal's cold
+   temperature: steel plates, one glacial accent, gold only for value. These
+   classes are additive; nothing above depends on them.
+
+     .ca-hero     the signal verdict (level 3, lit)
+     .ca-meter    the confidence read, as a thin calibrated bar
+     .ca-rail     the entry/stop/target ladder on one shared rail
+     .ca-vote     the all-model consensus panel
+     .ca-drop     the upload viewfinder
+   ================================================================ */
+
+/* -- the verdict hero --------------------------------------------- */
+
+.ca-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: 14px;
+  border: 1px solid rgba(158, 200, 240, 0.2);
+  background:
+    radial-gradient(120% 140% at 6% 0%, rgba(158, 200, 240, 0.12), transparent 55%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.01) 64%),
+    var(--surface-2);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.13),
+    0 26px 56px -36px rgba(50, 100, 165, 0.55);
+}
+
+.ca-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0 12% auto;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(158, 200, 240, 0.5), transparent);
+  pointer-events: none;
+}
+
+.ca-hero.is-bull {
+  border-color: rgba(37, 220, 160, 0.28);
+  background:
+    radial-gradient(120% 140% at 6% 0%, rgba(37, 220, 160, 0.1), transparent 55%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.01) 64%),
+    var(--surface-2);
+}
+
+.ca-hero.is-bear {
+  border-color: rgba(239, 100, 112, 0.28);
+  background:
+    radial-gradient(120% 140% at 6% 0%, rgba(239, 100, 112, 0.1), transparent 55%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.01) 64%),
+    var(--surface-2);
+}
+
+.ca-hero.is-none {
+  border-color: rgba(240, 180, 92, 0.24);
+  background:
+    radial-gradient(120% 140% at 6% 0%, rgba(240, 180, 92, 0.08), transparent 55%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.01) 64%),
+    var(--surface-2);
+}
+
+/* the side glyph: a soft-3D tile that carries BUY / SELL */
+.ca-side {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 11px;
+  border: 1px solid rgba(var(--overlay-rgb), 0.12);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  box-shadow:
+    inset 0 1px 0 rgba(var(--overlay-rgb), 0.16),
+    0 12px 26px -14px #000;
+}
+
+.ca-side.is-bull {
+  color: #7ceec4;
+  background: linear-gradient(165deg, rgba(37, 220, 160, 0.2), rgba(37, 220, 160, 0.06));
+  border-color: rgba(37, 220, 160, 0.4);
+}
+
+.ca-side.is-bear {
+  color: #ffa8b0;
+  background: linear-gradient(165deg, rgba(239, 100, 112, 0.2), rgba(239, 100, 112, 0.05));
+  border-color: rgba(239, 100, 112, 0.4);
+}
+
+.ca-side.is-none {
+  color: #f3cd8e;
+  background: linear-gradient(165deg, rgba(240, 180, 92, 0.16), rgba(240, 180, 92, 0.04));
+  border-color: rgba(240, 180, 92, 0.35);
+}
+
+.ca-side-label {
+  font-size: 12px;
+  line-height: 1;
+}
+
+/* -- the signal card ---------------------------------------------- */
+
+.ca-signal {
+  position: relative;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  background:
+    radial-gradient(110% 60% at 84% -6%, rgba(158, 200, 240, 0.07), transparent 60%),
+    linear-gradient(180deg, rgba(12, 17, 25, 0.94), rgba(6, 9, 14, 0.97));
+  box-shadow:
+    inset 0 1px 0 rgba(var(--overlay-rgb), 0.05),
+    0 34px 70px -46px #000;
+}
+
+/* one hairline of light across the ridge, so the rail reads as a lit object */
+.ca-signal::before {
+  content: "";
+  position: absolute;
+  inset: 0 22% auto;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(201, 236, 255, 0.5), transparent);
+  pointer-events: none;
+}
+
+.ca-signal-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  border-bottom: 1px solid rgba(var(--overlay-rgb), 0.055);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.035), transparent);
+}
+
+/* symbol · timeframe on the left, risk · style on the right */
+.ca-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 4px;
+  border: 1px solid rgba(var(--overlay-rgb), 0.09);
+  background: rgba(var(--overlay-rgb), 0.03);
+  padding: 1px 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-ink-300);
+}
+
+/* -- copy affordances --------------------------------------------- */
+
+.ca-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.11), rgba(255, 255, 255, 0.04));
+  padding: 4px 8px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--color-ink-200);
+  transition:
+    border-color 200ms ease,
+    background 200ms ease,
+    color 200ms ease,
+    transform 160ms ease;
+}
+
+.ca-copy-btn:hover {
+  border-color: rgba(158, 200, 240, 0.42);
+  background: linear-gradient(180deg, rgba(158, 200, 240, 0.2), rgba(158, 200, 240, 0.07));
+  color: var(--text-1);
+}
+
+.ca-copy-btn:active {
+  transform: translateY(1px);
+}
+
+/* a level row: quiet until you reach for it */
+.ca-level {
+  transition:
+    background 180ms ease,
+    padding-left 180ms ease;
+}
+
+.ca-level:hover {
+  background: rgba(158, 200, 240, 0.05);
+}
+
+.ca-level:focus-visible {
+  outline: 2px solid rgba(158, 200, 240, 0.5);
+  outline-offset: 1px;
+}
+
+/* -- staged reveal ------------------------------------------------ */
+
+/*
+ * Sections arrive in reading order (what it is, the plan, the evidence). The
+ * delay is set per section with --reveal-delay; motion preference wins.
+ */
+.ca-reveal {
+  animation: ca-reveal 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--reveal-delay, 0ms);
+}
+
+@keyframes ca-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* -- the analyzer pass strip -------------------------------------- */
+
+.ca-steps {
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: linear-gradient(180deg, rgba(12, 17, 25, 0.97), rgba(7, 10, 15, 0.98));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 22px 44px -30px #000;
+}
+
+.ca-steps-bar {
+  height: 2px;
+  border-radius: 999px;
+  background: rgba(var(--overlay-rgb), 0.07);
+  overflow: hidden;
+}
+
+.ca-steps-bar-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, rgba(143, 240, 207, 0.5), #8ff0cf);
+  transition: width 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ca-steps-bar-fill.is-failed {
+  background: linear-gradient(90deg, rgba(239, 100, 112, 0.5), #ef6470);
+}
+
+/* the bead: proves the pass is alive without promising a duration */
+.ca-think {
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: #8ff0cf;
+  box-shadow: 0 0 0 0 rgba(143, 240, 207, 0.5);
+  animation: ca-think 1.8s ease-in-out infinite;
+}
+
+.ca-think.is-failed {
+  background: #ef6470;
+  animation: none;
+}
+
+@keyframes ca-think {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(143, 240, 207, 0.45);
+    opacity: 0.75;
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgba(143, 240, 207, 0);
+    opacity: 1;
+  }
+}
+
+.ca-step-detail {
+  opacity: 0;
+  animation: ca-step-in 260ms ease-out forwards;
+}
+
+@keyframes ca-step-in {
+  to {
+    opacity: 1;
+  }
+}
+
+/* -- the confidence meter ------------------------------------------ */
+
+.ca-meter {
+  position: relative;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(var(--overlay-rgb), 0.06);
+  overflow: hidden;
+}
+
+.ca-meter-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  transition: width 700ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ca-meter-ticks {
+  position: absolute;
+  inset: 0;
+  background-image: linear-gradient(90deg, rgba(0, 0, 0, 0.55) 1px, transparent 1px);
+  background-size: 10% 100%;
+  pointer-events: none;
+}
+
+/* -- the level ladder ---------------------------------------------- */
+
+.ca-rail {
+  position: relative;
+  padding-left: 14px;
+}
+
+.ca-rail::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 8px;
+  bottom: 8px;
+  width: 1px;
+  background: linear-gradient(180deg, rgba(158, 200, 240, 0.3), rgba(158, 200, 240, 0.05));
+}
+
+.ca-rail-row {
+  position: relative;
+}
+
+.ca-rail-row::before {
+  content: "";
+  position: absolute;
+  left: -14px;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  transform: translateY(-50%);
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid rgba(158, 200, 240, 0.45);
+}
+
+.ca-rail-row.is-stop::before {
+  border-color: rgba(239, 100, 112, 0.55);
+  background: rgba(239, 100, 112, 0.2);
+}
+
+.ca-rail-row.is-target::before {
+  border-color: rgba(37, 220, 160, 0.55);
+  background: rgba(37, 220, 160, 0.2);
+}
+
+/* -- stat tiles ------------------------------------------------------ */
+
+.ca-stat {
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.006) 70%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  padding: 0.5rem 0.6rem;
+}
+
+/* -- the all-model vote --------------------------------------------- */
+
+.ca-vote {
+  position: relative;
+  overflow: hidden;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0.005) 60%),
+    rgba(5, 8, 13, 0.45);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.ca-vote.is-published {
+  border-color: rgba(37, 220, 160, 0.3);
+}
+
+.ca-vote.is-held {
+  border-color: rgba(240, 180, 92, 0.3);
+}
+
+.ca-vote-row {
+  transition: background 240ms ease;
+}
+
+.ca-vote-row:hover {
+  background: rgba(158, 200, 240, 0.045);
+}
+
+/* stance dot: the vote at a glance */
+.ca-stance {
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(var(--overlay-rgb), 0.12);
+  background: rgba(var(--overlay-rgb), 0.03);
+  flex-shrink: 0;
+}
+
+.ca-stance.is-support {
+  border-color: rgba(37, 220, 160, 0.5);
+  background: rgba(37, 220, 160, 0.12);
+  color: #6fe0ba;
+}
+
+.ca-stance.is-oppose {
+  border-color: rgba(239, 100, 112, 0.5);
+  background: rgba(239, 100, 112, 0.12);
+  color: #ff6b7d;
+}
+
+.ca-stance.is-neutral {
+  color: var(--color-ink-500);
+}
+
+/* the vote's own confidence, as a micro bar */
+.ca-vote-bar {
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(var(--overlay-rgb), 0.07);
+  overflow: hidden;
+}
+
+.ca-vote-bar-fill {
+  height: 100%;
+  border-radius: inherit;
+  transition: width 600ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* -- the upload viewfinder ------------------------------------------ */
+
+.ca-drop {
+  position: relative;
+  overflow: hidden;
+  border-radius: 12px;
+  outline: 1px dashed rgba(158, 200, 240, 0.16);
+  outline-offset: -1px;
+  transition: outline-color 300ms ease, background 300ms ease;
+}
+
+.ca-drop:hover,
+.ca-drop.is-drag {
+  outline-color: rgba(158, 200, 240, 0.42);
+  background:
+    radial-gradient(85% 70% at 50% 0%, rgba(158, 200, 240, 0.07), transparent 62%);
+}
+
+/* a slow scan line crosses the preview while the pixels are being read */
+.ca-scanline {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(158, 200, 240, 0.05) 44%,
+    rgba(200, 228, 255, 0.22) 50%,
+    rgba(158, 200, 240, 0.05) 56%,
+    transparent 100%
+  );
+  background-size: 100% 220%;
+  animation: ca-scan 1.9s ease-in-out infinite;
+  mix-blend-mode: screen;
+}
+
+@keyframes ca-scan {
+  0% {
+    background-position: 0 -110%;
+    opacity: 0;
+  }
+  20%,
+  80% {
+    opacity: 1;
+  }
+  100% {
+    background-position: 0 210%;
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ca-scanline {
+    animation: none !important;
+    opacity: 0;
+  }
+
+  .ca-meter-fill,
+  .ca-vote-bar-fill,
+  .ca-steps-bar-fill {
+    transition: none !important;
+  }
+
+  .ca-reveal,
+  .ca-think,
+  .ca-step-detail {
+    animation: none !important;
+  }
+
+  .ca-step-detail {
+    opacity: 1;
+  }
+}
+
+/* -- terminal frame footer: a lit rule instead of a flat border ----- */
+
+.tfooter {
+  position: relative;
+  background: rgba(var(--overlay-rgb), 0.012);
+}
+
+.tfooter::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    rgba(158, 200, 240, 0.22),
+    rgba(var(--overlay-rgb), 0.06) 42%,
+    transparent
+  );
+  pointer-events: none;
+}
+
+/* ================================================================
+   Economic ticker — the calendar rail that walks in a circle
+   ================================================================
+   The rail holds two identical halves and slides one half-width per loop,
+   so the motion is seamless: the last chip hands over to the first with no
+   jump. Hover holds the rail still so a chip can be read; reduced motion
+   turns the rail back into an ordinary scrollable row.
+   ================================================================ */
+
+.tick {
+  position: relative;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent);
+}
+
+.tick-track {
+  display: flex;
+  width: max-content;
+  animation: tick-scroll var(--tick-speed, 40s) linear infinite;
+  will-change: transform;
+}
+
+.tick:hover .tick-track {
+  animation-play-state: paused;
+}
+
+@keyframes tick-scroll {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tick {
+    overflow-x: auto;
+    -webkit-mask-image: none;
+    mask-image: none;
+    scrollbar-width: none;
+  }
+
+  .tick::-webkit-scrollbar {
+    display: none;
+  }
+
+  .tick-track {
+    animation: none !important;
+    width: auto;
+  }
+}
+
+/* ── AI desk section ─────────────────────────────────────────────────── */
+.aiw {
+  position: relative;
+  overflow: hidden;
+  border-top: 1px solid rgba(var(--overlay-rgb), 0.06);
+  border-bottom: 1px solid rgba(var(--overlay-rgb), 0.06);
+  background:
+    radial-gradient(60% 50% at 82% 18%, rgba(240, 185, 11, 0.055), transparent 70%),
+    radial-gradient(46% 42% at 8% 78%, rgba(95, 214, 196, 0.035), transparent 72%),
+    #05080d;
+}
+
+.aiw-glow {
+  position: absolute;
+  top: -22rem;
+  right: -8rem;
+  width: 46rem;
+  height: 46rem;
+  border-radius: 999px;
+  background: radial-gradient(circle, rgba(240, 185, 11, 0.075), transparent 62%);
+  filter: blur(28px);
+  pointer-events: none;
+}
+
+.aiw-step {
+  display: grid;
+  grid-template-columns: 1.7rem 1.9rem minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: start;
+  padding: 0.82rem 0;
+  transition: background-color 220ms var(--ease-soft);
+}
+
+.aiw-step:hover {
+  background: rgba(var(--overlay-rgb), 0.012);
+}
+
+.aiw-step-number {
+  padding-top: 0.1rem;
+  color: rgba(240, 185, 11, 0.58);
+  letter-spacing: 0.08em;
+}
+
+.aiw-step-icon {
+  display: grid;
+  place-items: center;
+  width: 1.65rem;
+  height: 1.65rem;
+  border: 1px solid rgba(var(--overlay-rgb), 0.075);
+  border-radius: 0.45rem;
+  background: rgba(var(--overlay-rgb), 0.022);
+  color: rgba(225, 232, 242, 0.72);
+}
+
+.aiw-card {
+  overflow: hidden;
+  border: 1px solid rgba(var(--overlay-rgb), 0.085);
+  border-radius: 14px;
+  background:
+    linear-gradient(180deg, rgba(var(--overlay-rgb), 0.036), rgba(var(--overlay-rgb), 0.012) 28%),
+    #070b11;
+  box-shadow:
+    0 1px 0 0 rgba(var(--overlay-rgb), 0.055) inset,
+    0 24px 70px -34px rgba(0, 0, 0, 0.9),
+    0 0 0 1px rgba(0, 0, 0, 0.25);
+}
+
+.aiw-live-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: #5fd6c4;
+  box-shadow: 0 0 0 3px rgba(95, 214, 196, 0.1);
+  animation: aiw-pulse 2.4s ease-in-out infinite;
+}
+
+.aiw-action {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid rgba(95, 214, 196, 0.28);
+  border-radius: 5px;
+  background: rgba(95, 214, 196, 0.1);
+  padding: 0.2rem 0.45rem;
+  color: #99eadf;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+}
+
+.aiw-chip {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid rgba(var(--overlay-rgb), 0.075);
+  border-radius: 999px;
+  background: rgba(var(--overlay-rgb), 0.025);
+  padding: 0.18rem 0.45rem;
+  color: rgba(190, 201, 216, 0.8);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.03em;
+}
+
+.aiw-chip--jade {
+  border-color: rgba(95, 214, 196, 0.22);
+  background: rgba(95, 214, 196, 0.065);
+  color: #a7e8dd;
+}
+
+.aiw-plan {
+  box-shadow: 0 0 0 1px rgba(var(--overlay-rgb), 0.015) inset;
+}
+
+@keyframes aiw-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    box-shadow: 0 0 0 3px rgba(95, 214, 196, 0.1);
+  }
+  50% {
+    opacity: 0.72;
+    box-shadow: 0 0 0 5px rgba(95, 214, 196, 0.03);
+  }
+}
+
+@media (max-width: 639px) {
+  .aiw-step {
+    grid-template-columns: 1.5rem 1.75rem minmax(0, 1fr);
+    gap: 0.55rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aiw-live-dot {
+    animation: none;
+  }
+}
+
+
+/* Khmer copy uses a purpose-built face so vowel marks and coeng clusters keep
+   their shape at the small sizes used in the news desk and AI preview. */
+[lang="km"],
+.km-text {
+  font-family: var(--font-khmer), var(--font-sans), sans-serif;
+  /* Khmer stacks a vowel above and a coeng below the base: the default 1.35 line
+     box clips both, which reads as a rendering bug rather than a font. */
+  line-height: 1.85;
+  letter-spacing: 0;
+}
+
+/* ── AI desk: interactive states ─────────────────────────────────────── */
+.aiw-step.is-active {
+  background: linear-gradient(90deg, rgba(240, 185, 11, 0.06), transparent 72%);
+}
+
+.aiw-step.is-active .aiw-step-icon {
+  border-color: rgba(240, 185, 11, 0.28);
+  color: #e7d3a8;
+}
+
+.aiw-step.is-done .aiw-step-icon {
+  border-color: rgba(95, 214, 196, 0.22);
+  background: rgba(95, 214, 196, 0.06);
+  color: #8ee3d6;
+}
+
+.aiw-step.is-active .aiw-step-number,
+.aiw-step.is-done .aiw-step-number {
+  color: rgba(231, 211, 168, 0.82);
+}
+
+.aiw-run,
+.aiw-start {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border: 1px solid rgba(240, 185, 11, 0.3);
+  border-radius: 5px;
+  background: rgba(240, 185, 11, 0.1);
+  padding: 0.34rem 0.65rem;
+  color: #ecd9b0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  transition:
+    background-color 180ms var(--ease-soft),
+    border-color 180ms var(--ease-soft);
+}
+
+.aiw-run:hover,
+.aiw-start:hover {
+  border-color: rgba(240, 185, 11, 0.5);
+  background: rgba(240, 185, 11, 0.16);
+}
+
+.aiw-start {
+  padding: 0.45rem 0.9rem;
+}
+
+.aiw-idle-mark {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border: 1px solid rgba(240, 185, 11, 0.16);
+  border-radius: 0.7rem;
+  background: rgba(240, 185, 11, 0.05);
+  color: rgba(231, 211, 168, 0.78);
+}
+
+.aiw-panel-in {
+  animation: aiw-panel-in 340ms var(--ease-glide) both;
+}
+
+.aiw-chart {
+  overflow: hidden;
+  border: 1px solid rgba(var(--overlay-rgb), 0.055);
+  border-radius: 7px;
+  background:
+    linear-gradient(180deg, rgba(224, 105, 122, 0.035), transparent 70%),
+    rgba(0, 0, 0, 0.2);
+  padding: 0.6rem 0.25rem 0.4rem;
+}
+
+.aiw-chart svg {
+  display: block;
+  width: 100%;
+  height: 86px;
+}
+
+.aiw-chart-line {
+  stroke-dasharray: 420;
+  stroke-dashoffset: 420;
+  animation: aiw-draw 900ms var(--ease-glide) 120ms both;
+}
+
+.aiw-provider {
+  border: 1px solid rgba(var(--overlay-rgb), 0.075);
+  border-radius: 999px;
+  background: rgba(var(--overlay-rgb), 0.025);
+  padding: 0.18rem 0.5rem;
+  color: rgba(190, 201, 216, 0.8);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+
+.aiw-meter {
+  height: 2px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(var(--overlay-rgb), 0.055);
+}
+
+.aiw-meter span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, rgba(240, 185, 11, 0.5), rgba(240, 185, 11, 0.85));
+}
+
+.aiw-thinking-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: #f0b90b;
+  animation: aiw-pulse-gold 1.4s ease-in-out infinite;
+}
+
+.aiw-avatar {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 1.55rem;
+  height: 1.55rem;
+  border: 1px solid rgba(var(--overlay-rgb), 0.075);
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.aiw-avatar--bear {
+  border-color: rgba(224, 105, 122, 0.22);
+  background: rgba(224, 105, 122, 0.07);
+  color: #eda0ab;
+}
+
+.aiw-avatar--jade {
+  border-color: rgba(95, 214, 196, 0.22);
+  background: rgba(95, 214, 196, 0.06);
+  color: #99eadf;
+}
+
+.aiw-live-dot.is-running {
+  background: #f0b90b;
+  box-shadow: 0 0 0 3px rgba(240, 185, 11, 0.1);
+  animation-duration: 1.1s;
+}
+
+@keyframes aiw-panel-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 5px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes aiw-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes aiw-pulse-gold {
+  0%,
+  100% {
+    opacity: 1;
+    box-shadow: 0 0 0 3px rgba(240, 185, 11, 0.1);
+  }
+  50% {
+    opacity: 0.55;
+    box-shadow: 0 0 0 5px rgba(240, 185, 11, 0.025);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aiw-panel-in,
+  .aiw-chart-line,
+  .aiw-thinking-dot {
+    animation: none;
+  }
+  .aiw-chart-line {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* ════════════════════════════════════════════════════════════════════
+   AI cinema — the auto-playing commercial sequence in the "How AI
+   works" section. One continuous stage, eight timed beats, letterboxed
+   like a film. Everything is real UI drawn in code: candles, ripple,
+   AI core, the three-model table, the confirmed signal.
+   ════════════════════════════════════════════════════════════════════ */
+
+.aic {
+  position: relative;
+  aspect-ratio: 16 / 10.4;
+  overflow: hidden;
+  border-radius: 10px;
+  background:
+    radial-gradient(58% 68% at 72% 30%, rgba(158, 200, 240, 0.075), transparent 70%),
+    radial-gradient(42% 52% at 18% 88%, rgba(240, 185, 11, 0.05), transparent 72%),
+    #05080d;
+}
+
+/* letterbox bars breathe slightly per scene */
+.aic::before,
+.aic::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 30;
+  height: 8px;
+  background: #020409;
+  transition: height 1.1s cubic-bezier(0.22, 0.61, 0.36, 1);
+  pointer-events: none;
+}
+.aic::before { top: 0; }
+.aic::after { bottom: 0; }
+.aic[data-scene="think"]::before,
+.aic[data-scene="insight"]::before,
+.aic[data-scene="think"]::after,
+.aic[data-scene="insight"]::after { height: 14px; }
+
+.aic-stage {
+  position: absolute;
+  inset: 0;
+  transition:
+    transform 1.35s cubic-bezier(0.22, 0.61, 0.36, 1),
+    filter 1.35s cubic-bezier(0.22, 0.61, 0.36, 1),
+    opacity 0.9s ease;
+  transform-origin: 50% 50%;
+}
+.aic[data-scene="chart"] .aic-stage { animation: aic-push 4s ease forwards; }
+.aic[data-scene="press"] .aic-stage { transform: scale(1.1); transform-origin: 24% 88%; }
+.aic[data-scene="think"] .aic-stage { transform: scale(1.02); }
+.aic[data-scene="insight"] .aic-stage { transform: scale(1.05); }
+.aic[data-scene="signal"] .aic-stage { transform: scale(1.06); transform-origin: 62% 46%; }
+.aic[data-scene="hero"] .aic-stage { transform: scale(0.97); }
+
+@keyframes aic-push {
+  from { transform: scale(1); }
+  to { transform: scale(1.05); }
+}
+
+/* ── the chart layer ─────────────────────────────────────────────── */
+.aic-chart {
+  position: absolute;
+  inset: 0;
+  padding: 5.5% 6% 9%;
+  transition: opacity 1s ease, filter 1.2s ease;
+}
+.aic[data-scene="think"] .aic-chart,
+.aic[data-scene="insight"] .aic-chart { opacity: 0.24; filter: saturate(0.6) blur(0.4px); }
+.aic[data-scene="collab"] .aic-chart,
+.aic[data-scene="consensus"] .aic-chart { opacity: 0.12; filter: blur(1px); }
+.aic[data-scene="hero"] .aic-chart { opacity: 1; filter: none; }
+
+.aic-candle-live { animation: aic-flicker 2.6s ease-in-out infinite; }
+.aic-candle-live:nth-child(2n) { animation-delay: -1.3s; }
+@keyframes aic-flicker {
+  0%, 100% { transform: scaleY(1); }
+  50% { transform: scaleY(1.06); }
+}
+
+/* ── ANALYZE button ──────────────────────────────────────────────── */
+.aic-btn {
+  position: absolute;
+  left: 6%;
+  bottom: 11%;
+  z-index: 12;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  border-radius: 7px;
+  border: 1px solid rgba(158, 200, 240, 0.4);
+  background: linear-gradient(180deg, rgba(158, 200, 240, 0.16), rgba(158, 200, 240, 0.06));
+  padding: 0.5rem 0.95rem;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  color: #dceeff;
+  transition: box-shadow 0.4s ease, border-color 0.4s ease, background 0.4s ease;
+}
+.aic-btn.is-hot {
+  border-color: rgba(158, 200, 240, 0.85);
+  background: linear-gradient(180deg, rgba(158, 200, 240, 0.34), rgba(158, 200, 240, 0.12));
+  box-shadow: 0 0 26px rgba(158, 200, 240, 0.45), inset 0 1px 0 rgba(var(--overlay-rgb), 0.2);
+}
+
+.aic-ripple {
+  position: absolute;
+  z-index: 11;
+  border-radius: 999px;
+  border: 1.5px solid rgba(158, 200, 240, 0.55);
+  animation: aic-ripple 1.6s cubic-bezier(0.16, 0.84, 0.44, 1) forwards;
+  pointer-events: none;
+}
+@keyframes aic-ripple {
+  from { opacity: 0.9; transform: translate(-50%, -50%) scale(0.04); }
+  to { opacity: 0; transform: translate(-50%, -50%) scale(1); }
+}
+
+/* ── scene layers fade/scale between beats ───────────────────────── */
+.aic-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 14;
+  transition: opacity 1s ease, transform 1.2s cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+.aic-layer.is-hidden { opacity: 0; transform: scale(1.06); pointer-events: none; }
+
+/* ── the AI core (the analyst) ───────────────────────────────────── */
+.aic-core-ring {
+  position: absolute;
+  border-radius: 999px;
+  border: 1px solid rgba(158, 200, 240, 0.22);
+}
+.aic-core-sweep {
+  position: absolute;
+  inset: -34%;
+  border-radius: 999px;
+  background: conic-gradient(from 0deg, rgba(158, 200, 240, 0.32), transparent 22%, transparent 78%, rgba(158, 200, 240, 0.32));
+  mask: radial-gradient(circle, transparent 58%, #000 60%, #000 66%, transparent 68%);
+  -webkit-mask: radial-gradient(circle, transparent 58%, #000 60%, #000 66%, transparent 68%);
+  animation: aic-spin 5.2s linear infinite;
+}
+@keyframes aic-spin { to { transform: rotate(360deg); } }
+
+.aic-eye {
+  position: absolute;
+  border-radius: 999px;
+  background: radial-gradient(circle at 42% 38%, #eaf5ff 0%, #9ec8f0 42%, #274a6b 100%);
+  box-shadow: 0 0 22px rgba(158, 200, 240, 0.55);
+  animation: aic-eye 4.4s ease-in-out infinite;
+}
+@keyframes aic-eye {
+  0%, 100% { transform: translate(0, 0); }
+  30% { transform: translate(3px, -2px); }
+  62% { transform: translate(-3px, 2px); }
+}
+
+.aic-scan {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1.5px;
+  background: linear-gradient(90deg, transparent, rgba(158, 200, 240, 0.65), transparent);
+  animation: aic-scan 2.8s ease-in-out infinite;
+}
+@keyframes aic-scan {
+  0%, 100% { top: 18%; opacity: 0; }
+  12% { opacity: 1; }
+  50% { top: 74%; }
+  88% { opacity: 1; }
+}
+
+.aic-chip-float {
+  position: absolute;
+  border-radius: 5px;
+  border: 1px solid rgba(158, 200, 240, 0.16);
+  background: rgba(10, 16, 24, 0.82);
+  padding: 2px 7px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: rgba(213, 226, 240, 0.78);
+  animation: aic-drift 5s ease-in-out infinite;
+}
+@keyframes aic-drift {
+  0%, 100% { transform: translateY(0); opacity: 0.55; }
+  50% { transform: translateY(-7px); opacity: 1; }
+}
+
+/* ── the insight bulb ────────────────────────────────────────────── */
+.aic-bulb {
+  position: absolute;
+  z-index: 18;
+  color: #ffd98a;
+  animation:
+    aic-bulb 0.85s cubic-bezier(0.2, 1.4, 0.4, 1) forwards,
+    aic-glow 2.2s 0.85s ease-in-out infinite alternate;
+}
+@keyframes aic-bulb {
+  from { opacity: 0; transform: translateY(16px) scale(0.5); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes aic-glow {
+  from { filter: drop-shadow(0 0 12px rgba(255, 217, 138, 0.6)); }
+  to { filter: drop-shadow(0 0 26px rgba(255, 217, 138, 0.95)); }
+}
+
+/* ── collaboration table ─────────────────────────────────────────── */
+.aic-node {
+  position: absolute;
+  z-index: 16;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.aic-node-orb {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  border: 1px solid;
+  background: rgba(8, 13, 20, 0.9);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  transition: box-shadow 0.5s ease, border-color 0.5s ease;
+}
+.aic-node.is-speaking .aic-node-orb { animation: aic-speak 1.1s ease-in-out infinite; }
+@keyframes aic-speak {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(158, 200, 240, 0); }
+  50% { box-shadow: 0 0 18px 2px var(--node-glow, rgba(158, 200, 240, 0.4)); }
+}
+.aic-node-name {
+  border-radius: 4px;
+  border: 1px solid rgba(var(--overlay-rgb), 0.08);
+  background: rgba(5, 8, 13, 0.85);
+  padding: 1px 6px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: rgba(213, 226, 240, 0.85);
+  white-space: nowrap;
+}
+
+.aic-link { position: absolute; z-index: 15; overflow: visible; }
+.aic-packet {
+  offset-rotate: 0deg;
+  animation: aic-packet 1.6s linear infinite;
+}
+@keyframes aic-packet {
+  from { offset-distance: 0%; opacity: 0; }
+  12% { opacity: 1; }
+  88% { opacity: 1; }
+  to { offset-distance: 100%; opacity: 0; }
+}
+
+.aic-table {
+  position: absolute;
+  z-index: 15;
+  border-radius: 10px;
+  border: 1px solid rgba(158, 200, 240, 0.28);
+  background:
+    linear-gradient(180deg, rgba(158, 200, 240, 0.09), rgba(158, 200, 240, 0.02)),
+    rgba(6, 10, 16, 0.72);
+  box-shadow: 0 0 44px rgba(158, 200, 240, 0.14), inset 0 1px 0 rgba(var(--overlay-rgb), 0.08);
+  backdrop-filter: blur(3px);
+  transition: box-shadow 0.8s ease, border-color 0.8s ease;
+}
+.aic[data-scene="consensus"] .aic-table,
+.aic[data-scene="signal"] .aic-table {
+  border-color: rgba(158, 200, 240, 0.5);
+  box-shadow: 0 0 70px rgba(158, 200, 240, 0.28), inset 0 1px 0 rgba(var(--overlay-rgb), 0.12);
+}
+
+/* ── the confirmed signal ────────────────────────────────────────── */
+.aic-marker {
+  position: absolute;
+  z-index: 18;
+  border-radius: 6px;
+  border: 1px solid rgba(46, 189, 133, 0.55);
+  background: linear-gradient(180deg, rgba(46, 189, 133, 0.22), rgba(46, 189, 133, 0.08));
+  padding: 3px 9px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #7ef0c2;
+  box-shadow: 0 0 22px rgba(46, 189, 133, 0.3);
+  animation: aic-marker 0.6s cubic-bezier(0.2, 1.3, 0.4, 1) forwards;
+}
+@keyframes aic-marker {
+  from { opacity: 0; transform: translateY(8px) scale(0.7); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.aic-confirmed {
+  position: absolute;
+  z-index: 18;
+  border-radius: 5px;
+  border: 1px solid rgba(46, 189, 133, 0.4);
+  background: rgba(6, 14, 11, 0.85);
+  padding: 2px 8px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  color: rgba(126, 240, 194, 0.9);
+  animation: aic-marker 0.6s 0.9s cubic-bezier(0.2, 1.3, 0.4, 1) backwards;
+}
+.aic-lvl {
+  position: absolute;
+  z-index: 16;
+  height: 0;
+  border-top: 1px dashed;
+  animation: aic-lvl 0.7s ease forwards;
+}
+@keyframes aic-lvl {
+  from { width: 0; opacity: 0; }
+  to { width: var(--lvl-w, 40%); opacity: 1; }
+}
+
+/* ── final hero stepper ──────────────────────────────────────────── */
+.aic-stepper {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 12%;
+  z-index: 20;
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+.aic-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 5px;
+  border: 1px solid rgba(var(--overlay-rgb), 0.1);
+  background: rgba(5, 9, 14, 0.88);
+  padding: 4px 10px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: rgba(147, 164, 182, 0.75);
+  transition: color 0.5s ease, border-color 0.5s ease, box-shadow 0.5s ease;
+}
+.aic-step.is-lit {
+  border-color: rgba(158, 200, 240, 0.55);
+  color: #dceeff;
+  box-shadow: 0 0 16px rgba(158, 200, 240, 0.22);
+}
+.aic-step-arrow { color: rgba(147, 164, 182, 0.4); }
+
+/* ── slate + progress rail ───────────────────────────────────────── */
+.aic-slate {
+  position: absolute;
+  left: 6%;
+  top: 8.5%;
+  z-index: 22;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  letter-spacing: 0.22em;
+  color: rgba(213, 226, 240, 0.66);
+  text-transform: uppercase;
+}
+.aic-slate-num {
+  border-radius: 4px;
+  border: 1px solid rgba(158, 200, 240, 0.3);
+  background: rgba(158, 200, 240, 0.08);
+  padding: 1px 6px;
+  color: #9ec8f0;
+  font-weight: 700;
+}
+
+.aic-progress {
+  position: absolute;
+  inset-inline: 6%;
+  top: 5.5%;
+  z-index: 22;
+  display: flex;
+  gap: 4px;
+}
+.aic-progress span {
+  height: 2px;
+  flex: 1;
+  border-radius: 2px;
+  background: rgba(var(--overlay-rgb), 0.09);
+  overflow: hidden;
+  position: relative;
+}
+.aic-progress span::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #9ec8f0;
+  transform: scaleX(0);
+  transform-origin: left;
+}
+.aic-progress span.is-done::after { transform: scaleX(1); }
+.aic-progress span.is-now::after { animation: aic-fill var(--beat-ms, 4s) linear forwards; }
+@keyframes aic-fill { to { transform: scaleX(1); } }
+
+/* whole-frame glow for the finale */
+.aic[data-scene="hero"] {
+  box-shadow: inset 0 0 90px rgba(158, 200, 240, 0.1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aic-stage,
+  .aic-layer,
+  .aic-chart { transition: none; }
+  .aic-core-sweep,
+  .aic-eye,
+  .aic-scan,
+  .aic-chip-float,
+  .aic-candle-live,
+  .aic-packet,
+  .aic-progress span.is-now::after { animation: none; }
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   Terminal desk — three-column layout
+   Left rail, chart, and the read. The surface treatment is deliberately
+   quieter than the analyzer: a desk, not a report.
+   ══════════════════════════════════════════════════════════════════════ */
+
+.desk-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+}
+.desk-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+.desk-scroll::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+/* ── primary run button ─────────────────────────────────────────────── */
+.desk-btn-primary {
+  color: #03130c;
+  background:
+    linear-gradient(180deg, rgba(var(--overlay-rgb), 0.16), rgba(var(--overlay-rgb), 0) 55%),
+    linear-gradient(180deg, #3ddc97, #17a86b);
+  border: 1px solid rgba(94, 240, 178, 0.45);
+  box-shadow:
+    0 10px 24px -14px rgba(23, 168, 107, 0.9),
+    inset 0 1px 0 rgba(var(--overlay-rgb), 0.25);
+  transition:
+    transform 120ms ease,
+    box-shadow 160ms ease,
+    filter 160ms ease;
+}
+.desk-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.06);
+  box-shadow:
+    0 14px 30px -14px rgba(23, 168, 107, 1),
+    inset 0 1px 0 rgba(var(--overlay-rgb), 0.3);
+}
+.desk-btn-primary:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+/* ── timeframe strip ────────────────────────────────────────────────── */
+.desk-tf {
+  letter-spacing: 0.02em;
+}
+.desk-tf[aria-pressed="true"] {
+  box-shadow: inset 0 -1px 0 rgba(94, 240, 178, 0.5);
+}
+
+/* ── panel switch ───────────────────────────────────────────────────── */
+.desk-switch span {
+  transition-property: left, background-color;
+  transition-duration: 160ms;
+  transition-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* ── verdict hero ───────────────────────────────────────────────────── */
+.terminal-cold .desk-verdict {
+  position: relative;
+  overflow: hidden;
+}
+.terminal-cold .desk-verdict::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.55;
+  background: radial-gradient(120% 90% at 100% 0%, rgba(var(--overlay-rgb), 0.07), transparent 62%);
+}
+.terminal-cold .desk-verdict.is-buy::before,
+.terminal-cold .desk-verdict.is-sell::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 2px;
+}
+.terminal-cold .desk-verdict.is-buy::before {
+  background: linear-gradient(180deg, #3ddc97, rgba(61, 220, 151, 0));
+  box-shadow: 0 0 12px rgba(61, 220, 151, 0.55);
+}
+.terminal-cold .desk-verdict.is-sell::before {
+  background: linear-gradient(180deg, #f31260, rgba(243, 18, 96, 0));
+  box-shadow: 0 0 12px rgba(243, 18, 96, 0.45);
+}
+
+/* ── AI thinking overlay ────────────────────────────────────────────── */
+.desk-think-veil {
+  background:
+    radial-gradient(80% 70% at 50% 40%, rgba(5, 8, 13, 0.55), rgba(3, 6, 10, 0.86) 75%),
+    rgba(3, 6, 10, 0.55);
+  backdrop-filter: blur(2.5px);
+  animation: desk-fade 220ms ease-out;
+}
+.desk-think-scan {
+  top: -6rem;
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    rgba(61, 220, 151, 0.09) 45%,
+    rgba(61, 220, 151, 0.16) 50%,
+    rgba(61, 220, 151, 0.09) 55%,
+    transparent
+  );
+  animation: desk-scan 3.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+.desk-think-card {
+  position: relative;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background:
+    linear-gradient(180deg, rgba(16, 23, 33, 0.97), rgba(7, 11, 17, 0.98));
+  box-shadow:
+    0 40px 80px -40px rgba(0, 0, 0, 0.95),
+    0 0 0 1px rgba(var(--overlay-rgb), 0.02) inset;
+  backdrop-filter: blur(10px);
+  animation: desk-rise 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.desk-think-orb {
+  background: radial-gradient(circle at 30% 25%, rgba(94, 240, 178, 0.35), rgba(8, 18, 14, 0.9) 70%);
+  border: 1px solid rgba(94, 240, 178, 0.22);
+  box-shadow: 0 0 18px -4px rgba(61, 220, 151, 0.55);
+}
+.desk-think-ring {
+  border: 1px solid transparent;
+  border-top-color: rgba(94, 240, 178, 0.85);
+  border-right-color: rgba(94, 240, 178, 0.25);
+  animation: desk-spin 1.4s linear infinite;
+}
+
+/* ── event card ─────────────────────────────────────────────────────── */
+.desk-event-card {
+  box-shadow: 0 22px 44px -26px rgba(0, 0, 0, 0.95);
+}
+.desk-pulse {
+  animation: desk-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes desk-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes desk-scan {
+  0% {
+    transform: translateY(0);
+  }
+  100% {
+    transform: translateY(calc(100% + 26rem));
+  }
+}
+@keyframes desk-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes desk-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes desk-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .desk-think-scan,
+  .desk-think-ring,
+  .desk-pulse,
+  .desk-think-card,
+  .desk-think-veil {
+    animation: none;
+  }
+}
+
+
+/* The LLM scan bar in the reasoning rail: one pass across the step row. */
+@keyframes scan {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(340%); }
+}
+
+/* ── scroll depth ─────────────────────────────────────────────────────────
+ * One rAF loop (see components/marketing/scroll-3d.tsx) writes --p, the share
+ * of the element that has crossed the viewport, and --px, its horizontal
+ * distance from the centre. Everything below is a transform of those two
+ * numbers, so the motion costs no layout and stops when the tab is hidden.
+ */
+[data-d3] {
+  --p: 0.5;
+  --px: 0;
+  transform-style: preserve-3d;
+}
+
+.d3-stage {
+  perspective: 1500px;
+  perspective-origin: 50% 25%;
+}
+
+[data-d3="plunge"] {
+  transform: rotateX(calc((0.5 - var(--p)) * 11deg))
+    translate3d(0, calc((0.5 - var(--p)) * 24px), calc((var(--p) - 0.5) * 70px));
+  will-change: transform;
+}
+
+[data-d3="tilt"] {
+  transform: rotateY(calc(var(--px) * 4.5deg)) rotateX(calc((0.5 - var(--p)) * 4deg))
+    translateZ(calc((var(--p) - 0.5) * 30px));
+}
+
+/* depth layers inside a stage: the far one drifts less, the near one more */
+[data-d3-layer="far"] {
+  transform: translateZ(-46px) translateY(calc((0.5 - var(--p)) * 10px));
+}
+[data-d3-layer="near"] {
+  transform: translateZ(18px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-d3],
+  [data-d3-layer] {
+    transform: none !important;
+  }
+}
+
+@media (max-width: 767px) {
+  [data-d3="plunge"],
+  [data-d3="tilt"] {
+    transform: none;
+  }
+}
+
+/* ── kinetic type ─────────────────────────────────────────────────────────
+ * .kw is one word rising out of the page in 3D. The parent carries
+ * data-kinetic="in" once it has crossed the fold, which starts the queue.
+ */
+.kw {
+  display: inline-block;
+  transform-origin: 50% 100%;
+  transform: translate3d(0, 0.55em, -70px) rotateX(-72deg);
+  opacity: 0;
+  transition:
+    transform 0.78s cubic-bezier(0.19, 1, 0.22, 1),
+    opacity 0.42s ease;
+  transition-delay: calc(var(--i, 0) * var(--step, 42ms));
+  will-change: transform;
+}
+[data-kinetic="in"] .kw {
+  transform: translate3d(0, 0, 0) rotateX(0deg);
+  opacity: 1;
+}
+
+/* ── pointer tilt ──────────────────────────────────────────────────────── */
+.tilt-card {
+  --rx: 0deg;
+  --ry: 0deg;
+  --mx: 50%;
+  --my: 50%;
+  position: relative;
+  transform: perspective(1100px) rotateX(var(--rx)) rotateY(var(--ry));
+  transform-style: preserve-3d;
+  transition: transform 0.22s ease-out;
+}
+.tilt-card[data-pressed="true"] {
+  transform: perspective(1100px) rotateX(var(--rx)) rotateY(var(--ry)) scale(0.985);
+  transition-duration: 0.09s;
+}
+.tilt-glare {
+  background: radial-gradient(
+    340px circle at var(--mx) var(--my),
+    rgba(var(--overlay-rgb), 0.1),
+    transparent 62%
+  );
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+.tilt-card:hover .tilt-glare {
+  opacity: 1;
+}
+
+/* ── loop diagrams ─────────────────────────────────────────────────────── */
+@keyframes d3-sweep {
+  0% {
+    transform: translateY(2px);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-40px);
+    opacity: 0;
+  }
+}
+@keyframes d3-bar {
+  0%,
+  100% {
+    transform: scaleY(1);
+  }
+  50% {
+    transform: scaleY(0.62);
+  }
+}
+@keyframes d3-tick {
+  0% {
+    transform: scaleY(0);
+  }
+  100% {
+    transform: scaleY(1);
+  }
+}
+.loop-sweep {
+  animation: d3-sweep 3.4s ease-in-out infinite;
+}
+.loop-bar {
+  transform-origin: 50% 100%;
+  animation: d3-bar 2.8s ease-in-out infinite;
+}
+.loop-tick {
+  transform-origin: 50% 100%;
+  animation: d3-tick 0.6s cubic-bezier(0.19, 1, 0.22, 1) both;
+}
+.loop-rail-fill {
+  transform: scaleY(var(--p, 0.5));
+  transform-origin: 50% 0;
+}
+
+
+/* ── slide reveals ────────────────────────────────────────────────────────
+ * Direction-aware entrance for any block. Same idea as [data-reveal] but the
+ * element can come from the left, the right or from below, and `--slide-i`
+ * staggers siblings without a per-item delay being written by hand.
+ * Scroll-driven: no JavaScript, and nothing animates for a user who asked for
+ * reduced motion.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  [data-slide] {
+    animation: slide-in linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 38%;
+    animation-delay: calc(var(--slide-i, 0) * 60ms);
+  }
+  [data-slide="left"] {
+    --slide-x: -34px;
+    --slide-y: 0px;
+    --slide-r: -5deg;
+  }
+  [data-slide="right"] {
+    --slide-x: 34px;
+    --slide-y: 0px;
+    --slide-r: 5deg;
+  }
+  [data-slide="up"] {
+    --slide-x: 0px;
+    --slide-y: 22px;
+    --slide-r: 0deg;
+  }
+  /* the hero is above the fold and must never wait for a scroll */
+  section:first-of-type [data-slide] {
+    animation: none;
+  }
+  @keyframes slide-in {
+    from {
+      opacity: 0;
+      transform: translate3d(var(--slide-x, 0), var(--slide-y, 22px), 0) rotate(var(--slide-r, 0deg));
+    }
+    to {
+      opacity: 1;
+      transform: translate3d(0, 0, 0) rotate(0deg);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slide] {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ── scroll showcase: three panels that slide out of depth ────────────────
+ * Tall section + sticky inner block. ScrollDepth writes --p (0 → 1 across the
+ * section) and each panel maps its own slice of that number: the centre panel
+ * arrives first, the side panels fan out from behind it. Everything below is a
+ * transform of one inherited custom property, so the browser can interpolate
+ * and composite it without touching layout.
+ */
+.showcase {
+  --p: 0;
+  position: relative;
+  border-top: 1px solid var(--line-1);
+}
+
+.showcase-sticky {
+  position: relative;
+  display: grid;
+  /* `align-content: center` on two auto rows keeps the copy/stage block and its
+     rail together and centres the pair, instead of pinning the rail to the
+     bottom of the viewport and leaving a dead band between them. */
+  grid-template-rows: auto auto;
+  align-content: center;
+  row-gap: 1.75rem;
+  /* the header is fixed and 4rem tall: filling 100dvh pushed the rail past
+     the visible bottom edge and left a dead band under it. */
+  min-height: calc(100dvh - 4rem);
+  padding-block: 2rem;
+}
+
+.showcase-grid {
+  display: grid;
+  width: 100%;
+  max-width: 84rem;
+  margin-inline: auto;
+  padding-inline: 1.25rem;
+  gap: 2.5rem;
+  align-items: center;
+  align-self: center;
+  grid-row: 1;
+}
+
+@media (min-width: 1200px) {
+  .showcase {
+    min-height: 210vh;
+  }
+  .showcase-sticky {
+    position: sticky;
+    top: 4rem;
+    height: calc(100dvh - 4rem);
+    overflow: clip;
+  }
+  .showcase-grid {
+    /* the copy gives the stage the width the three panels need to fan */
+    grid-template-columns: minmax(0, 0.78fr) minmax(0, 1.22fr);
+    padding-inline: 2rem;
+    gap: 3rem;
+  }
+}
+
+.showcase-h2 {
+  margin-top: 1rem;
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 1.2rem + 2.2vw, 3.1rem);
+  line-height: 1.06;
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  color: var(--text-1);
+  text-wrap: balance;
+}
+
+.showcase-sub {
+  margin-top: 1.1rem;
+  max-width: 34ch;
+  font-size: 1.03rem;
+  line-height: 1.65;
+  color: var(--text-3);
+}
+
+.showcase-list {
+  margin-top: 1.35rem;
+  display: grid;
+  gap: 0.5rem;
+  font-size: 0.86rem;
+  color: var(--text-4);
+}
+
+.showcase-list li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.showcase-list svg {
+  color: var(--bull);
+  flex: 0 0 auto;
+}
+
+.showcase-cta {
+  margin-top: 1.75rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  border-radius: 0.65rem;
+  border: 1px solid var(--line-2);
+  background: var(--overlay-1);
+  padding: 0.65rem 1rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text-1);
+  transition:
+    background 180ms ease,
+    border-color 180ms ease,
+    transform 180ms ease;
+}
+
+.showcase-cta:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  background: var(--accent-soft);
+  transform: translateY(-1px);
+}
+
+/* ── the stage ─────────────────────────────────────────────────────────── */
+.showcase-stage {
+  position: relative;
+  display: grid;
+  gap: 1rem;
+}
+
+@media (min-width: 1200px) {
+  .showcase-stage {
+    height: min(52vh, 27rem);
+    display: block;
+    perspective: 1700px;
+    perspective-origin: 54% 42%;
+  }
+
+  .showcase-panel {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 16.5rem;
+    translate: -50% -50%;
+    transform-style: preserve-3d;
+    will-change: transform, opacity;
+  }
+
+  /* Each panel owns a slice of the section's progress. The centre lands first;
+     the sides spread out later, so the trio reads as one unfolding motion. */
+  .showcase-panel[data-side="left"] {
+    --t: clamp(0, calc((var(--p) - 0.42) / 0.16), 1);
+    /* The flank rises out of depth where it will come to rest: sliding it in
+       from behind the centre card meant the two overlapped for the whole
+       transition, which read as three cards colliding rather than unfolding. */
+    transform: translate3d(-104%, calc((1 - var(--t)) * 22%), calc((1 - var(--t)) * -620px))
+      rotateY(calc((1 - var(--t)) * 34deg + var(--t) * 10deg)) scale(calc(0.82 + var(--t) * 0.18));
+    opacity: calc(0.03 + var(--t) * 0.97);
+  }
+
+  .showcase-panel[data-side="center"] {
+    --t: clamp(0, calc((var(--p) - 0.33) / 0.2), 1);
+    z-index: 2;
+    transform: translate3d(0, calc((1 - var(--t)) * 34%), calc((1 - var(--t)) * -820px))
+      rotateX(calc((1 - var(--t)) * 20deg)) scale(calc(0.78 + var(--t) * 0.22));
+    opacity: calc(0.04 + var(--t) * 0.96);
+  }
+
+  .showcase-panel[data-side="right"] {
+    --t: clamp(0, calc((var(--p) - 0.46) / 0.15), 1);
+    transform: translate3d(104%, calc((1 - var(--t)) * 22%), calc((1 - var(--t)) * -620px))
+      rotateY(calc((1 - var(--t)) * -34deg + var(--t) * -10deg)) scale(calc(0.82 + var(--t) * 0.18));
+    opacity: calc(0.03 + var(--t) * 0.97);
+  }
+}
+
+@media (max-width: 1199px) {
+  .showcase-panel {
+    position: relative;
+  }
+}
+
+/* ── panel chrome ──────────────────────────────────────────────────────── */
+.showcase-panel-inner {
+  display: flex;
+  flex-direction: column;
+  /* One height for all three so a fanned deck does not end on three different
+     baselines just because one panel has four rows and another has three. */
+  min-height: 14.75rem;
+  border-radius: 0.9rem;
+  border: 1px solid var(--line-2);
+  background: var(--surface-2);
+  /* the inset light keeps the card off the ground on night, where the two
+     surfaces are only a few points apart */
+  box-shadow:
+    inset 0 1px 0 var(--overlay-2),
+    var(--shadow-2);
+  overflow: hidden;
+}
+
+.showcase-panel-inner > *:last-child {
+  margin-top: auto;
+}
+
+.showcase-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.6rem 0.8rem;
+  border-bottom: 1px solid var(--line-1);
+  background: var(--overlay-1);
+}
+
+.showcase-panel-title {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--text-4);
+}
+
+.showcase-panel-chip {
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  padding: 1px 0.4rem;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-5);
+}
+
+.showcase-watch {
+  display: grid;
+}
+
+.showcase-watch li {
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.55rem 0.8rem;
+  border-bottom: 1px solid var(--line-1);
+}
+
+.showcase-watch li:last-child {
+  border-bottom: 0;
+}
+
+.showcase-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+}
+
+.showcase-sym {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.showcase-name {
+  display: none;
+}
+
+.showcase-delta {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.showcase-spark {
+  width: 46px;
+  height: 14px;
+  opacity: 0.85;
+}
+
+.showcase-foot {
+  padding: 0.5rem 0.8rem 0.85rem;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  color: var(--text-5);
+}
+
+.showcase-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.7rem 0.8rem 0.35rem;
+}
+
+.showcase-buy {
+  border-radius: 0.35rem;
+  background: var(--bull-soft);
+  border: 1px solid color-mix(in srgb, var(--bull) 35%, transparent);
+  padding: 0.15rem 0.5rem;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--bull-strong);
+}
+
+.showcase-tf {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-4);
+}
+
+.showcase-levels {
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.4rem 0.8rem 0.6rem;
+}
+
+.showcase-levels div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.showcase-levels dt {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-5);
+}
+
+.showcase-levels dd {
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.showcase-rr {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  border-top: 1px solid var(--line-1);
+  padding: 0.55rem 0.8rem 0.35rem;
+  font-size: 12px;
+  color: var(--text-4);
+}
+
+.showcase-rr strong {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--text-1);
+}
+
+.showcase-bar {
+  display: flex;
+  gap: 3px;
+  padding: 0.35rem 0.8rem 0.75rem;
+}
+
+.showcase-bar span {
+  display: block;
+  height: 4px;
+  border-radius: 999px;
+  opacity: 0.75;
+}
+
+.showcase-bar span:first-child {
+  border-radius: 999px 2px 2px 999px;
+}
+
+.showcase-reasons {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.5rem 0.8rem 0.6rem;
+}
+
+.showcase-reasons li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.28rem 0;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+
+.showcase-mark {
+  display: grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  color: var(--text-5);
+}
+
+.showcase-reasons li[data-ok] .showcase-mark {
+  border-color: color-mix(in srgb, var(--bull) 40%, transparent);
+  background: var(--bull-soft);
+  color: var(--bull-strong);
+}
+
+.showcase-verdict {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  border-top: 1px solid var(--line-1);
+  padding: 0.55rem 0.8rem 0;
+  font-size: 12px;
+  color: var(--text-4);
+}
+
+.showcase-verdict strong {
+  font-family: var(--font-display);
+  font-size: 15px;
+  color: var(--accent);
+}
+
+
+/* the order rail under the stage */
+.showcase-rail {
+  grid-row: 2;
+  display: none;
+  align-items: center;
+  gap: 1.6rem;
+  width: 100%;
+  max-width: 84rem;
+  margin-inline: auto;
+  padding: 1rem 2rem 0;
+  border-top: 1px solid var(--line-1);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-5);
+}
+
+.showcase-rail span {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.45rem;
+}
+
+.showcase-rail b {
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.showcase-rail-note {
+  margin-left: auto;
+  color: var(--text-6);
+}
+
+@media (min-width: 1200px) {
+  .showcase-rail {
+    display: flex;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .showcase {
+    min-height: 0;
+  }
+  .showcase-sticky {
+    position: static;
+    height: auto;
+  }
+  .showcase-panel {
+    transform: none !important;
+    opacity: 1 !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kw {
+    transform: none;
+    opacity: 1;
+    transition: none;
+  }
+  .tilt-card,
+  .loop-sweep,
+  .loop-bar,
+  .loop-tick {
+    animation: none !important;
+    transform: none !important;
+    transition: none;
+  }
+}
+
+/* horizontal progress rail for the loop */
+.loop-rail-x {
+  transform: scaleX(var(--p, 0.5));
+  transform-origin: 0 50%;
+}
+@keyframes d3-line {
+  0% {
+    transform: scaleX(0);
+    opacity: 0.2;
+  }
+  100% {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+}
+.loop-line {
+  transform-origin: 0 50%;
+  animation: d3-line 1.1s cubic-bezier(0.19, 1, 0.22, 1) both;
+}
+
+/* ------------------------------------------------------------
+   Chart analyzer: the read in progress
+   Each step reports itself from the backend, so these animations
+   only ever decorate a step that is genuinely running.
+   ------------------------------------------------------------ */
+@keyframes ax-scan {
+  0% {
+    transform: translateY(-110%);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  88% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(110%);
+    opacity: 0;
+  }
+}
+
+@keyframes ax-orbit {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes ax-breathe {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(47, 188, 146, 0);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(47, 188, 146, 0.08);
+  }
+}
+
+@keyframes ax-dash {
+  to {
+    stroke-dashoffset: -64;
+  }
+}
+
+.ax-scanline {
+  position: absolute;
+  inset-inline: 0;
+  height: 42%;
+  background: linear-gradient(180deg, transparent, rgba(47, 188, 146, 0.16), transparent);
+  animation: ax-scan 1.9s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  pointer-events: none;
+}
+
+.ax-orbit {
+  animation: ax-orbit 2.4s linear infinite;
+}
+
+.ax-breathe {
+  animation: ax-breathe 2.2s ease-in-out infinite;
+}
+
+.ax-dash {
+  stroke-dasharray: 4 6;
+  animation: ax-dash 1.6s linear infinite;
+}
+
+.ax-step-done {
+  animation: reveal-rise 0.35s cubic-bezier(0.19, 1, 0.22, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ax-scanline,
+  .ax-orbit,
+  .ax-breathe,
+  .ax-dash,
+  .ax-step-done {
+    animation: none !important;
+  }
+}
+
+/* ── Reveal: scroll-triggered entrance, one shot, staggered by delay ── */
+@media (prefers-reduced-motion: no-preference) {
+  .rv {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0);
+    transition:
+      opacity 480ms var(--ease-out),
+      transform 480ms cubic-bezier(0.22, 1, 0.36, 1);
+    will-change: opacity, transform;
+  }
+  .rv.rv-in {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rv {
+    opacity: 1;
+    transform: none;
+  }
+}

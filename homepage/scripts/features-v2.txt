@@ -1,0 +1,138 @@
+"use client";
+
+import {
+  Activity,
+  Bell,
+  FlaskConical,
+  Gauge,
+  Radar,
+  ShieldCheck,
+  Waves,
+  Workflow,
+} from "lucide-react";
+
+import { SectionHead } from "@/components/marketing/section-head";
+
+const CHECKS = [
+  {
+    icon: Radar,
+    title: "Direction first",
+    body: "The higher timeframe decides which side is even allowed. A setup that argues with it is refused, never averaged.",
+    tag: "structure",
+  },
+  {
+    icon: Gauge,
+    title: "Volatility sized",
+    body: "ATR sets the stop distance, so a quiet market can't hand you a wide stop dressed up as a plan.",
+    tag: "atr",
+  },
+  {
+    icon: Waves,
+    title: "Liquidity mapped",
+    body: "Sweeps, gaps and equal highs are read from the same candles you see, on the same clock.",
+    tag: "order flow",
+  },
+  {
+    icon: Workflow,
+    title: "One engine, every market",
+    body: "Crypto, gold, FX and crude run identical rules, so a gold read is directly comparable to a bitcoin one.",
+    tag: "consistency",
+  },
+  {
+    icon: Activity,
+    title: "Sentiment as context",
+    body: "Fear & greed and volatility state only adjust conviction. They never invent a direction on their own.",
+    tag: "context",
+  },
+  {
+    icon: Bell,
+    title: "Calendar aware",
+    body: "A release inside the blackout window holds the desk back instead of publishing straight into the print.",
+    tag: "news",
+  },
+  {
+    icon: ShieldCheck,
+    title: "Risk before entry",
+    body: "The R:R floor, cooldown after a stop-out and the daily limit are applied before a card can leave.",
+    tag: "risk",
+  },
+  {
+    icon: FlaskConical,
+    title: "Graded afterwards",
+    body: "Every card is measured to target, stop or expiry and kept in the record — the losses included.",
+    tag: "record",
+  },
+];
+
+export function FeatureGrid() {
+  return (
+    <section className="relative scroll-mt-24 overflow-hidden border-t border-white/[0.06]" id="features">
+      <div
+        aria-hidden
+        className="pointer-events-none absolute -top-24 right-[-10%] h-[26rem] w-[26rem] rounded-full bg-[radial-gradient(circle,rgba(217,190,134,0.10),transparent_65%)] blur-2xl"
+      />
+
+      <div className="relative mx-auto max-w-7xl px-5 py-20 sm:px-8 sm:py-24">
+        <SectionHead
+          index="02"
+          eyebrow="The read"
+          title="Everything you need to read a setup —"
+          accent="checked, not guessed."
+          sub="Structure, volatility, liquidity, sentiment, the calendar and your own risk floor. Any single veto stops the card, and every verdict keeps its receipts."
+          aside={
+            <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-white/[0.09] bg-white/[0.07] sm:min-w-[260px]">
+              {[
+                ["8", "checks per read"],
+                ["18", "engines behind it"],
+                ["0", "orders placed"],
+                ["0", "made-up prices"],
+              ].map(([value, label]) => (
+                <div key={label} className="bg-[#080a0f] px-4 py-3.5">
+                  <dd className="font-display text-[20px] leading-none font-semibold tabular-nums text-ink-50">{value}</dd>
+                  <dt className="mt-1.5 font-mono text-[8.5px] tracking-[0.13em] text-ink-600 uppercase">{label}</dt>
+                </div>
+              ))}
+            </dl>
+          }
+        />
+
+        <div className="mt-12 grid gap-x-10 gap-y-0 lg:grid-cols-2">
+          {CHECKS.map((check, index) => (
+            <div
+              key={check.title}
+              data-reveal
+              style={{ "--reveal-delay": `${index * 40}ms` } as React.CSSProperties}
+              className="group relative flex gap-4 border-t border-white/[0.08] py-5 [&:first-child]:border-t-0 lg:[&:nth-child(2)]:border-t-0"
+            >
+              {/* the number rail: a hairline that lights up on hover */}
+              <div className="relative w-8 shrink-0">
+                <span className="font-mono text-[10px] tabular-nums text-ink-600 transition-colors group-hover:text-gold-300">
+                  {String(index + 1).padStart(2, "0")}
+                </span>
+                <span
+                  aria-hidden
+                  className="absolute top-5 left-[3px] h-[calc(100%-1.4rem)] w-px bg-white/[0.07] transition-colors group-hover:bg-gold-400/40"
+                />
+              </div>
+
+              <div className="min-w-0 flex-1 pb-1">
+                <div className="flex items-baseline gap-2">
+                  <check.icon size={13} strokeWidth={1.7} className="shrink-0 translate-y-[1px] text-gold-400/85" aria-hidden />
+                  <h3 className="text-[14px] font-semibold tracking-[-0.01em] text-ink-50">{check.title}</h3>
+                  <span className="ml-auto shrink-0 rounded border border-white/[0.08] px-1.5 py-[1px] font-mono text-[8px] tracking-[0.1em] text-ink-600 uppercase">
+                    {check.tag}
+                  </span>
+                </div>
+                <p className="mt-1.5 max-w-[46ch] text-[12px] leading-relaxed text-ink-400">{check.body}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <p className="mt-8 border-t border-white/[0.08] pt-4 font-mono text-[9.5px] tracking-[0.1em] text-ink-600 uppercase">
+          A check that fails is written down · the card is refused, not softened
+        </p>
+      </div>
+    </section>
+  );
+}

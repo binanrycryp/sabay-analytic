@@ -1,0 +1,90 @@
+# ─────────────────────────────────────────────────────────────
+# SABAY Analytics — repository hygiene
+# Rule of thumb: only source, config, docs and small assets go in.
+# Everything generated, downloaded or secret stays out.
+# ─────────────────────────────────────────────────────────────
+
+# --- JavaScript / Next.js -------------------------------------
+node_modules/
+.npm/
+.pnpm-store/
+.npm-cache/
+.next/
+.next-dev/
+.next-prod/
+out/
+build/
+dist/
+*.tsbuildinfo
+
+# --- Python ---------------------------------------------------
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.playwright/
+
+# --- Secrets (never commit) -----------------------------------
+.env
+.env.*
+!.env.example
+!.env.sample
+*.pem
+*.key
+*.p12
+secrets/credentials*.json
+
+# --- Databases & runtime data ---------------------------------
+*.db
+*.db-wal
+*.db-shm
+*.db.bak-*
+*.sqlite
+*.sqlite3
+backend/data/*.db*
+backend/data/*.bak-*
+logs/
+*.log
+
+# --- Generated / captured artifacts ---------------------------
+homepage/.chrome-shot/
+homepage/.next-dev/
+homepage/.next-prod/
+homepage/.backup-dark/
+homepage/shots/
+homepage/artifacts/
+homepage/coverage/
+homepage/.chrome-shot/
+logs/
+shots/audit/
+shots/tmp/
+docs/ux-visual/pages/
+coverage/
+.cache/
+tmp/
+temp/
+
+# --- Backups & archived copies --------------------------------
+backups/
+archive/
+*.tar.gz
+*.zip
+*.7z
+
+# --- OS / editor noise ----------------------------------------
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+*.swp
+*~
+
+# --- Local agent / tool state ---------------------------------
+.git-old/
+.git-backup*/
+*.pid

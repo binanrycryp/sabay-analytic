@@ -1,0 +1,13 @@
+.venv/
+data/*.db
+data/*.db-wal
+data/*.db-shm
+__pycache__/
+.pytest_cache/
+*.pyc
+server.log
+.install.log
+tests/.test-desk.db
+
+.env
+.env.local

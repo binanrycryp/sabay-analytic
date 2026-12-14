@@ -1,0 +1,39 @@
+{
+  "sessions": [
+    {
+      "date": "2026-12-13",
+      "scope": "marketing pages (/, /pricing, /features, /about, /contact)",
+      "viewports": ["1440x900", "390x844"],
+      "clusters_fixed": [
+        {
+          "id": "jsx-comment-leak",
+          "severity": "P1",
+          "surfaces": ["/ (pricing section)", "/pricing"],
+          "fix": "pricing-cards.tsx bare // comments wrapped in {/* */}",
+          "verified": "served HTML grep = 0; after-screenshots clean"
+        },
+        {
+          "id": "features-copy",
+          "severity": "P2",
+          "surfaces": ["/features"],
+          "fix": "'the cell reads — instead' -> 'the cell says so instead'",
+          "verified": "DOM text check"
+        },
+        {
+          "id": "contact-mailto",
+          "severity": "P2",
+          "surfaces": ["/contact"],
+          "fix": "emails are mailto links with hover + focus-visible styling",
+          "verified": "3 mailto links in DOM"
+        }
+      ],
+      "deferred": ["about page sparseness", "features grid imbalance"],
+      "false_positives_rejected": [
+        "mobile horizontal overflow (body overflow-x: clip already set; scrollX stays 0)",
+        "CTA stat zeros (CountUp animation state in full-page capture)",
+        "missing tables/cards in full-page captures (scroll-reveal animations)"
+      ],
+      "report": "docs/ux-visual/report.md"
+    }
+  ]
+}

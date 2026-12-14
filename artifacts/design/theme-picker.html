@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SPT Desk — Pick Your Color Theme</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: Inter, "Segoe UI", system-ui, sans-serif; background: #05070d; color: #eef1f6; padding: 40px 32px 64px; }
+  h1 { font-size: 26px; font-weight: 800; letter-spacing: -0.02em; }
+  .sub { color: #8d99ac; margin-top: 6px; font-size: 14px; }
+  .hint { margin-top: 20px; padding: 14px 18px; border: 1px solid rgba(217,190,134,.3); background: rgba(217,190,134,.06); border-radius: 12px; font-size: 14px; color: #ecdab4; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 28px; margin-top: 32px; }
+  .theme-card { border-radius: 16px; overflow: hidden; border: 1px solid rgba(255,255,255,.08); }
+  .theme-card.picked { outline: 3px solid #d9be86; }
+  .theme-head { padding: 14px 18px; display: flex; align-items: center; gap: 10px; }
+  .theme-head .name { font-weight: 700; font-size: 15px; }
+  .theme-head .tag { margin-left: auto; font-size: 11px; font-family: ui-monospace, monospace; letter-spacing: .1em; text-transform: uppercase; opacity: .75; }
+  .swatches { display: flex; gap: 6px; }
+  .sw { width: 18px; height: 18px; border-radius: 5px; border: 1px solid rgba(255,255,255,.15); }
+  .desc { font-size: 12.5px; opacity: .8; padding: 0 18px 12px; line-height: 1.5; }
+
+  /* ---- mock terminal built from theme variables ---- */
+  .mock { --bg: #08090a; --panel: #0f1112; --panel2: #131617; --line: rgba(255,255,255,.09); --tx1: #eff1ed; --tx2: #9aa398; --tx3: #6e776c;
+         --gold: #d9be86; --jade: #35c79a; --rose: #f0656f; --info: #8fb3e8; --violet: #b0a0ff; --glowA: rgba(217,190,134,.14); --glowB: rgba(53,199,154,.10); }
+  .mock.t2 { --bg: #091022; --panel: #0d1530; --panel2: #101a38; --line: rgba(174,203,235,.10); --tx1: #eef1f6; --tx2: #8d99ac; --tx3: #6f7a8d; --glowA: rgba(176,160,255,.16); --glowB: rgba(90,217,178,.10); }
+  .mock.t3 { --bg: #0b0e13; --panel: #12161d; --panel2: #181d26; --line: rgba(255,255,255,.10); --tx1: #f2f5f9; --tx2: #9aa6b5; --tx3: #667484;
+             --gold: #f0b90b; --jade: #0ecb81; --rose: #f6465d; --info: #4aa3ff; --violet: #a06bff; --glowA: rgba(240,185,11,.12); --glowB: rgba(14,203,129,.10); }
+  .mock.t4 { --bg: #f7f8fb; --panel: #ffffff; --panel2: #f0f2f7; --line: rgba(15,23,42,.10); --tx1: #101828; --tx2: #5a6b81; --tx3: #94a3b8;
+             --gold: #b0852f; --jade: #0e9f6e; --rose: #e0425c; --info: #2f7ff0; --violet: #7c5cf0; --glowA: rgba(176,133,47,.10); --glowB: rgba(14,159,110,.08); }
+  .screen { background: var(--bg); padding: 14px; display: grid; grid-template-columns: 92px 1fr 128px; gap: 10px; min-height: 300px; position: relative; overflow: hidden; }
+  .screen::before { content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(60% 40% at 85% 0%, var(--glowA), transparent 60%), radial-gradient(50% 40% at 10% 90%, var(--glowB), transparent 60%); }
+  .col { display: flex; flex-direction: column; gap: 8px; position: relative; z-index: 1; }
+  .brand { display: flex; align-items: center; gap: 6px; font-weight: 800; font-size: 10px; letter-spacing: .06em; }
+  .brand .mark { width: 16px; height: 16px; border-radius: 50%; background: radial-gradient(circle at 30% 30%, var(--gold), transparent 70%), var(--bg); border: 1.5px solid var(--gold); }
+  .brand .g { color: var(--gold); }
+  .nav-item { display: flex; align-items: center; gap: 6px; font-size: 9.5px; color: var(--tx2); padding: 6px 8px; border-radius: 7px; }
+  .nav-item.active { background: color-mix(in srgb, var(--gold) 14%, transparent); color: var(--tx1); font-weight: 600; box-shadow: inset 2px 0 0 var(--gold); }
+  .nav-item .ic { width: 10px; height: 10px; border-radius: 3px; background: currentColor; opacity: .55; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
+  .card h4 { font-size: 8.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--tx2); display: flex; align-items: center; gap: 5px; }
+  .card h4 .dot { width: 8px; height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--gold) 22%, transparent); border: 1px solid var(--gold); }
+  .price { font-size: 19px; font-weight: 800; letter-spacing: -.02em; margin-top: 5px; font-variant-numeric: tabular-nums; }
+  .up { color: var(--jade); } .down { color: var(--rose); } .mut { color: var(--tx2); } .faint { color: var(--tx3); }
+  .lvl { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin-top: 8px; }
+  .lvl div { background: var(--panel2); padding: 5px 4px; text-align: center; }
+  .lvl .k { font-size: 7.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--tx3); }
+  .lvl .v { font-size: 9px; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .bar { height: 5px; border-radius: 99px; background: color-mix(in srgb, var(--tx3) 25%, transparent); margin-top: 8px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 68%; border-radius: 99px; background: linear-gradient(90deg, var(--jade), color-mix(in srgb, var(--jade) 60%, var(--gold))); }
+  .chart { height: 108px; border-radius: 10px; border: 1px solid var(--line); position: relative; overflow: hidden;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--gold) 5%, var(--panel)), var(--panel)); }
+  .chart svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .row { display: flex; justify-content: space-between; align-items: center; font-size: 9px; padding: 4px 0; border-top: 1px solid var(--line); color: var(--tx2); }
+  .row:first-of-type { border-top: 0; }
+  .chip { font-size: 8px; padding: 1.5px 6px; border-radius: 99px; font-weight: 700; }
+  .chip.j { background: color-mix(in srgb, var(--jade) 16%, transparent); color: var(--jade); }
+  .chip.r { background: color-mix(in srgb, var(--rose) 16%, transparent); color: var(--rose); }
+  .chip.g { background: color-mix(in srgb, var(--gold) 16%, transparent); color: var(--gold); }
+  .btn { margin-top: 8px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; background: var(--gold); color: var(--bg); font-weight: 700; font-size: 9.5px; padding: 6px 0; border-radius: 8px; width: 100%; letter-spacing: .04em; }
+  .deskcards { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+  .desk { display: flex; align-items: center; gap: 6px; font-size: 8.5px; padding: 6px 7px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel2); color: var(--tx2); }
+  .desk .ic2 { width: 13px; height: 13px; border-radius: 4px; display: grid; place-items: center; font-size: 7px; }
+  .desk.bull { border-color: color-mix(in srgb, var(--jade) 30%, transparent); background: color-mix(in srgb, var(--jade) 7%, var(--panel2)); }
+  .desk.bull .ic2 { background: color-mix(in srgb, var(--jade) 16%, transparent); color: var(--jade); }
+  .desk.bear { border-color: color-mix(in srgb, var(--rose) 30%, transparent); background: color-mix(in srgb, var(--rose) 7%, var(--panel2)); }
+  .desk.bear .ic2 { background: color-mix(in srgb, var(--rose) 16%, transparent); color: var(--rose); }
+  .foot { margin-top: 30px; font-size: 13px; color: #8d99ac; line-height: 1.6; }
+</style>
+</head>
+<body>
+  <h1>Pick your color theme</h1>
+  <p class="sub">The same desk, four complete palettes. Tell me the number and I'll apply it across every page.</p>
+  <div class="hint">↳ Reply with <b>1</b>, <b>2</b>, <b>3</b> or <b>4</b> — or mix (e.g. "3 but with the gold from 1").</div>
+
+  <div class="grid">
+    <!-- THEME 1 -->
+    <div class="theme-card">
+      <div class="theme-head">
+        <div class="swatches"><span class="sw" style="background:#08090a"></span><span class="sw" style="background:#d9be86"></span><span class="sw" style="background:#35c79a"></span></div>
+        <span class="name">1 · Classic Gold — the original</span>
+        <span class="tag">warm black</span>
+      </div>
+      <p class="desc">Warm black + champagne gold. The site's original brand look — polished, calm, luxurious.</p>
+      <div class="mock" style="background:var(--bg)">
+        <div class="screen">
+          <div class="col">
+            <div class="brand"><span class="mark"></span>SABAY <span class="g">ANL</span></div>
+            <div class="nav-item active"><span class="ic"></span>Terminal</div>
+            <div class="nav-item"><span class="ic"></span>Signals</div>
+            <div class="nav-item"><span class="ic"></span>News</div>
+            <div class="nav-item"><span class="ic"></span>Trades</div>
+          </div>
+          <div class="col">
+            <div class="card">
+              <h4><span class="dot"></span>XAUUSD · GOLD <span class="chip r" style="margin-left:auto">−2.38%</span></h4>
+              <div class="price">3,732.21</div>
+              <div class="chart">
+                <svg viewBox="0 0 200 108" preserveAspectRatio="none">
+                  <polyline points="0,80 25,72 50,78 75,60 100,66 125,48 150,54 175,38 200,44" fill="none" stroke="#35c79a" stroke-width="1.6"/>
+                  <line x1="0" y1="66" x2="200" y2="66" stroke="#d9be86" stroke-dasharray="3 3" stroke-width="0.8" opacity=".6"/>
+                </svg>
+              </div>
+              <div class="btn">▲ Analyze</div>
+            </div>
+          </div>
+          <div class="col">
+            <div class="card">
+              <h4><span class="dot"></span>Verdict</h4>
+              <div class="price up">BUY</div>
+              <div class="bar"><i></i></div>
+              <div class="lvl">
+                <div><div class="k">Entry</div><div class="v">3,731.9</div></div>
+                <div><div class="k">Stop</div><div class="v down">3,728.0</div></div>
+                <div><div class="k">TP1</div><div class="v up">3,740.2</div></div>
+              </div>
+            </div>
+            <div class="card">
+              <h4><span class="dot"></span>Desks</h4>
+              <div class="deskcards">
+                <div class="desk bull"><span class="ic2">T</span>Technical <span class="chip j" style="margin-left:auto">bull</span></div>
+                <div class="desk"><span class="ic2">F</span>Fundamental <span class="chip g" style="margin-left:auto">neut</span></div>
+                <div class="desk bear"><span class="ic2">N</span>News <span class="chip r" style="margin-left:auto">bear</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- THEME 2 -->
+    <div class="theme-card">
+      <div class="theme-head">
+        <div class="swatches"><span class="sw" style="background:#091022"></span><span class="sw" style="background:#d9be86"></span><span class="sw" style="background:#b0a0ff"></span></div>
+        <span class="name">2 · Deep Indigo — current</span>
+        <span class="tag">cool navy</span>
+      </div>
+      <p class="desc">What is live right now: deep indigo surfaces, cool text, gold + violet + jade glows.</p>
+      <div class="mock t2" style="background:var(--bg)">
+        <div class="screen">
+          <div class="col">
+            <div class="brand"><span class="mark"></span>SABAY <span class="g">ANL</span></div>
+            <div class="nav-item active"><span class="ic"></span>Terminal</div>
+            <div class="nav-item"><span class="ic"></span>Signals</div>
+            <div class="nav-item"><span class="ic"></span>News</div>
+            <div class="nav-item"><span class="ic"></span>Trades</div>
+          </div>
+          <div class="col">
+            <div class="card">
+              <h4><span class="dot"></span>XAUUSD · GOLD <span class="chip r" style="margin-left:auto">−2.38%</span></h4>
+              <div class="price">3,732.21</div>
+              <div class="chart">
+                <svg viewBox="0 0 200 108" preserveAspectRatio="none">
+                  <polyline points="0,80 25,72 50,78 75,60 100,66 125,48 150,54 175,38 200,44" fill="none" stroke="#35c79a" stroke-width="1.6"/>
+                  <line x1="0" y1="66" x2="200" y2="66" stroke="#d9be86" stroke-dasharray="3 3" stroke-width="0.8" opacity=".6"/>
+                </svg>
+              </div>
+              <div class="btn">▲ Analyze</div>
+            </div>
+          </div>
+          <div class="col">
+            <div class="card">
+              <h4><span class="dot"></span>Verdict</h4>
+              <div class="price up">BUY</div>
+              <div class="bar"><i></i></div>
+              <div class="lvl">
+                <div><div class="k">Entry</div><div class="v">3,731.9</div></div>
+                <div><div class="k">Stop</div><div class="v down">3,728.0</div></div>
+                <div><div class="k">TP1</div><div class="v up">3,740.2</div></div>
+              </div>
+            </div>
+            <div class="card">
+              <h4><span class="dot"></span>Desks</h4>
+              <div class="deskcards">
+                <div class="desk bull"><span class="ic2">T</span>Technical <span class="chip j" style="margin-left:auto">bull</span></div>
+                <div class="desk"><span class="ic2">F</span>Fundamental <span class="chip g" style="margin-left:auto">neut</span></div>
+                <div class="desk bear"><span class="ic2">N</span>News <span class="chip r" style="margin-left:auto">bear</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- THEME 3 -->
+    <div class="theme-card">
+      <div class="theme-head">
+        <div class="swatches"><span class="sw" style="background:#0b0e13"></span><span class="sw" style="background:#f0b90b"></span><span class="sw" style="background:#0ecb81"></span></div>
+        <span class="name">3 · Vibrant Pro — colorful trading</span>
+        <span class="tag">multi-color</span>
+      </div>
+      <p class="desc">The style of top trading platforms: dark charcoal with vivid amber, green, red, blue, violet — the most colorful option.</p>
+      <div class="mock t3" style="background:var(--bg)">
+        <div class="screen">
+          <div class="col">
+            <div class="brand"><span class="mark"></span>SABAY <span class="g">ANL</span></div>
+            <div class="nav-item active"><span class="ic"></span>Terminal</div>
+            <div class="nav-item"><span class="ic"></span>Signals</div>
+            <div class="nav-item"><span class="ic"></span>News</div>
+            <div class="nav-item"><span class="ic"></span>Trades</div>
+          </div>
+          <div class="col">
+            <div class="card">
+              <h4><span class="dot"></span>XAUUSD · GOLD <span class="chip r" style="margin-left:auto">−2.38%</span></h4>
+              <div class="price">3,732.21</div>
+              <div class="chart">
+                <svg viewBox="0 0 200 108" preserveAspectRatio="none">
+                  <polyline points="0,80 25,72 50,78 75,60 100,66 125,48 150,54 175,38 200,44" fill="none" stroke="#0ecb81" stroke-width="1.6"/>
+                  <line x1="0" y1="66" x2="200" y2="66" stroke="#f0b90b" stroke-dasharray="3 3" stroke-width="0.8" opacity=".6"/>
+                </svg>
+              </div>
+              <div class="btn">▲ Analyze</div>
+            </div>
+          </div>
+          <div class="col">
+            <div class="card">
+              <h4><span class="dot"></span>Verdict</h4>
+              <div class="price up">BUY</div>
+              <div class="bar"><i></i></div>
+              <div class="lvl">
+                <div><div class="k">Entry</div><div class="v">3,731.9</div></div>
+                <div><div class="k">Stop</div><div class="v down">3,728.0</div></div>
+                <div><div class="k">TP1</div><div class="v up">3,740.2</div></div>
+              </div>
+            </div>
+            <div class="card">
+              <h4><span class="dot"></span>Desks</h4>
+              <div class="deskcards">
+                <div class="desk bull"><span class="ic2">T</span>Technical <span class="chip j" style="margin-left:auto">bull</span></div>
+                <div class="desk"><span class="ic2">F</span>Fundamental <span class="chip g" style="margin-left:auto">neut</span></div>
+                <div class="desk bear"><span class="ic2">N</span>News <span class="chip r" style="margin-left:auto">bear</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- THEME 4 -->
+    <div class="theme-card">
+      <div class="theme-head">
+        <div class="swatches"><span class="sw" style="background:#f7f8fb"></span><span class="sw" style="background:#b0852f"></span><span class="sw" style="background:#0e9f6e"></span></div>
+        <span class="name">4 · Light Clean — bright mode</span>
+        <span class="tag">light</span>
+      </div>
+      <p class="desc">Bright white surfaces with gold/jade/rose accents. A complete flip to a light, airy look.</p>
+      <div class="mock t4" style="background:var(--bg)">
+        <div class="screen">
+          <div class="col">
+            <div class="brand"><span class="mark"></span>SABAY <span class="g">ANL</span></div>
+            <div class="nav-item active"><span class="ic"></span>Terminal</div>
+            <div class="nav-item"><span class="ic"></span>Signals</div>
+            <div class="nav-item"><span class="ic"></span>News</div>
+            <div class="nav-item"><span class="ic"></span>Trades</div>
+          </div>
+          <div class="col">
+            <div class="card">
+              <h4><span class="dot"></span>XAUUSD · GOLD <span class="chip r" style="margin-left:auto">−2.38%</span></h4>
+              <div class="price">3,732.21</div>
+              <div class="chart">
+                <svg viewBox="0 0 200 108" preserveAspectRatio="none">
+                  <polyline points="0,80 25,72 50,78 75,60 100,66 125,48 150,54 175,38 200,44" fill="none" stroke="#0e9f6e" stroke-width="1.6"/>
+                  <line x1="0" y1="66" x2="200" y2="66" stroke="#b0852f" stroke-dasharray="3 3" stroke-width="0.8" opacity=".6"/>
+                </svg>
+              </div>
+              <div class="btn">▲ Analyze</div>
+            </div>
+          </div>
+          <div class="col">
+            <div class="card">
+              <h4><span class="dot"></span>Verdict</h4>
+              <div class="price up">BUY</div>
+              <div class="bar"><i></i></div>
+              <div class="lvl">
+                <div><div class="k">Entry</div><div class="v">3,731.9</div></div>
+                <div><div class="k">Stop</div><div class="v down">3,728.0</div></div>
+                <div><div class="k">TP1</div><div class="v up">3,740.2</div></div>
+              </div>
+            </div>
+            <div class="card">
+              <h4><span class="dot"></span>Desks</h4>
+              <div class="deskcards">
+                <div class="desk bull"><span class="ic2">T</span>Technical <span class="chip j" style="margin-left:auto">bull</span></div>
+                <div class="desk"><span class="ic2">F</span>Fundamental <span class="chip g" style="margin-left:auto">neut</span></div>
+                <div class="desk bear"><span class="ic2">N</span>News <span class="chip r" style="margin-left:auto">bear</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <p class="foot">
+    You can also send a screenshot of any website you like — I'll match its colors exactly.<br>
+    Artifacts index: <b>artifacts/index.html</b> · This page: <b>artifacts/design/theme-picker.html</b>
+  </p>
+</body>
+</html>

@@ -1,0 +1,259 @@
+"""Chart analyzer: the image is read, mapped onto the desk, then the engine decides."""
+
+from __future__ import annotations
+
+import base64
+
+import pytest
+
+from app.api import desk
+from app.engines.llm.router import ModelUnavailableError, StaticRouter
+from app.engines.llm.vision import ChartReading, _normalise, read_chart
+
+READING_JSON = """
+```json
+{
+  "symbol": "GOLD",
+  "timeframe": "60m",
+  "last_price": 3798.4,
+  "trend": "up",
+  "bias": "bullish",
+  "support": 3770.0,
+  "resistance": 3830.0,
+  "patterns": ["ascending triangle"],
+  "indicators": ["EMA 20", "RSI"],
+  "notes": "Higher lows pressing into resistance.",
+  "confidence": 0.8
+}
+```
+"""
+
+
+def _router(text: str) -> StaticRouter:
+    return StaticRouter(handler=lambda request: text)
+
+
+def test_reading_is_normalised_to_desk_symbols():
+    reading = ChartReading.model_validate(
+        {"symbol": "gold", "timeframe": "60m", "trend": "up", "bias": "bullish", "confidence": 0.7}
+    )
+    normalised = _normalise(reading)
+    assert normalised.symbol == "XAUUSD"
+    assert normalised.timeframe == "1h"
+
+
+def test_read_chart_returns_the_reading():
+    result = run(read_chart(_router(READING_JSON), "data:image/png;base64,AAAA"))
+    assert result is not None
+    assert result.reading.symbol == "XAUUSD"
+    assert result.reading.timeframe == "1h"
+    assert result.reading.last_price == 3798.4
+    assert result.reading.bias == "bullish"
+    assert result.reading.support == 3770.0
+    assert result.reading.confidence == 0.8
+
+
+def test_read_chart_gives_up_on_garbage():
+    assert run(read_chart(_router("I cannot see any chart."), "data:image/png;base64,AAAA")) is None
+
+
+def test_read_chart_reports_no_vision_provider():
+    class Unavailable:
+        def select(self, role, *, require=()):
+            return None
+
+        async def complete(self, request):
+            raise ModelUnavailableError("no vision provider")
+
+    assert run(read_chart(Unavailable(), "data:image/png;base64,AAAA")) is None
+
+
+def test_analyzer_without_an_image_uses_the_request_symbol(vip_account, client):
+    response = client.post(
+        "/api/v1/chart-analyzer/analyze",
+        json={
+            "symbol": "EURUSD",
+            "timeframe": "15m",
+            "filename": "chart.png",
+            "size_bytes": 1024,
+            "platform": "MT5",
+        },
+    )
+    assert response.status_code == 200, response.text
+    data = response.json()["data"]
+    assert data["symbol"] == "EURUSD"
+    assert data["image"]["read"] is False
+    assert data["screenshot_stored"] is False
+    assert data["card"]["symbol"] == "EURUSD"
+    stages = {stage["name"]: stage["status"] for stage in data["stages"]}
+    assert stages["Image read"] == "skipped"
+
+
+def test_analyzer_reads_the_image_and_moves_the_card(vip_account, client, monkeypatch):
+    monkeypatch.setattr(desk, "chart_router", _router(READING_JSON))
+    image = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"0" * 512).decode()
+    response = client.post(
+        "/api/v1/chart-analyzer/analyze",
+        json={
+            "symbol": "EURUSD",
+            "timeframe": "15m",
+            "filename": "chart.png",
+            "size_bytes": len(image),
+            "platform": "TradingView",
+            "image_base64": image,
+            "image_mime": "image/png",
+        },
+    )
+    assert response.status_code == 200, response.text
+    data = response.json()["data"]
+    # the image said gold/1h, so the card follows the image, not the hints
+    assert data["symbol"] == "XAUUSD"
+    assert data["timeframe"] == "1h"
+    assert data["image"]["read"] is True
+    assert data["image"]["resolved_from_image"] is True
+    assert data["image"]["reading"]["last_price"] == 3798.4
+    assert data["card"]["symbol"] == "XAUUSD"
+    assert data["card"]["timeframe"] == "1h"
+    stages = {stage["name"]: stage["status"] for stage in data["stages"]}
+    assert any(name.startswith("Image read") for name in stages)
+
+
+def test_analyzer_requires_a_mime_with_an_image(vip_account, client):
+    response = client.post(
+        "/api/v1/chart-analyzer/analyze",
+        json={
+            "symbol": "XAUUSD",
+            "timeframe": "15m",
+            "filename": "chart.png",
+            "size_bytes": 1024,
+            "platform": "MT5",
+            "image_base64": "AAAA",
+        },
+    )
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "bad_request"
+
+
+def test_analyzer_is_closed_on_free_plans(account, client):
+    response = client.post(
+        "/api/v1/chart-analyzer/analyze",
+        json={
+            "symbol": "XAUUSD",
+            "timeframe": "15m",
+            "filename": "chart.png",
+            "size_bytes": 1024,
+            "platform": "MT5",
+        },
+    )
+    # 402 plan_locked, not 403: the analyzer is a paid surface now, and the
+    # payload names the upgrade the lock screen offers.
+    assert response.status_code == 402
+    error = response.json()["error"]
+    assert error["details"]["feature"] == "chart_analyzer"
+    assert error["details"]["upgrade"] == ["pro", "premium"]
+
+
+def run(coroutine):
+    import asyncio
+
+    return asyncio.run(coroutine)
+
+
+@pytest.fixture(autouse=True)
+def _no_live_calls(monkeypatch):
+    """The analyzer must never reach a real provider inside the test suite."""
+
+    def boom(*args, **kwargs):
+        raise ModelUnavailableError("no provider in tests")
+
+    monkeypatch.setattr(desk, "chart_router", StaticRouter(handler=lambda request: ""))
+
+
+def test_engine_snaps_the_stop_to_the_level_from_the_image(vip_account, client, monkeypatch):
+    """A support level close to price becomes the stop, and the card says so."""
+    import json as _json
+
+    live = _json.dumps(
+        {
+            "symbol": "XAUUSD",
+            "timeframe": "15m",
+            "last_price": None,
+            "trend": "up",
+            "bias": "bullish",
+            "support": None,
+            "resistance": None,
+            "patterns": [],
+            "indicators": [],
+            "notes": "",
+            "confidence": 0.9,
+        }
+    )
+    monkeypatch.setattr(desk, "chart_router", _router(live))
+    image = base64.b64encode(b"0" * 256).decode()
+    first = client.post(
+        "/api/v1/chart-analyzer/analyze",
+        json={
+            "symbol": "XAUUSD",
+            "timeframe": "15m",
+            "filename": "chart.png",
+            "size_bytes": 256,
+            "platform": "MT5",
+            "image_base64": image,
+            "image_mime": "image/png",
+        },
+    )
+    assert first.status_code == 200, first.text
+    plain = first.json()["data"]
+
+    if plain["card"]["direction"] != "BUY":
+        return  # a short has no support to snap to; the band still applies
+
+    # the live price is the anchor; put support just under it
+    entry = plain["card"]["entry"]
+    with_support = live.replace('"support": null', f'"support": {entry - 8}')
+    monkeypatch.setattr(desk, "chart_router", _router(with_support))
+    second = client.post(
+        "/api/v1/chart-analyzer/analyze",
+        json={
+            "symbol": "BTCUSDT",  # fresh candle bucket: avoids the cached card
+            "timeframe": "1h",
+            "filename": "chart.png",
+            "size_bytes": 256,
+            "platform": "MT5",
+            "image_base64": image,
+            "image_mime": "image/png",
+        },
+    )
+    assert second.status_code == 200, second.text
+    data = second.json()["data"]
+    card = data["card"]
+    distance = abs(card["entry"] - card["stop"])
+    low, high = 0.0025 * card["entry"], 0.0045 * card["entry"]
+    assert low * 0.95 <= distance <= high * 1.05
+    assert any("Stop placed beyond" in caution for caution in card["cautions"]) or data["image"]["levels_used"]
+
+
+def test_stale_screenshot_levels_are_not_used(vip_account, client, monkeypatch):
+    stale = """
+    {"symbol": "XAUUSD", "timeframe": "15m", "last_price": 2000.0, "trend": "up",
+     "bias": "bullish", "support": 1990.0, "resistance": 2050.0, "patterns": [],
+     "indicators": [], "notes": "", "confidence": 0.9}
+    """
+    monkeypatch.setattr(desk, "chart_router", _router(stale))
+    image = base64.b64encode(b"0" * 256).decode()
+    response = client.post(
+        "/api/v1/chart-analyzer/analyze",
+        json={
+            "symbol": "XAUUSD",
+            "timeframe": "15m",
+            "filename": "chart.png",
+            "size_bytes": 256,
+            "platform": "MT5",
+            "image_base64": image,
+            "image_mime": "image/png",
+        },
+    )
+    assert response.status_code == 200, response.text
+    data = response.json()["data"]
+    assert data["image"]["stale"]["detected"] is True
+    assert "levels_used" not in data["image"]

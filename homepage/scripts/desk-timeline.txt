@@ -1,0 +1,71 @@
+        {DESKS.map((desk, index) => {
+          const done = index < stepIndex;
+          const active = running && index === stepIndex;
+          const Icon = desk.icon;
+          const isLast = index === DESKS.length - 1;
+          const waitingForModel = isLast && active && asking;
+          const open = done || active;
+          return (
+            <li key={desk.key} className="relative pl-6">
+              {/* the rail: one continuous line, a node per desk */}
+              {index < DESKS.length - 1 ? (
+                <span
+                  aria-hidden
+                  className={cn("absolute top-4 left-[7px] h-[calc(100%-8px)] w-px", done ? "bg-[#35c79a]/30" : "bg-white/[0.07]")}
+                />
+              ) : null}
+              <span
+                className={cn(
+                  "absolute top-[3px] left-0 grid h-[15px] w-[15px] place-items-center rounded-full border text-[8px]",
+                  active
+                    ? "border-[#e0b25e] bg-[#1a1408] text-[#e0b25e] shadow-[0_0_0_3px_rgba(224,178,94,0.12)]"
+                    : done
+                      ? "border-[#35c79a]/50 bg-[#0d1a16] text-[#5fd9ae]"
+                      : "border-white/[0.12] bg-[#0b0f16] text-[#4f5c6b]",
+                )}
+              >
+                {done && !active ? <Check className="h-2.5 w-2.5" /> : <Icon className={cn("h-2 w-2", active && "animate-pulse")} />}
+              </span>
+
+              <div
+                className={cn(
+                  "mb-2 rounded-md px-2 py-1 transition-colors",
+                  active ? "bg-[#e0b25e]/[0.07]" : "bg-transparent",
+                )}
+              >
+                <div className="flex items-baseline gap-1.5">
+                  <h3
+                    className={cn(
+                      "font-mono text-[10.5px] tracking-[0.06em]",
+                      active ? "text-[#f4e6c8]" : done ? "text-[#dbe5ef]" : "text-[#6f7f92]",
+                    )}
+                  >
+                    {desk.label}
+                  </h3>
+                  <span className="ml-auto font-mono text-[9.5px] text-[#4f5c6b]">
+                    {active ? (waitingForModel ? "sending…" : "working…") : done ? "ok" : "queued"}
+                  </span>
+                </div>
+
+                {open ? (
+                  <ul className="mt-1 space-y-[2px]">
+                    {deskLines[desk.key].map((line) => (
+                      <li key={line} className="flex gap-1.5 font-mono text-[10px] leading-relaxed text-[#a9b6c4]">
+                        <span className="text-[#3f4b59]">›</span>
+                        <span className="min-w-0">{line}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-0.5 font-mono text-[9.5px] text-[#414d5c]">{desk.blurb}</p>
+                )}
+
+                {active ? (
+                  <span className="mt-1.5 block h-[2px] overflow-hidden rounded-full bg-white/[0.06]">
+                    <span className="block h-full w-2/5 animate-[scan_1.1s_ease-in-out_infinite] rounded-full bg-gradient-to-r from-transparent via-[#f0cf95] to-transparent" />
+                  </span>
+                ) : null}
+              </div>
+            </li>
+          );
+        })}

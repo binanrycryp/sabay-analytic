@@ -1,0 +1,332 @@
+"""The desk: analyze a chart, read cards, re-check plans, indicators, analyzer."""
+
+from __future__ import annotations
+
+import asyncio
+import secrets
+from typing import Any
+
+import numpy as np
+from fastapi import APIRouter, Query, Request
+from sqlalchemy import select
+
+from app.core.config import limits_for
+from app.core.db import SessionLocal
+from app.core.deps import DB, CurrentUser, OptionalUser, rate_limit
+from app.core.errors import ApiError
+from app.core.plans import require_feature
+from app.core.timeutil import floor_candle, now_ms
+from app.engines.indicators.momentum import macd, rsi
+from app.engines.indicators.moving_averages import ema
+from app.engines.indicators.volatility import atr
+from app.engines.llm.providers import router_from_env
+from app.models import Card, CardEvent, User, UserSettings
+from app.schemas import AnalyzeIn, AnalyzerIn
+from app.services import (
+    chart_read,
+    desk_ai,
+    engine,
+    grading,
+    market,
+    plans,
+    usage,
+)
+
+router = APIRouter(tags=["desk"])
+"""Vision reads a whole candle series, which measured 40-95 s on a free tier.
+A 60 s transport timeout cut the reply mid-JSON, so this router waits longer."""
+chart_router = router_from_env(timeout=150.0)
+
+_bucket: dict[str, tuple[int, int]] = {}
+#: image digest -> (timestamp, reading). Kept in memory only; the image itself is never stored.
+_VISION_CACHE: dict[str, tuple[float, Any]] = {}
+
+
+def _owned(db, user, card_id: str) -> Card:
+    card = db.get(Card, card_id)
+    if card is None or card.user_id != user.id:
+        raise ApiError("not_found", "Card not found.")
+    return card
+
+
+@router.post("/cards/analyze")
+def analyze(body: AnalyzeIn, request: Request, user: CurrentUser, db: DB):
+    """One press of Analyze. A PLAN costs no daily signal; TRADE NOW does."""
+    rate_limit(_bucket, f"analyze:{user.id}:{request.client.host if request.client else 'local'}", 30, 60_000)
+    prefs = db.get(UserSettings, user.id)
+    card, cached, snap = plans.create_card(
+        db,
+        user,
+        symbol=body.symbol,
+        timeframe=body.timeframe,
+        source=body.source,
+        playbook=body.playbook or (prefs.playbook if prefs else None),
+        risk=body.risk or (prefs.risk if prefs else None),
+        mode=body.mode or (prefs.mode if prefs else None),
+    )
+    return {"ok": True, "data": {"card": plans.serialize_card(card, cached=cached, snapshot=snap), "cached": cached}}
+
+
+@router.get("/cards")
+def list_cards(
+    user: CurrentUser,
+    db: DB,
+    state: str | None = Query(default=None),
+    symbol: str | None = Query(default=None),
+    limit: int = Query(default=20, ge=1, le=100),
+):
+    stmt = select(Card).where(Card.user_id == user.id)
+    if state:
+        stmt = stmt.where(Card.state == state.upper())
+    if symbol:
+        stmt = stmt.where(Card.symbol == symbol.upper())
+    rows = db.scalars(stmt.order_by(Card.created_at.desc()).limit(limit)).all()
+    return {"ok": True, "data": {"cards": [plans.serialize_card(c) for c in rows], "count": len(rows)}}
+
+
+@router.get("/cards/{card_id}")
+def get_card(card_id: str, user: CurrentUser, db: DB):
+    card = _owned(db, user, card_id)
+    events = db.scalars(select(CardEvent).where(CardEvent.card_id == card.id).order_by(CardEvent.id)).all()
+    return {
+        "ok": True,
+        "data": {
+            "card": plans.serialize_card(card, snapshot=usage.snapshot(db, user).as_dict()),
+            "events": [{"kind": e.kind, "detail": e.detail, "at": e.created_at} for e in events],
+        },
+    }
+
+
+@router.post("/cards/{card_id}/recheck")
+def recheck(card_id: str, user: CurrentUser, db: DB):
+    card = _owned(db, user, card_id)
+    return {"ok": True, "data": plans.recheck(db, user, card)}
+
+
+@router.post("/cards/{card_id}/dismiss")
+def dismiss(card_id: str, user: CurrentUser, db: DB):
+    card = _owned(db, user, card_id)
+    plans.dismiss(db, user, card)
+    return {"ok": True, "data": {"card": plans.serialize_card(card), "usage": usage.snapshot(db, user).as_dict()}}
+
+
+@router.post("/plans/expire")
+def expire(user: CurrentUser, db: DB):
+    swept = plans.expire_due(db, user)
+    return {"ok": True, "data": {"expired": swept, "usage": usage.snapshot(db, user).as_dict()}}
+
+
+@router.get("/indicators")
+def indicators(
+    user: OptionalUser,
+    db: DB,
+    symbol: str = Query(default="XAUUSD"),
+    timeframe: str = Query(default="15m"),
+    candles: int = Query(default=64, ge=20, le=240),
+):
+    """Markers sit on real swing pivots; the factor count is rule agreement."""
+    info = market.symbol_info(symbol)
+    tf = timeframe if timeframe in market.TIMEFRAMES else "15m"
+    series = market.candles(info.id, tf, candles)
+    factors = engine.factors_breakdown(info.id, tf, series[-1]["t"])
+    met = sum(1 for f in factors if f["met"])
+    markers = grading.pivot_markers(series)
+    fresh = grading.market_marker_record(info.id, tf, series[-1]["t"])
+
+    close = np.array([bar["c"] for bar in series], dtype=float)
+    high = np.array([bar["h"] for bar in series], dtype=float)
+    low = np.array([bar["l"] for bar in series], dtype=float)
+    macd_line, signal_line, hist = macd(close, 12, 26, 9)
+    rsi14 = rsi(close, 14)
+    ema20 = ema(close, 20)
+    atr14 = atr(high, low, close, 14)
+
+    def _last(series: np.ndarray) -> float | None:
+        value = float(series[-1])
+        return None if np.isnan(value) else round(value, info.digits if info.digits > 2 else 2)
+
+    return {
+        "ok": True,
+        "data": {
+            "symbol": info.id,
+            "timeframe": tf,
+            "digits": info.digits,
+            "price": market.quote(info.id, now_ms()),
+            "candles": series,
+            "markers": markers,
+            "values": {
+                "rsi14": _last(rsi14),
+                "macd": _last(macd_line),
+                "macd_signal": _last(signal_line),
+                "macd_hist": _last(hist),
+                "ema20": _last(ema20),
+                "atr14": _last(atr14),
+                "bars": len(series),
+            },
+            "factors": factors,
+            "factors_met": met,
+            "factors_total": len(factors),
+            "record": fresh,
+            "read": engine.analyze(
+                symbol=info.id,
+                timeframe=tf,
+                playbook="Auto (AI picks best)",
+                risk="Medium",
+                mode="Intraday",
+                candle_ts=floor_candle(now_ms(), tf),
+            ).reasoning,
+            # Public tape: the chart is readable without an account. Anything that
+            # spends quota (Ask QRA1.0, analyzer reads) still requires auth.
+            "usage": usage.snapshot(db, user).as_dict() if user is not None else None,
+        },
+    }
+
+
+@router.post("/chart-analyzer/analyze")
+async def analyzer_read(body: AnalyzerIn, user: CurrentUser, db: DB):
+    """Read a chart screenshot in one request.
+
+    Kept for clients that can hold a long request open, and for the tests. The
+    analyzer page uses the job endpoints below instead: a vision read plus six
+    agents plus a higher-timeframe check outlives a normal web request.
+    """
+    require_feature(user, "chart_analyzer")
+    limits = limits_for(user)
+    if limits.analyzer_per_day == 0:
+        raise ApiError("forbidden", "Chart Analyzer is not included in your plan.", {"plan": user.plan})
+
+    if body.image_base64:
+        if len(body.image_base64) * 3 // 4 > 6 * 1024 * 1024:
+            raise ApiError("bad_request", "The screenshot is larger than 6 MB.")
+        if body.image_mime is None:
+            raise ApiError("bad_request", "image_mime is required with image_base64.")
+
+    chart_read.consume_quota(db, user)
+    data = await chart_read.run(
+        db,
+        user,
+        image_base64=body.image_base64,
+        image_mime=body.image_mime,
+        platform=body.platform,
+        symbol=body.symbol,
+        timeframe=body.timeframe,
+        risk=getattr(body, "risk", "Medium"),
+        router=chart_router,
+    )
+    return {"ok": True, "data": data}
+
+
+# ---------------------------------------------------------------- analyzer jobs
+# A screenshot read is 20-90 s of real work. A job lets the page show which step is
+# running instead of spinning, and it removes every proxy timeout from the path.
+_ANALYZER_JOBS: dict[str, dict[str, Any]] = {}
+_ANALYZER_TASKS: set[asyncio.Task[None]] = set()
+_ANALYZER_TTL_MS = 15 * 60_000
+
+
+def _prune_analyzer_jobs() -> None:
+    cutoff = now_ms() - _ANALYZER_TTL_MS
+    for key in [k for k, job in _ANALYZER_JOBS.items() if job["started"] < cutoff]:
+        _ANALYZER_JOBS.pop(key, None)
+
+
+def _analyzer_progress(job_id: str, key: str, label: str, detail: dict[str, Any] | None = None) -> None:
+    job = _ANALYZER_JOBS.get(job_id)
+    if job is None:
+        return
+    job["stage"] = key
+    job["stage_label"] = label
+    job["stage_detail"] = detail or {}
+    job["steps"].append({"key": key, "label": label, "at": now_ms(), "detail": detail or {}})
+
+
+async def _run_analyzer_job(job_id: str, body: AnalyzerIn, user_id: str) -> None:
+    job = _ANALYZER_JOBS.get(job_id)
+    if job is None:
+        return
+    db = SessionLocal()
+    try:
+        user = db.get(User, user_id)
+        if user is None:
+            job.update(status="failed", error="the account disappeared mid-read", finished=now_ms())
+            return
+        data = await chart_read.run(
+            db,
+            user,
+            image_base64=body.image_base64,
+            image_mime=body.image_mime,
+            platform=body.platform,
+            symbol=body.symbol,
+            timeframe=body.timeframe,
+            risk=getattr(body, "risk", "Medium"),
+            progress=lambda key, label, detail: _analyzer_progress(job_id, key, label, detail),
+            router=chart_router,
+        )
+        job.update(status="done", data=data, finished=now_ms(), stage="verdict", stage_label="Verdict")
+    except Exception as exc:  # a crashed read reports itself; it never hangs
+        job.update(
+            status="failed",
+            error=f"{type(exc).__name__}: {exc}"[:240],
+            finished=now_ms(),
+            stage_label="Failed",
+        )
+    finally:
+        db.close()
+
+
+@router.post("/chart-analyzer/jobs")
+async def start_analyzer_job(body: AnalyzerIn, user: CurrentUser, db: DB):
+    """Start a read and return its id immediately."""
+    require_feature(user, "chart_analyzer")
+    limits = limits_for(user)
+    if limits.analyzer_per_day == 0:
+        raise ApiError("forbidden", "Chart Analyzer is not included in your plan.", {"plan": user.plan})
+    if body.image_base64:
+        if len(body.image_base64) * 3 // 4 > 6 * 1024 * 1024:
+            raise ApiError("bad_request", "The screenshot is larger than 6 MB.")
+        if body.image_mime is None:
+            raise ApiError("bad_request", "image_mime is required with image_base64.")
+    if not desk_ai._allow(f"analyzer:{user.id}"):
+        raise ApiError("rate_limited", "Too many analyses; wait a moment.")
+
+    chart_read.consume_quota(db, user)
+    _prune_analyzer_jobs()
+    job_id = f"an_{secrets.token_hex(8)}"
+    _ANALYZER_JOBS[job_id] = {
+        "id": job_id,
+        "status": "running",
+        "stage": "queued",
+        "stage_label": "Queued",
+        "stage_detail": {},
+        "steps": [],
+        "started": now_ms(),
+        "finished": None,
+        "data": None,
+        "error": None,
+        "steps_planned": [{"key": key, "label": label} for key, label in chart_read.STEPS],
+    }
+    task = asyncio.create_task(_run_analyzer_job(job_id, body, user.id))
+    _ANALYZER_TASKS.add(task)
+    task.add_done_callback(_ANALYZER_TASKS.discard)
+    return {"ok": True, "data": {"job_id": job_id, "steps": _ANALYZER_JOBS[job_id]["steps_planned"]}}
+
+
+@router.get("/chart-analyzer/jobs/{job_id}")
+def analyzer_job(job_id: str, user: CurrentUser):
+    """Poll one read: the step it is on, the steps behind it, and the result."""
+    job = _ANALYZER_JOBS.get(job_id)
+    if job is None:
+        raise ApiError("not_found", "That analysis is no longer here. Run it again.")
+    payload = {
+        "job_id": job_id,
+        "status": job["status"],
+        "stage": job["stage"],
+        "stage_label": job["stage_label"],
+        "stage_detail": job["stage_detail"],
+        "steps": job["steps"],
+        "steps_planned": job["steps_planned"],
+        "elapsed_ms": (job["finished"] or now_ms()) - job["started"],
+        "error": job["error"],
+        "result": job["data"],
+    }
+    return {"ok": True, "data": payload}

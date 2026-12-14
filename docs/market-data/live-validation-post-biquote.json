@@ -1,0 +1,71 @@
+{
+  "generated_at": "2026-12-08T12:56:17Z",
+  "duration_s": 180.1,
+  "targets": {
+    "quote_refresh_s": 2.0,
+    "candle_refresh_s": 6.0
+  },
+  "symbols": {
+    "XAUUSD": {
+      "quote_refresh_s": 1.2,
+      "candle_refresh_s": 1.2,
+      "provider_age_median_s": 0.2,
+      "provider_age_max_s": 1.6,
+      "status_counts": {
+        "LIVE": 155
+      },
+      "forming_bar_changes": 150
+    },
+    "BTCUSDT": {
+      "quote_refresh_s": 2.2,
+      "candle_refresh_s": 6.21,
+      "provider_age_median_s": 0.6,
+      "provider_age_max_s": 2.5,
+      "status_counts": {
+        "LIVE": 155
+      },
+      "forming_bar_changes": 29
+    },
+    "ETHUSDT": {
+      "quote_refresh_s": 2.2,
+      "candle_refresh_s": 6.93,
+      "provider_age_median_s": 0.6,
+      "provider_age_max_s": 2.5,
+      "status_counts": {
+        "LIVE": 155
+      },
+      "forming_bar_changes": 23
+    },
+    "EURUSD": {
+      "quote_refresh_s": 2.17,
+      "candle_refresh_s": 6.93,
+      "provider_age_median_s": 32.4,
+      "provider_age_max_s": 64.7,
+      "status_counts": {
+        "LIVE": 155
+      },
+      "forming_bar_changes": 1
+    },
+    "GBPUSD": {
+      "quote_refresh_s": 2.2,
+      "candle_refresh_s": 6.93,
+      "provider_age_median_s": 35.2,
+      "provider_age_max_s": 70.9,
+      "status_counts": {
+        "LIVE": 155
+      },
+      "forming_bar_changes": 2
+    },
+    "NAS100": {
+      "quote_refresh_s": 2.2,
+      "candle_refresh_s": 7.21,
+      "provider_age_median_s": 52728.3,
+      "provider_age_max_s": 52817.5,
+      "status_counts": {
+        "STALE": 155
+      },
+      "forming_bar_changes": 0
+    }
+  },
+  "errors": []
+}

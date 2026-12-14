@@ -1,0 +1,22 @@
+# Normalise line endings so Windows and Linux checkouts agree.
+* text=auto eol=lf
+
+# Binary assets — never converted, never diffed as text.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.otf binary
+*.pdf binary
+*.db binary
+*.zip binary
+*.gz binary
+
+# Generated files — hide from review diffs.
+homepage/package-lock.json linguist-generated=true -diff
+backend/data/*.json linguist-generated=true

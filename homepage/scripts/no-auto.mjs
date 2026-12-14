@@ -1,0 +1,21 @@
+import puppeteer from "puppeteer-core";
+const b = await puppeteer.launch({ executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe", headless: "new", args: ["--no-sandbox"], defaultViewport: { width: 1600, height: 1000 } });
+const p = await b.newPage();
+let calls = [];
+p.on("request", (r) => { if (/\/markets\/(analyze|best-setup|read)/.test(r.url())) calls.push(`${r.method()} ${(r.url().split("/api/v1")[1] ?? r.url()).split("?")[0]}`); });
+await p.goto("http://127.0.0.1:3106/terminal", { waitUntil: "networkidle2", timeout: 90000 });
+await new Promise((r) => setTimeout(r, 6000));
+const afterLoad = calls.length;
+await p.evaluate(() => {
+  const w = [...document.querySelectorAll("aside")].find((a) => /Market|WATCHLIST/i.test(a.innerText));
+  [...(w?.querySelectorAll("button") ?? [])].find((el) => el.innerText.includes("BTCUSDT"))?.click();
+});
+await new Promise((r) => setTimeout(r, 3000));
+await p.evaluate(() => { [...document.querySelectorAll("button")].find((el) => el.innerText.trim() === "1h")?.click(); });
+await new Promise((r) => setTimeout(r, 4000));
+const afterNav = calls.length;
+const idleVisible = await p.evaluate(() => /no read yet|No read on this chart yet/i.test(document.body.innerText));
+await p.evaluate(() => { [...document.querySelectorAll("button")].filter((el) => el.innerText.trim() === "Analyze").pop()?.click(); });
+await new Promise((r) => setTimeout(r, 15000));
+console.log(JSON.stringify({ analyzeOnLoad: afterLoad, analyzeOnSymbolAndTf: afterNav - afterLoad, idleVisible, analyzeAfterClick: calls.length - afterNav, sample: calls.slice(0, 4) }));
+await b.close();

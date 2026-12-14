@@ -1,0 +1,1080 @@
+/* ============================================================================
+   DECK v2 — the trading workspace surface system
+   ============================================================================
+
+   A second, stricter design layer for the app chrome and the trading pages.
+   It does not replace the global tokens; it composes them into a ranked
+   surface ramp with real depth, so a dashboard can show six kinds of content
+   without all of it reading as the same grey box.
+
+   Principles
+   ----------
+   1. DEPTH, NOT BORDERS. A card reads as raised because of a 1px top light,
+      a soft ambient shadow and a tinted gradient — not because of a hairline.
+   2. ONE MEANING PER COLOUR. Champagne = brand/attention. Ice = engine and
+      intelligence. Jade = buy/long. Coral = sell/short. Violet = AI.
+   3. NUMBERS ARE THE DESIGN. Values get the display face, tight tracking and
+      tabular figures; labels stay small, mono and quiet.
+   4. MOTION IS A STATE, NOT A DECORATION. Live things pulse, results settle,
+      nothing loops for no reason.
+   ========================================================================== */
+
+:root {
+  /* ground ---------------------------------------------------------------- */
+  /* Ground tokens are owned by theme.css (both themes). Restating them here
+     used to pin the whole desk to near-black regardless of the theme. */
+  /* --deck-0..3: see theme.css */
+
+  /* hairlines ------------------------------------------------------------- */
+  --deck-line: rgba(255, 255, 255, 0.09);
+  --deck-line-2: rgba(255, 255, 255, 0.17);
+  --deck-line-3: rgba(255, 255, 255, 0.28);
+
+  /* accents --------------------------------------------------------------- */
+  --deck-gold: #f0b90b;
+  --deck-gold-dim: #c9970d;
+  --deck-ice: #9ec8f0;
+  --deck-ice-dim: #6d8fb3;
+  --deck-jade: #0ecb81;
+  --deck-coral: #f6465d;
+  --deck-violet: #a06bff;
+  --deck-amber: #ff9f43;
+
+  /* type ------------------------------------------------------------------ */
+  --deck-ink-1: #f2f6fb;
+  --deck-ink-2: #c8d4e1;
+  --deck-ink-3: #93a3b5;
+  --deck-ink-4: #78889c;
+
+  /* geometry -------------------------------------------------------------- */
+  --deck-r-sm: 10px;
+  --deck-r: 14px;
+  --deck-r-lg: 18px;
+}
+
+/* ── ground ────────────────────────────────────────────────────────────── */
+
+.deck-ground {
+  position: relative;
+  background:
+    radial-gradient(78% 46% at 78% -8%, rgba(94, 140, 200, 0.11), transparent 68%),
+    radial-gradient(52% 40% at 6% 4%, rgba(240, 185, 11, 0.055), transparent 66%),
+    var(--deck-0);
+}
+
+/* A dot lattice, masked so it fades in from the top instead of tiling the
+   whole viewport. Cheaper and calmer than a square grid. */
+.deck-ground::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: radial-gradient(rgba(158, 200, 240, 0.14) 1px, transparent 1px);
+  background-size: 26px 26px;
+  mask-image: radial-gradient(ellipse 78% 52% at 50% 0%, #000 0%, transparent 72%);
+  -webkit-mask-image: radial-gradient(ellipse 78% 52% at 50% 0%, #000 0%, transparent 72%);
+  opacity: 0.5;
+}
+
+/* ── surface ramp ──────────────────────────────────────────────────────── */
+
+.deck-panel {
+  position: relative;
+  border-radius: var(--deck-r);
+  border: 1px solid var(--deck-line);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.008) 62%),
+    var(--deck-1);
+  box-shadow:
+    inset 0 1px 0 rgba(220, 236, 255, 0.08),
+    0 24px 48px -38px #000;
+}
+
+.deck-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--deck-r);
+  border: 1px solid var(--deck-line);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.062), rgba(255, 255, 255, 0.012) 66%),
+    var(--deck-2);
+  box-shadow:
+    inset 0 1px 0 rgba(220, 236, 255, 0.1),
+    0 18px 34px -28px #000;
+  transition:
+    transform 340ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 340ms ease,
+    box-shadow 340ms ease;
+}
+
+.deck-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--deck-line-2);
+  box-shadow:
+    inset 0 1px 0 rgba(220, 236, 255, 0.16),
+    0 30px 54px -30px #000;
+}
+
+/* The lit surface: exactly one per screen. Carries a directional bloom so the
+   eye lands there before reading anything. */
+.deck-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--deck-r-lg);
+  border: 1px solid rgba(158, 200, 240, 0.2);
+  background:
+    radial-gradient(120% 130% at 4% -10%, rgba(158, 200, 240, 0.16), transparent 58%),
+    radial-gradient(80% 120% at 98% 108%, rgba(240, 185, 11, 0.1), transparent 62%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.012) 70%),
+    var(--deck-1);
+  box-shadow:
+    inset 0 1px 0 rgba(220, 236, 255, 0.17),
+    0 40px 80px -46px rgba(38, 86, 148, 0.8);
+}
+
+/* A single travelling sheen on the hero. 9s so it reads as ambience rather
+   than as an animation competing with the numbers. */
+.deck-hero::after {
+  content: "";
+  position: absolute;
+  inset: -40% -10% auto -10%;
+  height: 160%;
+  pointer-events: none;
+  background: linear-gradient(104deg, transparent 38%, rgba(255, 255, 255, 0.075) 50%, transparent 62%);
+  transform: translateX(-60%);
+  animation: deck-sheen 9s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+
+@keyframes deck-sheen {
+  0%,
+  62% {
+    transform: translateX(-70%);
+  }
+  100% {
+    transform: translateX(70%);
+  }
+}
+
+/* ── micro surfaces ────────────────────────────────────────────────────── */
+
+.deck-well {
+  border-radius: var(--deck-r-sm);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: rgba(2, 5, 10, 0.55);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+
+.deck-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border-radius: 999px;
+  border: 1px solid var(--deck-line);
+  background: rgba(var(--overlay-rgb), 0.04);
+  padding: 0.3rem 0.65rem;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: #c9d4e2;
+}
+
+.deck-chip.is-buy {
+  border-color: rgba(14, 203, 129, 0.34);
+  background: rgba(14, 203, 129, 0.12);
+  color: #7ee3bf;
+}
+
+.deck-chip.is-sell {
+  border-color: rgba(246, 70, 93, 0.34);
+  background: rgba(246, 70, 93, 0.12);
+  color: #ff9aa2;
+}
+
+.deck-chip.is-gold {
+  border-color: rgba(240, 185, 11, 0.34);
+  background: rgba(240, 185, 11, 0.1);
+  color: var(--deck-gold);
+}
+
+.deck-chip.is-ice {
+  border-color: rgba(158, 200, 240, 0.32);
+  background: rgba(158, 200, 240, 0.1);
+  color: #bcdcf7;
+}
+
+.deck-chip.is-amber {
+  border-color: rgba(240, 180, 92, 0.34);
+  background: rgba(240, 180, 92, 0.1);
+  color: #f7c98a;
+}
+
+/* ── type ──────────────────────────────────────────────────────────────── */
+
+.deck-label {
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #93a1b2;
+}
+
+.deck-metric {
+  font-family: var(--font-display-face, var(--font-display), inherit);
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 0.95;
+  color: var(--deck-ink-1);
+  font-variant-numeric: tabular-nums;
+}
+
+.deck-num {
+  font-family: var(--font-display-face, var(--font-display), inherit);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+  letter-spacing: -0.02em;
+}
+
+.deck-title {
+  font-family: var(--font-display-face, var(--font-display), inherit);
+  font-size: 1.0625rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #fff;
+}
+
+/* ── the ticker tape ───────────────────────────────────────────────────── */
+
+/* Fade both ends: a marquee always has a half quote at an edge, and a soft edge
+   reads as "still scrolling" instead of "clipped". */
+.deck-tape {
+  position: relative;
+  overflow: hidden;
+  mask-image: linear-gradient(90deg, transparent 0, #000 20px, #000 calc(100% - 56px), transparent 100%);
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 20px, #000 calc(100% - 56px), transparent 100%);
+}
+
+/* A pinned label on the left edge. The tape slides under it, so the partially
+   cut first quote reads as "scrolling" instead of as a clipped value. */
+.deck-tape-label {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-right: -1px;
+  border-right: 1px solid rgba(255, 255, 255, 0.1);
+  background: linear-gradient(90deg, var(--deck-0) 74%, transparent);
+  padding: 0 0.85rem 0 0;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--deck-ink-4);
+  white-space: nowrap;
+}
+
+/* The tape runs continuously. The component renders enough copies of the quote
+   list for one copy to be wider than the strip, so a -50% shift lands exactly on
+   the start of the next copy: no gap, no jump. Speed is set inline from the
+   measured width, so it reads at the same px/second on any screen. */
+.deck-tape-track {
+  display: flex;
+  width: max-content;
+  animation: deck-tape-scroll var(--tape-duration, 46s) linear infinite;
+  will-change: transform;
+  padding-left: 0.5rem;
+}
+
+.deck-tape:hover .deck-tape-track {
+  animation-play-state: paused;
+}
+
+@keyframes deck-tape-scroll {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+/* ── rail ──────────────────────────────────────────────────────────────── */
+
+.deck-rail {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.045), transparent 240px),
+    var(--deck-0);
+  border-right: 1px solid var(--deck-line);
+}
+
+.deck-nav-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  border-radius: 10px;
+  padding: 0.5rem 0.6rem;
+  font-size: 14px;
+  color: var(--deck-ink-3);
+  transition:
+    color 200ms ease,
+    background 200ms ease;
+}
+
+.deck-nav-item:hover {
+  color: var(--deck-ink-1);
+  background: rgba(var(--overlay-rgb), 0.035);
+}
+
+.deck-nav-item.is-on {
+  color: #fff;
+  font-weight: 550;
+  background:
+    linear-gradient(90deg, rgba(240, 185, 11, 0.14), rgba(240, 185, 11, 0.02) 62%),
+    rgba(var(--overlay-rgb), 0.045);
+  box-shadow: inset 0 1px 0 rgba(var(--overlay-rgb), 0.08);
+}
+
+/* The active marker: a short champagne bar sitting in the rail's own gutter. */
+.deck-nav-item.is-on::before {
+  content: "";
+  position: absolute;
+  left: -0.55rem;
+  top: 50%;
+  width: 2px;
+  height: 15px;
+  transform: translateY(-50%);
+  border-radius: 999px;
+  background: linear-gradient(180deg, var(--deck-gold), var(--deck-gold-dim));
+  box-shadow: 0 0 10px rgba(240, 185, 11, 0.6);
+}
+
+/* ── topbar ────────────────────────────────────────────────────────────── */
+
+.deck-topbar {
+  background: rgba(5, 7, 12, 0.82);
+  backdrop-filter: blur(18px) saturate(140%);
+  border-bottom: 1px solid var(--deck-line);
+}
+
+.deck-sym {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  padding: 0.3rem 0.6rem;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  color: var(--deck-ink-3);
+  transition:
+    color 180ms ease,
+    background 180ms ease,
+    border-color 180ms ease;
+}
+
+.deck-sym:hover {
+  color: var(--deck-ink-1);
+  background: rgba(var(--overlay-rgb), 0.04);
+}
+
+.deck-sym.is-on {
+  color: #fff;
+  border-color: rgba(240, 185, 11, 0.34);
+  background: linear-gradient(180deg, rgba(240, 185, 11, 0.16), rgba(240, 185, 11, 0.05));
+  box-shadow: inset 0 1px 0 rgba(var(--overlay-rgb), 0.12);
+}
+
+/* ── primary action ────────────────────────────────────────────────────── */
+
+.deck-cta {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  height: 36px;
+  border-radius: 10px;
+  padding: 0 1rem;
+  font-size: 14px;
+  font-weight: 650;
+  color: #1a1d23;
+  background: linear-gradient(180deg, #f3e2be, var(--deck-gold) 52%, #d4a017);
+  box-shadow:
+    inset 0 1px 0 rgba(var(--overlay-rgb), 0.55),
+    0 10px 24px -12px rgba(240, 185, 11, 0.55);
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms ease,
+    filter 180ms ease;
+}
+
+.deck-cta:hover {
+  filter: brightness(1.04);
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 rgba(var(--overlay-rgb), 0.6),
+    0 16px 30px -14px rgba(240, 185, 11, 0.7);
+}
+
+.deck-cta:active {
+  transform: translateY(0) scale(0.994);
+}
+
+/* ── chart shell ───────────────────────────────────────────────────────── */
+
+.deck-chart {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--deck-r-sm);
+  background:
+    radial-gradient(80% 90% at 50% 0%, rgba(158, 200, 240, 0.05), transparent 70%),
+    rgba(3, 6, 11, 0.6);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+
+.deck-chart svg {
+  display: block;
+  width: 100%;
+}
+
+/* A cursor line that follows the last point, so a static chart still reads as
+   live data rather than as an illustration. */
+.deck-lastdot {
+  filter: drop-shadow(0 0 6px currentColor);
+}
+
+@keyframes deck-ping {
+  0% {
+    r: 3;
+    opacity: 0.9;
+  }
+  70% {
+    r: 11;
+    opacity: 0;
+  }
+  100% {
+    r: 11;
+    opacity: 0;
+  }
+}
+
+.deck-ping {
+  animation: deck-ping 2.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+/* ── price ladder ──────────────────────────────────────────────────────── */
+
+.deck-ladder {
+  position: relative;
+  padding-left: 0.9rem;
+}
+
+.deck-ladder::before {
+  content: "";
+  position: absolute;
+  left: 0.24rem;
+  top: 0.55rem;
+  bottom: 0.55rem;
+  width: 1px;
+  background: linear-gradient(
+    180deg,
+    rgba(246, 70, 93, 0.55),
+    rgba(246, 70, 93, 0.12) 38%,
+    rgba(240, 185, 11, 0.45) 52%,
+    rgba(14, 203, 129, 0.4) 82%,
+    rgba(14, 203, 129, 0.1)
+  );
+}
+
+.deck-ladder-row {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.24rem 0;
+}
+
+.deck-ladder-row::before {
+  content: "";
+  position: absolute;
+  left: -0.72rem;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  transform: translateY(-50%);
+  background: var(--dot, rgba(var(--overlay-rgb), 0.4));
+}
+
+/* ── heat cells ────────────────────────────────────────────────────────── */
+
+.deck-heat {
+  position: relative;
+  overflow: hidden;
+  border-radius: 8px;
+  padding: 0.45rem 0.55rem;
+  border: 1px solid var(--deck-line);
+  background: rgba(var(--overlay-rgb), 0.02);
+}
+
+.deck-heat::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 2px;
+  background: var(--heat, var(--deck-ice));
+  opacity: 0.85;
+  transform-origin: left;
+  transform: scaleX(var(--fill, 0.5));
+}
+
+/* ── gauge ─────────────────────────────────────────────────────────────── */
+
+.deck-gauge-track {
+  stroke: rgba(255, 255, 255, 0.11);
+}
+
+.deck-gauge-fill {
+  stroke-linecap: round;
+  transition: stroke-dashoffset 900ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* ── entrances ─────────────────────────────────────────────────────────── */
+
+@keyframes deck-rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.deck-rise {
+  animation: deck-rise 560ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--d, 0ms);
+}
+
+/* ── scrollbar inside panels ───────────────────────────────────────────── */
+
+.deck-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(var(--overlay-rgb), 0.12) transparent;
+}
+
+/* ── reduced motion ────────────────────────────────────────────────────── */
+
+@media (prefers-reduced-motion: reduce) {
+  .deck-hero::after,
+  .deck-tape-track,
+  .deck-ping,
+  .deck-rise {
+    animation: none !important;
+  }
+
+  .deck-card:hover,
+  .deck-cta:hover {
+    transform: none;
+  }
+}
+
+/* ============================================================================
+   DECK v2.1 — additions for the overview cockpit and the terminal
+   ========================================================================== */
+
+/* ── the light sweep used on the one hero surface ───────────────────────── */
+
+.deck-sheen {
+  position: relative;
+  isolation: isolate;
+}
+
+.deck-sheen::after {
+  content: "";
+  position: absolute;
+  inset: -40% -10% auto auto;
+  width: 46%;
+  height: 160%;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(closest-side, rgba(240, 185, 11, 0.16), transparent 72%);
+  transform: rotate(14deg);
+  opacity: 0.75;
+}
+
+/* ── compact stat tile ─────────────────────────────────────────────────── */
+
+.deck-tile {
+  position: relative;
+  overflow: hidden;
+  border-radius: 10px;
+  border: 1px solid var(--deck-line);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.006) 70%),
+    rgba(4, 7, 12, 0.55);
+  padding: 0.5rem 0.65rem;
+  transition: border-color 220ms ease, background 220ms ease;
+}
+
+.deck-tile:hover {
+  border-color: var(--deck-line-2);
+}
+
+.deck-tile::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--tone, rgba(var(--overlay-rgb), 0.2)), transparent);
+  opacity: 0.7;
+}
+
+/* ── risk / reward bar ─────────────────────────────────────────────────── */
+
+.deck-riskbar {
+  position: relative;
+  height: 76px;
+  padding: 0 6px;
+}
+
+.deck-riskbar-caption {
+  position: absolute;
+  top: 0;
+  left: 6px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--deck-ink-4);
+}
+
+.deck-riskbar-track {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  top: 20px;
+  height: 9px;
+  border-radius: 999px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(3, 6, 11, 0.7);
+}
+
+.deck-riskbar-zone {
+  position: absolute;
+  inset-block: 0;
+  opacity: 0.85;
+}
+
+.deck-riskbar-risk {
+  background: linear-gradient(90deg, rgba(246, 70, 93, 0.18), rgba(246, 70, 93, 0.55));
+}
+
+.deck-riskbar-reward {
+  background: linear-gradient(90deg, rgba(14, 203, 129, 0.45), rgba(14, 203, 129, 0.16));
+}
+
+.deck-riskbar-mark {
+  position: absolute;
+  top: 15px;
+  width: 2px;
+  height: 19px;
+  border-radius: 2px;
+  background: var(--mark, #fff);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--mark, #fff) 60%, transparent);
+}
+
+.deck-riskbar-label {
+  position: absolute;
+  top: 44px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--deck-ink-4);
+}
+
+.deck-riskbar-label .v {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  letter-spacing: 0;
+  color: var(--deck-ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── session strip (24 hours of desk activity) ─────────────────────────── */
+
+.deck-session {
+  display: grid;
+  grid-template-columns: repeat(24, minmax(0, 1fr));
+  gap: 2px;
+  align-items: end;
+  height: 42px;
+}
+
+.deck-session-cell {
+  position: relative;
+  border-radius: 2px;
+  background: rgba(158, 200, 240, 0.12);
+  min-height: 3px;
+  transition: background 200ms ease;
+}
+
+.deck-session-cell.is-on {
+  background: linear-gradient(180deg, rgba(240, 185, 11, 0.95), rgba(240, 185, 11, 0.35));
+  box-shadow: 0 0 10px rgba(240, 185, 11, 0.45);
+}
+
+.deck-session-cell.is-quiet {
+  background: rgba(158, 200, 240, 0.06);
+}
+
+/* ── callout ───────────────────────────────────────────────────────────── */
+
+.deck-callout {
+  position: relative;
+  border-radius: 10px;
+  border: 1px solid var(--callout-line, var(--deck-line));
+  background: var(--callout-bg, rgba(var(--overlay-rgb), 0.02));
+  padding: 0.6rem 0.7rem;
+}
+
+/* ── rail refinements ──────────────────────────────────────────────────── */
+
+.deck-nav-icon {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  transition: background 200ms ease, border-color 200ms ease, color 200ms ease;
+}
+
+.deck-nav-item:hover .deck-nav-icon {
+  background: rgba(var(--overlay-rgb), 0.05);
+  border-color: rgba(var(--overlay-rgb), 0.07);
+}
+
+.deck-nav-item.is-on .deck-nav-icon {
+  background: linear-gradient(180deg, rgba(240, 185, 11, 0.22), rgba(240, 185, 11, 0.06));
+  border-color: rgba(240, 185, 11, 0.3);
+}
+
+/* Short section rule between nav groups, quieter than a heading alone. */
+.deck-rule {
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.14), transparent);
+}
+
+/* ── page header greeting ──────────────────────────────────────────────── */
+
+.deck-greeting {
+  font-family: var(--font-display);
+  font-size: clamp(1.6rem, 2.4vw, 2.1rem);
+  line-height: 1.02;
+  letter-spacing: -0.035em;
+  font-weight: 700;
+  color: #fff;
+}
+
+/* ── quick action ──────────────────────────────────────────────────────── */
+
+.deck-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  border-radius: 9px;
+  border: 1px solid var(--deck-line-2);
+  padding: 0.42rem 0.7rem;
+  font-size: 12px;
+  color: var(--deck-ink-2);
+  background: var(--overlay-1);
+  transition: border-color 200ms ease, color 200ms ease, background 200ms ease, transform 200ms ease;
+}
+
+.deck-action:hover {
+  color: var(--deck-ink-1);
+  border-color: color-mix(in srgb, var(--accent) 42%, transparent);
+  background: var(--accent-soft);
+  transform: translateY(-1px);
+}
+
+/* ============================================================================
+   DECK v4 — the night shell
+   ============================================================================
+
+   The marketing site and the desk share one ground: warm black, one champagne
+   bloom, hairlines at 9% white. Only tokens and the rules that used to hardcode
+   paper are set here, so the geometry and motion of v2/v3 are untouched.
+   ========================================================================== */
+
+/* The ground no longer redeclares the palette here. theme.css owns --deck-*
+   for both themes; restating the night values in this later rule (same
+   specificity, later in the cascade) is what silently pinned the whole desk
+   to dark ground while --d3-text flipped to ink in light mode — an app frame
+   that painted dark with dark-on-dark text. Only the decoration is local. */
+.deck-ground {
+  background:
+    radial-gradient(120% 62% at 82% -10%, var(--ground-bloom-a), transparent 62%),
+    radial-gradient(80% 44% at 0% 0%, var(--ground-bloom-b), transparent 58%),
+    var(--deck-0);
+}
+
+.deck-ground::before {
+  opacity: 0.22;
+}
+
+/* surfaces */
+.deck-panel,
+.deck-card,
+.deck-heat,
+.deck-tile,
+.deck-well {
+  border-color: var(--deck-line);
+  background: var(--deck-1);
+  box-shadow: inset 0 1px 0 var(--overlay-1);
+}
+
+.deck-panel {
+  background: var(--deck-1);
+}
+
+.deck-card:hover,
+.deck-heat:hover {
+  border-color: var(--deck-line-2);
+  box-shadow: inset 0 1px 0 var(--overlay-2);
+}
+
+.deck-hero {
+  border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+  background:
+    radial-gradient(90% 120% at 88% -20%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 62%),
+    linear-gradient(180deg, var(--deck-2), var(--deck-1) 240px);
+  box-shadow: inset 0 1px 0 var(--overlay-2);
+}
+
+.deck-sheen::after {
+  opacity: 0.35;
+}
+
+.deck-well {
+  background: var(--deck-1);
+}
+
+/* chrome */
+.deck-rail {
+  background:
+    radial-gradient(120% 30% at 0% 0%, rgba(240, 185, 11, 0.05), transparent 60%),
+    radial-gradient(90% 24% at 100% 100%, rgba(160, 107, 255, 0.05), transparent 62%),
+    var(--deck-1);
+  border-right: 1px solid var(--deck-line);
+}
+
+.deck-nav-item {
+  color: var(--deck-ink-3);
+}
+
+.deck-nav-item:hover {
+  color: var(--deck-ink-1);
+  background: var(--overlay-1);
+}
+
+.deck-nav-item.is-on {
+  color: var(--deck-ink-1);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 26%, transparent);
+}
+
+.deck-nav-item.is-on .deck-nav-icon {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 34%, transparent);
+}
+
+.deck-nav-icon {
+  border-color: transparent;
+}
+
+.deck-nav-item:hover .deck-nav-icon {
+  background: var(--overlay-1);
+  border-color: var(--deck-line);
+}
+
+.deck-topbar {
+  background:
+    linear-gradient(90deg, rgba(240, 185, 11, 0.045), transparent 30%, rgba(160, 107, 255, 0.035) 100%),
+    var(--chrome-bg);
+  backdrop-filter: blur(14px) saturate(120%);
+  border-bottom: 1px solid var(--deck-line);
+}
+
+.deck-sym {
+  color: var(--deck-ink-3);
+}
+
+.deck-sym:hover {
+  color: var(--deck-ink-1);
+  background: var(--overlay-1);
+}
+
+.deck-sym.is-on {
+  color: var(--deck-ink-1);
+  border-color: var(--deck-line-2);
+  background: var(--overlay-2);
+  box-shadow: none;
+}
+
+/* The high-emphasis action is an inversion, not a white pill: on paper it
+   becomes ink-filled, which is the same visual weight in the other direction. */
+.deck-cta {
+  border: 1px solid var(--ink-solid);
+  background: var(--ink-solid);
+  color: var(--ink-solid-on);
+  box-shadow: none;
+}
+
+.deck-cta:hover {
+  filter: none;
+  background: var(--ink-solid-hover);
+  box-shadow: 0 10px 30px -18px color-mix(in srgb, var(--ink-solid) 50%, transparent);
+  transform: translateY(-1px);
+}
+
+/* atoms */
+.deck-chip {
+  border-color: var(--deck-line);
+  background: var(--overlay-1);
+  color: var(--deck-ink-2);
+}
+
+/* Chip colours are semantic roles, so they read the theme accents instead of
+   the dark-only pastels: those pastels are 1.4:1 on paper. */
+.deck-chip.is-buy {
+  border-color: color-mix(in srgb, var(--bull) 32%, transparent);
+  background: var(--bull-soft);
+  color: var(--bull-strong);
+}
+
+.deck-chip.is-sell {
+  border-color: color-mix(in srgb, var(--bear) 32%, transparent);
+  background: var(--bear-soft);
+  color: var(--bear-strong);
+}
+
+.deck-chip.is-gold {
+  border-color: color-mix(in srgb, var(--accent) 34%, transparent);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.deck-chip.is-ice {
+  border-color: color-mix(in srgb, var(--info) 30%, transparent);
+  background: var(--info-soft);
+  color: var(--info);
+}
+
+.deck-chip.is-amber {
+  border-color: color-mix(in srgb, var(--warn) 32%, transparent);
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.deck-label {
+  color: var(--deck-ink-4);
+}
+
+.deck-metric,
+.deck-num,
+.deck-title {
+  color: var(--deck-ink-1);
+}
+
+/* data furniture */
+.deck-tape {
+  background: transparent;
+}
+
+.deck-tape-label {
+  color: var(--deck-ink-4);
+  background: transparent;
+  border-right: 1px solid var(--deck-line);
+}
+
+.deck-chart {
+  background: var(--deck-1);
+  box-shadow: inset 0 0 0 1px var(--deck-line);
+}
+
+.deck-gauge-track {
+  stroke: var(--overlay-3);
+}
+
+.deck-ladder::before {
+  background: linear-gradient(
+    180deg,
+    rgba(246, 70, 93, 0.55),
+    rgba(246, 70, 93, 0.14) 40%,
+    rgba(240, 185, 11, 0.42) 52%,
+    rgba(14, 203, 129, 0.42) 84%,
+    rgba(14, 203, 129, 0.14)
+  );
+}
+
+.deck-heat::after {
+  opacity: 0.9;
+}
+
+.skeleton {
+  background: var(--deck-3);
+}
+
+.deck-scroll::-webkit-scrollbar-thumb {
+  background: rgba(var(--overlay-rgb), 0.18);
+}
+
+/* the risk band and strip read as ink on the night ground */
+.deck-riskbar-track {
+  border-color: var(--deck-line);
+  background: var(--deck-3);
+}
+
+.deck-riskbar-label,
+.deck-riskbar-caption {
+  color: var(--deck-ink-4);
+}
+
+.deck-riskbar-label .v {
+  color: var(--deck-ink-1);
+}
+
+.deck-session-cell {
+  background: var(--deck-3);
+}
+
+/* page footer inside the app */
+.deck-ground footer {
+  border-color: var(--deck-line);
+}
+
+/* Seven quotes have to fit the strip at 1440; tighter items keep the trailing
+   figure whole instead of clipping its change. */
+.deck-tape-track > span {
+  padding-inline: 0.6rem;
+}
+
+.deck-tape {
+  mask-image: linear-gradient(90deg, transparent 0, #000 20px, #000 calc(100% - 56px), transparent 100%);
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 20px, #000 calc(100% - 56px), transparent 100%);
+}
+
+.deck-tape-track {
+  padding-right: 2.5rem;
+}

@@ -1,0 +1,118 @@
+"use client";
+
+import {
+  Activity,
+  Bell,
+  FlaskConical,
+  Gauge,
+  Radar,
+  ShieldCheck,
+  Waves,
+  Workflow,
+} from "lucide-react";
+
+const CHECKS = [
+  {
+    icon: Radar,
+    title: "Direction first",
+    body: "Structure, then momentum. A setup that disagrees with the higher timeframe is refused, not averaged.",
+  },
+  {
+    icon: Gauge,
+    title: "Volatility sized",
+    body: "ATR sets the stop distance, so a quiet market does not get a wide stop dressed up as a plan.",
+  },
+  {
+    icon: Waves,
+    title: "Liquidity mapped",
+    body: "Sweeps, gaps and equal highs are read from the same candles you see, at the same clock.",
+  },
+  {
+    icon: Workflow,
+    title: "One engine, every market",
+    body: "Crypto, gold, FX and energy run identical rules — a gold read is comparable to a bitcoin read.",
+  },
+  {
+    icon: Activity,
+    title: "Sentiment as context",
+    body: "Fear & greed and volatility state adjust conviction; they never invent a direction on their own.",
+  },
+  {
+    icon: Bell,
+    title: "Calendar aware",
+    body: "Releases inside the blackout window hold the desk back instead of publishing into the print.",
+  },
+  {
+    icon: ShieldCheck,
+    title: "Risk before entry",
+    body: "R:R floor, cooldown after stop-outs and per-day limits are applied before a card is allowed out.",
+  },
+  {
+    icon: FlaskConical,
+    title: "Graded afterwards",
+    body: "Every card is measured to TP, stop or expiry and kept in the record — wins and losses alike.",
+  },
+];
+
+export function FeatureGrid() {
+  return (
+    <section className="relative scroll-mt-24 border-t border-white/[0.06]" id="features">
+      <div className="mx-auto max-w-7xl px-5 py-20 sm:px-8 sm:py-24">
+        <div className="grid gap-10 lg:grid-cols-[0.9fr_1.1fr] lg:gap-16">
+          <div className="lg:sticky lg:top-28 lg:self-start" data-reveal>
+            <span className="lp-eyebrow">The read</span>
+            <h2 className="mt-4 font-display text-[1.9rem] leading-[1.1] font-bold text-balance text-white sm:text-[2.3rem] lg:text-[2.55rem]">
+              Everything you need to read a setup properly.
+            </h2>
+            <p className="mt-4 max-w-sm text-[13.5px] leading-relaxed text-ink-400">
+              Eight checks run in order. Each one can veto the card, and each one is written down, so
+              a verdict can be audited instead of believed.
+            </p>
+
+            <dl className="mt-7 grid max-w-sm grid-cols-2 gap-px overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.06]">
+              {[
+                ["Checks per read", "8"],
+                ["Engines behind it", "18"],
+                ["Orders placed", "0"],
+                ["Invented prices", "0"],
+              ].map(([label, value]) => (
+                <div key={label} className="bg-[#080a0f] px-3.5 py-3">
+                  <dd className="font-display text-[19px] leading-none font-semibold tabular-nums text-ink-50">{value}</dd>
+                  <dt className="mt-1 font-mono text-[9px] tracking-[0.12em] text-ink-600 uppercase">{label}</dt>
+                </div>
+              ))}
+            </dl>
+          </div>
+
+          <ol className="border-t border-white/[0.08]">
+            {CHECKS.map((check, index) => (
+              <li
+                key={check.title}
+                data-reveal
+                style={{ "--reveal-delay": `${index * 40}ms` } as React.CSSProperties}
+                className="group grid grid-cols-[2.2rem_1fr] gap-3 border-b border-white/[0.08] py-3.5 transition-colors hover:bg-white/[0.015] sm:grid-cols-[2.6rem_1fr_1.6rem] sm:gap-4"
+              >
+                <span className="pt-[2px] font-mono text-[10px] tabular-nums text-ink-600">
+                  {String(index + 1).padStart(2, "0")}
+                </span>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <check.icon size={12} strokeWidth={1.7} className="text-gold-400/80" aria-hidden />
+                    <h3 className="text-[13.5px] font-medium tracking-[-0.01em] text-ink-50">{check.title}</h3>
+                  </div>
+                  <p className="mt-1 max-w-md text-[11.5px] leading-relaxed text-ink-400">{check.body}</p>
+                </div>
+                <span
+                  aria-hidden
+                  className="hidden self-center justify-self-end text-ink-600 transition-transform group-hover:translate-x-0.5 group-hover:text-gold-300 sm:block"
+                >
+                  →
+                </span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </div>
+    </section>
+  );
+}

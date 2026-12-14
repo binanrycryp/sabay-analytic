@@ -1,0 +1,76 @@
+const STEPS = [
+  {
+    n: "01",
+    title: "Analyze",
+    lead: "The desk reads first.",
+    body: "Rules evaluate the symbol on the same clock, against the licensed chart — structure, momentum, volatility and liquidity in one pass.",
+    detail: "18 engines · 8 checks",
+  },
+  {
+    n: "02",
+    title: "Read",
+    lead: "You get a level, not a lecture.",
+    body: "Direction, entry, stop and two targets with the R:R already worked out. The evidence behind them sits one click away.",
+    detail: "entry · stop · tp1 · tp2",
+  },
+  {
+    n: "03",
+    title: "Track",
+    lead: "Then it is graded.",
+    body: "Confirmation, completion, expiry and invalidation are recorded as they happen, so the record stays honest after the fact.",
+    detail: "kept, never rewritten",
+  },
+];
+
+export function HowItWorks() {
+  return (
+    <section id="how" className="relative scroll-mt-24 overflow-hidden border-t border-white/[0.06]">
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 top-0 h-px bg-[linear-gradient(90deg,transparent,rgba(217,190,134,0.35),transparent)]"
+      />
+
+      <div className="mx-auto max-w-7xl px-5 py-20 sm:px-8 sm:py-24">
+        <SectionHead
+          index="03"
+          eyebrow="The loop"
+          title="A loop you can"
+          accent="audit, line by line."
+          sub="Three stages. Each one writes a record you can reopen later and compare against what the market actually did."
+          aside={
+            <p className="max-w-[19rem] border-l border-white/[0.12] pl-4 font-mono text-[10px] leading-relaxed tracking-[0.06em] text-ink-500 uppercase">
+              the same three stages run on every instrument, every timeframe, every plan
+            </p>
+          }
+        />
+
+        <ol className="mt-12 grid gap-px overflow-hidden rounded-2xl border border-white/[0.09] bg-white/[0.07] lg:grid-cols-3">
+          {STEPS.map((step, index) => (
+            <li
+              key={step.n}
+              data-reveal
+              style={{ "--reveal-delay": `${index * 70}ms` } as React.CSSProperties}
+              className="group relative flex flex-col bg-[#080a0f] px-6 py-7 transition-colors hover:bg-[#0a0d13]"
+            >
+              <span
+                aria-hidden
+                className="absolute inset-x-0 top-0 h-px scale-x-0 bg-[linear-gradient(90deg,transparent,rgba(217,190,134,0.7),transparent)] transition-transform duration-500 group-hover:scale-x-100"
+              />
+
+              <div className="flex items-baseline justify-between">
+                <span className="font-display text-[2.1rem] leading-none font-semibold tabular-nums text-white/[0.14] transition-colors group-hover:text-gold-400/35">
+                  {step.n}
+                </span>
+                <span className="font-mono text-[8.5px] tracking-[0.14em] text-ink-600 uppercase">{step.detail}</span>
+              </div>
+
+              <h3 className="mt-6 font-display text-[17px] font-semibold tracking-[-0.01em] text-ink-50">{step.title}</h3>
+              <p className="mt-1 text-[12.5px] font-medium text-gold-300/90">{step.lead}</p>
+              <p className="mt-2.5 text-[12px] leading-relaxed text-ink-400">{step.body}</p>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </section>
+  );
+}

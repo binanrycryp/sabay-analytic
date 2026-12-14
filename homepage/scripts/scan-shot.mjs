@@ -1,0 +1,18 @@
+import puppeteer from "puppeteer-core";
+const browser = await puppeteer.launch({ executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe", headless: "new", args: ["--no-sandbox"], defaultViewport: { width: 1600, height: 1000 } });
+const page = await browser.newPage();
+const errors = []; page.on("pageerror", (e) => errors.push(String(e).slice(0, 160)));
+await page.goto("http://127.0.0.1:3106/terminal", { waitUntil: "networkidle2", timeout: 90000 });
+await new Promise((r) => setTimeout(r, 7000));
+const clickAnalyze = () => page.evaluate(() => { const b = [...document.querySelectorAll("button")].find((el) => el.innerText.trim().toUpperCase().startsWith("ANALYZE")); if (b) { b.click(); return true; } return false; });
+console.log("analyze clicked:", await clickAnalyze());
+await new Promise((r) => setTimeout(r, 1400));
+await page.screenshot({ path: "shots/scan-mid.png" });
+const midPanel = await page.evaluate(() => [...document.querySelectorAll("aside")].at(-1)?.innerText.replace(/\n+/g, " | ").slice(0, 400) ?? "none");
+console.log("MID:", midPanel);
+await new Promise((r) => setTimeout(r, 14000));
+await page.screenshot({ path: "shots/scan-done.png" });
+const donePanel = await page.evaluate(() => [...document.querySelectorAll("aside")].at(-1)?.innerText.replace(/\n+/g, " | ").slice(-420) ?? "none");
+console.log("DONE:", donePanel);
+console.log("errors:", errors.slice(0, 3));
+await browser.close();

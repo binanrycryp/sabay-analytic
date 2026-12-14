@@ -1,0 +1,8 @@
+const SCAN_STEPS: { key: string; label: string; note: string }[] = [
+  { key: "read", label: "Read the chart", note: "closed bars · structure" },
+  { key: "analyze", label: "Analyze the chart", note: "trend · momentum · ICT" },
+  { key: "news", label: "Check the news", note: "headlines · releases ahead" },
+  { key: "fundamentals", label: "Fundamentals", note: "regime · volatility · dollar" },
+  { key: "macro", label: "Macro", note: "calendar · risk backdrop" },
+  { key: "decision", label: "Decision", note: "five desks → one verdict" },
+];

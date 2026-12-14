@@ -1,0 +1,262 @@
+/* ============================================================================
+   SABAY Analytics — theme foundation
+   ----------------------------------------------------------------------------
+   Semantic tokens for every surface, text ramp, border and accent the product
+   uses. Dark is the default; [data-theme="light"] flips the same token names so
+   components never branch on the theme themselves.
+
+   The palette is warm graphite + ivory with a single champagne accent. Light
+   reads as warm paper, not a washed-out dark theme: surfaces step from
+   #f4f3ee (ground) to #ffffff (raised), text is a deep ink, and the accent
+   darkens to stay AA against paper.
+   ========================================================================== */
+
+:root {
+  color-scheme: dark;
+
+  /* surfaces */
+  --surface-0: #0b0e13;
+  --surface-1: #0a1020;
+  --surface-2: #12203f;
+  --surface-3: #222832;
+  --surface-navy: #081020;
+  --surface-navy-soft: #0a1020;
+  --hero-base: #0b0e13;
+
+  /* semantic text ramp */
+  --text-1: #eef1f6;
+  --text-2: #d5dae4;
+  --text-3: #b3bccb;
+  --text-4: #9aa6b5;
+  --text-5: #8d99a6;
+  --text-6: #7c8794;
+  --text-7: #6f7a8d;
+
+  /* borders */
+  --line-1: rgba(238, 241, 234, 0.09);
+  --line-2: rgba(238, 241, 234, 0.16);
+  --line-3: rgba(238, 241, 234, 0.28);
+  --line-inverse: rgba(255, 255, 255, 0.085);
+  --hairline: rgba(255, 255, 255, 0.085);
+  --hairline-strong: rgba(255, 255, 255, 0.16);
+  --hairline-soft: rgba(255, 255, 255, 0.05);
+  --panel-top: rgba(255, 255, 255, 0.07);
+
+  /* accents */
+  --accent: #f0b90b;
+  --accent-strong: #ffd75e;
+  --accent-ink: #fbd34d;
+  --accent-dim: #c9970d;
+  --accent-soft: rgba(240, 185, 11, 0.12);
+  --accent-contrast: #1a1d23;
+
+  --bull: #0ecb81;
+  --bull-strong: #7fe8c4;
+  --bull-soft: rgba(14, 203, 129, 0.12);
+  --bear: #f6465d;
+  --bear-strong: #ffa8b0;
+  --bear-soft: rgba(246, 70, 93, 0.12);
+  --warn: #ff9f43;
+  --warn-soft: rgba(240, 180, 92, 0.12);
+  --info: #4aa3ff;
+  --info-soft: rgba(74, 163, 255, 0.12);
+  --violet: #a06bff;
+  --violet-soft: rgba(160, 107, 255, 0.12);
+  --ice: #9ec8f0;
+
+  /* elevation */
+  --shadow-1: 0 1px 0 rgba(255, 255, 255, 0.05) inset, 0 8px 24px -18px rgba(0, 0, 0, 0.9);
+  --shadow-2: 0 1px 0 rgba(255, 255, 255, 0.07) inset, 0 24px 48px -32px rgba(0, 0, 0, 1);
+  --shadow-pop: 0 24px 64px -24px rgba(0, 0, 0, 0.75);
+
+  /* the deck palette (deck.css reads these) */
+  --deck-0: #0b0e13;
+  --deck-1: #10151c;
+  --deck-2: #151b24;
+  --deck-3: #1d2430
+  --deck-line: rgba(255, 255, 255, 0.09);
+  --deck-line-2: rgba(255, 255, 255, 0.17);
+  --deck-line-3: rgba(255, 255, 255, 0.28);
+  --deck-ink-1: #f2f6fb;
+  --deck-ink-2: #c8d4e1;
+  --deck-ink-3: #93a3b5;
+  --deck-ink-4: #78889c;
+
+  /* desk3 palette */
+  --d3-bg: #12161d;
+  --d3-surface: #10151c;
+  --d3-surface-2: #12161d;
+  --d3-line: rgba(238, 241, 234, 0.09);
+  --d3-line-2: rgba(238, 241, 234, 0.16);
+  --d3-text: #f0f3ec;
+  --d3-text-2: #c3cabf;
+  --d3-text-3: #8d99a6;
+  --d3-gold: #f0b90b;
+  --d3-gold-soft: rgba(240, 185, 11, 0.12);
+  --d3-jade: #0ecb81;
+  --d3-jade-soft: rgba(14, 203, 129, 0.12);
+  --d3-coral: #f6465d;
+  --d3-coral-soft: rgba(246, 70, 93, 0.12);
+  --d3-ice: #9ec8f0;
+
+  /* chart */
+  --chart-grid: rgba(238, 241, 234, 0.06);
+  --chart-axis: #8d99a6;
+  --chart-up: #0ecb81;
+  --chart-down: #f6465d;
+
+  /* ── overlay ramp ────────────────────────────────────────────────────────
+     Tints, hairlines and inset lights that sit ON a surface. On night these
+     are light-over-dark; on paper they must invert to ink-over-light or a
+     "subtle fill" turns into a glowing white smear. CSS rules that used to
+     write rgba(238,241,234,x) or rgba(255,255,255,x) by hand read this triple
+     instead, so one value flips the whole chrome.                              */
+  --overlay-rgb: 238, 241, 234;
+  --overlay-1: rgba(var(--overlay-rgb), 0.04);
+  --overlay-2: rgba(var(--overlay-rgb), 0.07);
+  --overlay-3: rgba(var(--overlay-rgb), 0.12);
+
+  /* The inverted (high-emphasis) fill: white pill on night, ink pill on paper. */
+  --ink-solid: #f2f5f9;
+  --ink-solid-hover: #ffffff;
+  /* Text that sits on --ink-solid. */
+  --ink-solid-on: #12161d;
+
+  /* Decorative chrome that must not glow in light mode. */
+  --lattice: rgba(158, 200, 240, 0.14);
+  --ground-bloom-a: rgba(240, 185, 11, 0.08);
+  --ground-bloom-b: rgba(160, 107, 255, 0.05);
+  --ground-bloom-cool: rgba(74, 163, 255, 0.09);
+  --chrome-bg: rgba(8, 9, 10, 0.88);
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
+
+  /* surfaces — warm paper */
+  --surface-0: #f4f3ee;
+  --surface-1: #f8f7f3;
+  --surface-2: #ffffff;
+  --surface-3: #eeede6;
+  --surface-navy: #f1f0ea;
+  --surface-navy-soft: #f8f7f2;
+  --hero-base: #f4f3ee;
+
+  /* ink ramp, measured against --surface-1 */
+  --text-1: #2b3440;
+  --text-2: #2f3228;
+  --text-3: #4a4f43;
+  --text-4: #5c6254;
+  --text-5: #6a7062;
+  --text-6: #7a8072;
+  --text-7: #8b9182;
+
+  /* borders — ink alpha, not white alpha */
+  --line-1: rgba(22, 23, 15, 0.10);
+  --line-2: rgba(22, 23, 15, 0.18);
+  --line-3: rgba(22, 23, 15, 0.30);
+  --line-inverse: rgba(22, 23, 15, 0.10);
+  --hairline: rgba(22, 23, 15, 0.10);
+  --hairline-strong: rgba(22, 23, 15, 0.18);
+  --hairline-soft: rgba(22, 23, 15, 0.06);
+  --panel-top: rgba(22, 23, 15, 0.05);
+
+  /* accents — darkened for AA on paper */
+  --accent: #8a6a22;
+  --accent-strong: #6f5418;
+  --accent-ink: #6f5418;
+  --accent-dim: #c9970d;
+  --accent-soft: rgba(138, 106, 34, 0.10);
+  --accent-contrast: #fffdf6;
+
+  --bull: #0d7a58;
+  --bull-strong: #0a6046;
+  --bull-soft: rgba(13, 122, 88, 0.10);
+  --bear: #c23b4c;
+  --bear-strong: #a02e3d;
+  --bear-soft: rgba(194, 59, 76, 0.10);
+  --warn: #a1620f;
+  --warn-soft: rgba(161, 98, 15, 0.10);
+  --info: #3f6285;
+  --info-soft: rgba(63, 98, 133, 0.10);
+  --violet: #6a58bf;
+  --violet-soft: rgba(106, 88, 191, 0.10);
+  --ice: #3f5f80;
+
+  /* elevation — softer, ink-tinted */
+  --shadow-1: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 6px 18px -14px rgba(22, 23, 15, 0.28);
+  --shadow-2: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 20px 44px -30px rgba(22, 23, 15, 0.35);
+  --shadow-pop: 0 24px 64px -28px rgba(22, 23, 15, 0.28);
+
+  /* deck */
+  --deck-0: #f4f3ee;
+  --deck-1: #f8f7f3;
+  --deck-2: #ffffff;
+  --deck-3: #eeede6;
+  --deck-line: rgba(22, 23, 15, 0.10);
+  --deck-line-2: rgba(22, 23, 15, 0.18);
+  --deck-line-3: rgba(22, 23, 15, 0.30);
+  --deck-ink-1: #2b3440;
+  --deck-ink-2: #2f3228;
+  --deck-ink-3: #5c6254;
+  --deck-ink-4: #7a8072;
+
+  /* desk3 */
+  --d3-bg: #f4f3ee;
+  --d3-surface: #f8f7f3;
+  --d3-surface-2: #ffffff;
+  --d3-line: rgba(22, 23, 15, 0.10);
+  --d3-line-2: rgba(22, 23, 15, 0.18);
+  --d3-text: #2b3440;
+  --d3-text-2: #3b4034;
+  --d3-text-3: #6a7062;
+  --d3-gold: #8a6a22;
+  --d3-gold-soft: rgba(138, 106, 34, 0.10);
+  --d3-jade: #0d7a58;
+  --d3-jade-soft: rgba(13, 122, 88, 0.10);
+  --d3-coral: #c23b4c;
+  --d3-coral-soft: rgba(194, 59, 76, 0.10);
+  --d3-ice: #3f5f80;
+
+  --chart-grid: rgba(22, 23, 15, 0.08);
+  --chart-axis: #6a7062;
+  --chart-up: #0d7a58;
+  --chart-down: #c23b4c;
+
+  /* overlay ramp inverts: ink-over-paper instead of light-over-night */
+  --overlay-rgb: 22, 23, 15;
+  --overlay-1: rgba(var(--overlay-rgb), 0.05);
+  --overlay-2: rgba(var(--overlay-rgb), 0.08);
+  --overlay-3: rgba(var(--overlay-rgb), 0.13);
+
+  --ink-solid: #2b3440;
+  --ink-solid-hover: #000000;
+  --ink-solid-on: #f8f7f3;
+
+  --lattice: rgba(22, 23, 15, 0.10);
+  --ground-bloom-a: rgba(138, 106, 34, 0.055);
+  --ground-bloom-b: rgba(138, 106, 34, 0.028);
+  --ground-bloom-cool: rgba(63, 98, 133, 0.05);
+  --chrome-bg: rgba(248, 247, 243, 0.88);
+}
+
+/* The auth pages that sit on paper already declare their own hairlines. Keep
+   that behaviour working in both themes. */
+.auth-paper {
+  --hairline: rgba(22, 23, 15, 0.12);
+  --hairline-strong: rgba(22, 23, 15, 0.22);
+  --hairline-soft: rgba(22, 23, 15, 0.06);
+}
+
+/* ── motion tokens ───────────────────────────────────────────────────────── */
+:root {
+  --duration-instant: 90ms;
+  --duration-fast: 160ms;
+  --duration-base: 240ms;
+  --duration-slow: 420ms;
+  --duration-reveal: 620ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --stagger: 55ms;
+}

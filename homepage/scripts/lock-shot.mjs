@@ -1,0 +1,24 @@
+import puppeteer from "puppeteer-core";
+const email = "plus+4834@desk.local";
+const b = await puppeteer.launch({ executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe", headless: "new", args: ["--no-sandbox"], defaultViewport: { width: 1500, height: 1000 } });
+const page = await b.newPage();
+const errors = []; page.on("pageerror", (e) => errors.push(String(e).slice(0, 90)));
+await page.goto("http://127.0.0.1:3106/register", { waitUntil: "networkidle2", timeout: 90000 });
+await new Promise((r) => setTimeout(r, 2500));
+await page.evaluate((mail) => {
+  const inputs = [...document.querySelectorAll("input")];
+  const setValue = (el, value) => { const s = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set; s.call(el, value); el.dispatchEvent(new Event("input", { bubbles: true })); };
+  setValue(inputs.find((i) => i.type === "text"), "Plus Probe");
+  setValue(inputs.find((i) => i.type === "email"), mail);
+  setValue(inputs.find((i) => i.type === "password"), "Probe1234!");
+}, email);
+await new Promise((r) => setTimeout(r, 300));
+await page.evaluate(() => [...document.querySelectorAll("button")].find((el) => /Create account|Sign up/i.test(el.innerText))?.click());
+await new Promise((r) => setTimeout(r, 6000));
+const where = page.url();
+await page.goto("http://127.0.0.1:3106/signals", { waitUntil: "networkidle2" });
+await new Promise((r) => setTimeout(r, 3000));
+await page.screenshot({ path: "shots/lock.png" });
+const lock = await page.evaluate(() => ({ hasLock: /is not in your plan/i.test(document.body.innerText), cta: /See plans/i.test(document.body.innerText), sidebar: /Signals left/i.test(document.body.innerText) }));
+console.log(JSON.stringify({ where, lock, errors: errors.slice(0, 2) }));
+await b.close();

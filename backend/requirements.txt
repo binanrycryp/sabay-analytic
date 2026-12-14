@@ -1,0 +1,10 @@
+fastapi>=0.115
+uvicorn[standard]>=0.32
+sqlalchemy>=2.0
+pydantic>=2.9
+pydantic-settings>=2.6
+email-validator>=2.2
+numpy>=2.0
+httpx>=0.27
+websockets>=13
+pysignalr>=1.3   # Biquote SignalR hub client (XAUUSD live ticks)

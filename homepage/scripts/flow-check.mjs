@@ -1,0 +1,22 @@
+import puppeteer from "puppeteer-core";
+const browser = await puppeteer.launch({ executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe", headless: "new", args: ["--no-sandbox"], defaultViewport: { width: 1600, height: 1000 } });
+const page = await browser.newPage();
+const errors = []; page.on("pageerror", (e) => errors.push(String(e)));
+await page.goto("http://127.0.0.1:3106/terminal", { waitUntil: "networkidle2", timeout: 60000 });
+await new Promise((r) => setTimeout(r, 7000));
+const dock = () => page.evaluate(() => [...document.querySelectorAll("div")].find((d) => d.className.includes("bottom-[38px]"))?.innerText.replace(/\n+/g, " | ").slice(0, 170) ?? "none");
+const click = (t) => page.evaluate((x) => { const b = [...document.querySelectorAll("button")].find((el) => el.textContent?.trim() === x); if (b) { b.click(); return true; } return false; }, t);
+console.log("scanA:", await dock());
+await click("Analyze"); await new Promise((r) => setTimeout(r, 700));
+console.log("busy:", await dock());
+await new Promise((r) => setTimeout(r, 5000));
+console.log("scanB:", await dock());
+// type a question in the composer and send
+await page.evaluate(() => document.querySelector("textarea")?.focus());
+await page.keyboard.type("Is this a good long right now? Use my levels.");
+await page.keyboard.press("Enter");
+await new Promise((r) => setTimeout(r, 45000));
+const chat = await page.evaluate(() => { const a = [...document.querySelectorAll("aside")]; return a[a.length - 1]?.innerText.replace(/\n+/g, " | ").slice(-620) ?? "none"; });
+console.log("chat:", chat);
+console.log("errors:", errors.slice(0, 3));
+await browser.close();

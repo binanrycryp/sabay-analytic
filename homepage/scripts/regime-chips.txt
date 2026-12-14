@@ -1,0 +1,59 @@
+function RegimeChips({
+  sentiment,
+  calendarOk,
+  bars,
+}: {
+  sentiment: Sentiment | null;
+  calendarOk: boolean;
+  bars?: "LIVE" | "DELAYED" | "STALE" | "OFFLINE" | "UNAVAILABLE";
+}) {
+  const fear = sentiment?.fear_greed;
+  const vol = sentiment?.volatility;
+  const regime = sentiment?.regime;
+
+  const item = (label: string, value: string, tone: "good" | "bad" | "warn" | "flat") => (
+    <span className="flex shrink-0 items-center gap-1 whitespace-nowrap">
+      <span className="font-mono text-[9.5px] tracking-[0.12em] text-[#4f5c6b] uppercase">{label}</span>
+      <span
+        className={cn(
+          "font-mono text-[10px] tabular-nums",
+          tone === "good" ? "text-[#5fd9ae]" : tone === "bad" ? "text-[#ff9aa1]" : tone === "warn" ? "text-[#e0b25e]" : "text-[#c2cfdd]",
+        )}
+      >
+        {value}
+      </span>
+    </span>
+  );
+
+  const dot = <span className="h-2.5 w-px shrink-0 bg-white/[0.08]" />;
+
+  return (
+    <div className="flex items-center gap-2 overflow-hidden">
+      {item(
+        "F&G",
+        fear?.available ? `${fear.value} ${fear.label.replace("Extreme ", "").toLowerCase()}` : "—",
+        !fear?.available ? "flat" : (fear.value ?? 50) < 25 ? "bad" : (fear.value ?? 50) > 75 ? "good" : "flat",
+      )}
+      {dot}
+      {item("Vol", vol?.state ? vol.state.toLowerCase() : "—", vol?.state === "High" ? "warn" : "good")}
+      {dot}
+      {item("Regime", regime?.state ? regime.state.toLowerCase().replace("-", " ") : "—", regime?.state === "Risk-On" ? "good" : regime?.state === "Risk-Off" ? "bad" : "flat")}
+      {dot}
+      {item("BTC", sentiment?.crypto_24h?.BTCUSDT != null ? fmtChange(sentiment.crypto_24h.BTCUSDT) : "—", (sentiment?.crypto_24h?.BTCUSDT ?? 0) >= 0 ? "good" : "bad")}
+      {dot}
+      {item("ETH", sentiment?.crypto_24h?.ETHUSDT != null ? fmtChange(sentiment.crypto_24h.ETHUSDT) : "—", (sentiment?.crypto_24h?.ETHUSDT ?? 0) >= 0 ? "good" : "bad")}
+      {bars ? (
+        <>
+          {dot}
+          {item("Bars", bars.toLowerCase(), bars === "LIVE" ? "good" : bars === "DELAYED" ? "warn" : "bad")}
+        </>
+      ) : null}
+      {!calendarOk ? (
+        <>
+          {dot}
+          {item("Calendar", "offline", "bad")}
+        </>
+      ) : null}
+    </div>
+  );
+}

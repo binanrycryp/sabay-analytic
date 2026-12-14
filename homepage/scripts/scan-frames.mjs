@@ -1,0 +1,14 @@
+import puppeteer from "puppeteer-core";
+const browser = await puppeteer.launch({ executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe", headless: "new", args: ["--no-sandbox"], defaultViewport: { width: 1600, height: 1000 } });
+const page = await browser.newPage();
+await page.goto("http://127.0.0.1:3106/terminal", { waitUntil: "networkidle2", timeout: 90000 });
+await new Promise((r) => setTimeout(r, 9000));
+await page.evaluate(() => { const b = [...document.querySelectorAll("button")].find((el) => el.innerText.trim().toUpperCase().startsWith("ANALYZE")); b?.click(); });
+await new Promise((r) => setTimeout(r, 2500));
+await page.screenshot({ path: "shots/scan-stage-mid.png" });
+const mid = await page.evaluate(() => [...document.querySelectorAll("aside")].at(-1)?.innerText.split("\n").slice(0, 3).join(" | "));
+await new Promise((r) => setTimeout(r, 6000));
+await page.screenshot({ path: "shots/scan-stage-done.png" });
+const done = await page.evaluate(() => [...document.querySelectorAll("aside")].at(-1)?.innerText.split("\n").slice(0, 3).join(" | "));
+console.log(JSON.stringify({ mid, done }));
+await browser.close();

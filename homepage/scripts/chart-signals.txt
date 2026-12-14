@@ -1,0 +1,26 @@
+/**
+ * Buy/sell boxes straight from the bars on screen: a 9/21 EMA cross, marked with
+ * the bar's close. This is a chart signal, not the desk engine's read, and the
+ * toolbar says so. It exists so the chart is never silent while you wait for a scan.
+ */
+function chartSignals(candles: Candle[]): ChartMarker[] {
+  if (candles.length < 40) return [];
+  const fastPeriod = 9;
+  const slowPeriod = 21;
+  const kFast = 2 / (fastPeriod + 1);
+  const kSlow = 2 / (slowPeriod + 1);
+  let emaFast = candles[0].c;
+  let emaSlow = candles[0].c;
+  const marks: ChartMarker[] = [];
+  for (let i = 0; i < candles.length; i += 1) {
+    const close = candles[i].c;
+    const prevFast = emaFast;
+    const prevSlow = emaSlow;
+    emaFast = i === 0 ? close : close * kFast + emaFast * (1 - kFast);
+    emaSlow = i === 0 ? close : close * kSlow + emaSlow * (1 - kSlow);
+    if (i < slowPeriod) continue;
+    if (prevFast <= prevSlow && emaFast > emaSlow) marks.push({ t: candles[i].t, side: "BUY", label: "BUY" });
+    if (prevFast >= prevSlow && emaFast < emaSlow) marks.push({ t: candles[i].t, side: "SELL", label: "SELL" });
+  }
+  return marks.slice(-8);
+}

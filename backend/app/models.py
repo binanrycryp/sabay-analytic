@@ -1,0 +1,403 @@
+"""SQLAlchemy models — one file, because the desk is one small schema.
+
+Naming notes:
+* `Session` is the auth session; `DBSession` (in db.py) is the SQLAlchemy one.
+* Every money/price column is REAL; every timestamp is epoch milliseconds (int)
+  so the JSON boundary needs no timezone guessing.
+"""
+
+from __future__ import annotations
+
+from sqlalchemy import Boolean, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.core.db import Base
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    email: Mapped[str] = mapped_column(String(320), unique=True, nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    plan: Mapped[str] = mapped_column(String(16), default="free", nullable=False)
+    #: Desk staff only: unlocks /admin (plan changes, usage, user lookup).
+    is_admin: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    email_verified: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_at: Mapped[int] = mapped_column(Integer, nullable=False)
+    deleted_at: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+    settings: Mapped[UserSettings] = relationship(back_populates="user", uselist=False)
+
+
+class AuthSession(Base):
+    __tablename__ = "auth_sessions"
+
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    created_at: Mapped[int] = mapped_column(Integer, nullable=False)
+    expires_at: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    user_agent: Mapped[str | None] = mapped_column(String(200), nullable=True)
+
+
+class UserSettings(Base):
+    __tablename__ = "user_settings"
+
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    symbol: Mapped[str] = mapped_column(String(16), default="XAUUSD", nullable=False)
+    timeframe: Mapped[str] = mapped_column(String(8), default="15m", nullable=False)
+    playbook: Mapped[str] = mapped_column(String(40), default="Auto (AI picks best)", nullable=False)
+    risk: Mapped[str] = mapped_column(String(12), default="Medium", nullable=False)
+    mode: Mapped[str] = mapped_column(String(12), default="Intraday", nullable=False)
+    target_range: Mapped[str] = mapped_column(String(24), default="Auto range", nullable=False)
+    notify_email: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    notify_telegram: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    notify_regime: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    notify_plan_level: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    telegram_chat_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    telegram_linked_at: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    updated_at: Mapped[int] = mapped_column(Integer, nullable=False)
+
+    user: Mapped[User] = relationship(back_populates="settings")
+
+
+class UsageDaily(Base):
+    __tablename__ = "usage_daily"
+
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    day: Mapped[str] = mapped_column(String(10), primary_key=True)
+    signals_used: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    credits_used: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    analyzer_used: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    shots_used: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    #: The last read this plan actually paid for, as `symbol:timeframe:as_of`.
+    #: Re-reading the same bar is free: a refresh is not a new signal.
+    last_signal_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+
+class Card(Base):
+    __tablename__ = "cards"
+    __table_args__ = (
+        UniqueConstraint("user_id", "symbol", "timeframe", "candle_ts", "source", name="uq_card_candle"),
+        Index("ix_cards_user_created", "user_id", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=True)
+    symbol: Mapped[str] = mapped_column(String(16), nullable=False)
+    timeframe: Mapped[str] = mapped_column(String(8), nullable=False)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)  # TRADE_NOW | PLAN | RESTING | REFUSED
+    direction: Mapped[str] = mapped_column(String(4), nullable=False)  # BUY | SELL
+    entry: Mapped[float] = mapped_column(Float, nullable=False)
+    entry_low: Mapped[float | None] = mapped_column(Float, nullable=True)
+    entry_high: Mapped[float | None] = mapped_column(Float, nullable=True)
+    stop: Mapped[float] = mapped_column(Float, nullable=False)
+    tp1: Mapped[float] = mapped_column(Float, nullable=False)
+    tp2: Mapped[float] = mapped_column(Float, nullable=False)
+    rr: Mapped[float] = mapped_column(Float, nullable=False)
+    factors_met: Mapped[int] = mapped_column(Integer, nullable=False)
+    factors_total: Mapped[int] = mapped_column(Integer, nullable=False)
+    conviction: Mapped[str] = mapped_column(String(12), nullable=False)
+    cautions_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    refusal_reason: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    valid_until: Mapped[int] = mapped_column(Integer, nullable=False)
+    cancel_if: Mapped[str] = mapped_column(String(200), nullable=False)
+    alert_at: Mapped[float] = mapped_column(Float, nullable=False)
+    session: Mapped[str] = mapped_column(String(16), nullable=False)
+    playbook: Mapped[str] = mapped_column(String(40), nullable=False)
+    structure: Mapped[str] = mapped_column(Text, nullable=False)
+    smart_money: Mapped[str] = mapped_column(Text, nullable=False)
+    reasoning: Mapped[str] = mapped_column(Text, nullable=False)
+    state: Mapped[str] = mapped_column(String(20), nullable=False)
+    rechecks_used: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    recheck_day: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    source: Mapped[str] = mapped_column(String(20), default="terminal", nullable=False)
+    candle_ts: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[int] = mapped_column(Integer, nullable=False)
+    updated_at: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class CardEvent(Base):
+    __tablename__ = "card_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    card_id: Mapped[str] = mapped_column(ForeignKey("cards.id", ondelete="CASCADE"), nullable=False, index=True)
+    kind: Mapped[str] = mapped_column(String(32), nullable=False)
+    detail: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    created_at: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class Trade(Base):
+    __tablename__ = "trades"
+    __table_args__ = (Index("ix_trades_user_opened", "user_id", "opened_at"),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    card_id: Mapped[str | None] = mapped_column(ForeignKey("cards.id", ondelete="SET NULL"), nullable=True)
+    symbol: Mapped[str] = mapped_column(String(16), nullable=False)
+    side: Mapped[str] = mapped_column(String(4), nullable=False)
+    size: Mapped[float] = mapped_column(Float, nullable=False)
+    entry: Mapped[float] = mapped_column(Float, nullable=False)
+    exit: Mapped[float | None] = mapped_column(Float, nullable=True)
+    stop: Mapped[float] = mapped_column(Float, nullable=False)
+    tp1: Mapped[float | None] = mapped_column(Float, nullable=True)
+    tp2: Mapped[float | None] = mapped_column(Float, nullable=True)
+    r_multiple: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # How the trade got there: maximum favourable / adverse excursion in R. A stop-out
+    # that was 0.9R up first is a different failure from one that never worked.
+    mfe_r: Mapped[float | None] = mapped_column(Float, nullable=True)
+    mae_r: Mapped[float | None] = mapped_column(Float, nullable=True)
+    state: Mapped[str] = mapped_column(String(12), nullable=False)  # open | tp1 | closed | stopped
+    origin: Mapped[str] = mapped_column(String(24), nullable=False)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    opened_at: Mapped[int] = mapped_column(Integer, nullable=False)
+    closed_at: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
+class JournalEntry(Base):
+    __tablename__ = "journal"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    trade_id: Mapped[str | None] = mapped_column(ForeignKey("trades.id", ondelete="SET NULL"), nullable=True)
+    symbol: Mapped[str] = mapped_column(String(16), nullable=False)
+    side: Mapped[str] = mapped_column(String(4), nullable=False)
+    setup: Mapped[str] = mapped_column(String(60), nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class Alert(Base):
+    __tablename__ = "alerts"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    symbol: Mapped[str] = mapped_column(String(16), nullable=False)
+    kind: Mapped[str] = mapped_column(String(24), nullable=False)
+    level: Mapped[float] = mapped_column(Float, nullable=False)
+    state: Mapped[str] = mapped_column(String(12), default="armed", nullable=False)
+    card_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    created_at: Mapped[int] = mapped_column(Integer, nullable=False)
+    fired_at: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
+class Signal(Base):
+    """A published, graded setup. Only filled + closed rows count in statistics."""
+
+    __tablename__ = "signals"
+    __table_args__ = (Index("ix_signals_opened", "opened_at"),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    card_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    user_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    symbol: Mapped[str] = mapped_column(String(16), nullable=False)
+    timeframe: Mapped[str] = mapped_column(String(8), nullable=False)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    direction: Mapped[str] = mapped_column(String(4), nullable=False)
+    entry: Mapped[float] = mapped_column(Float, nullable=False)
+    target: Mapped[float] = mapped_column(Float, nullable=False)
+    stop: Mapped[float] = mapped_column(Float, nullable=False)
+    conviction: Mapped[str] = mapped_column(String(12), nullable=False)
+    cautions_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    playbook: Mapped[str] = mapped_column(String(40), nullable=False)
+    #: Market regime recorded when the signal was published ("TRENDING_UP",
+    #: "RANGE", ...). Nullable on purpose: signals published before this column
+    #: existed must stay unknown rather than be back-filled with a guess.
+    regime: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    #: Provenance: "seed" for demo history, "live" for a published card. Demo rows
+    #: are excluded from lane benching and family weights.
+    source: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    #: When this signal was pushed to Telegram (NULL = not sent yet). Stamped so a
+    #: restart or a second worker cannot send the same setup twice.
+    notified_at: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    #: When its *outcome* was pushed. One message per milestone: TP1, then TP2 or the
+    #: stop. `result_state` remembers which milestone was announced, so TP1 does not
+    #: swallow the TP2 message that follows it.
+    result_notified_at: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    result_state: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    #: Why the desk took it, as JSON text (family confirmations, regime, score).
+    #: Stored so the message is reproducible after a restart.
+    why_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    state: Mapped[str] = mapped_column(
+        String(20), nullable=False
+    )  # not_filled | timed_out | tp1 | tp2 | sl | undecidable
+    opened_at: Mapped[int] = mapped_column(Integer, nullable=False)
+    closed_at: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    r_multiple: Mapped[float | None] = mapped_column(Float, nullable=True)
+    filled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+
+
+class AgentRead(Base):
+    """One six-agent analysis, kept so a decision has a history.
+
+    A ``NO_SETUP`` carries no prices, so it cannot live in ``signals`` (which is a
+    graded plan). It still has to be recorded: "we said wait here" is exactly what
+    the decision history and the accuracy review are made of. Priced decisions keep
+    their levels, and ``card_id`` links back to the card that was published.
+    """
+
+    __tablename__ = "agent_reads"
+    __table_args__ = (Index("ix_agent_reads_created", "created_at"),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    user_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
+    card_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    symbol: Mapped[str] = mapped_column(String(16), nullable=False)
+    timeframe: Mapped[str] = mapped_column(String(8), nullable=False)
+    decision: Mapped[str] = mapped_column(String(12), nullable=False)
+    entry: Mapped[float | None] = mapped_column(Float, nullable=True)
+    stop: Mapped[float | None] = mapped_column(Float, nullable=True)
+    tp1: Mapped[float | None] = mapped_column(Float, nullable=True)
+    tp2: Mapped[float | None] = mapped_column(Float, nullable=True)
+    confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
+    reasons: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    missing_agents: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    data_status: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    source: Mapped[str] = mapped_column(String(24), default="api", nullable=False)
+    created_at: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class ChatThread(Base):
+    __tablename__ = "chat_threads"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    title: Mapped[str] = mapped_column(String(120), nullable=False)
+    created_at: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class ChatMessage(Base):
+    __tablename__ = "chat_messages"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    thread_id: Mapped[str] = mapped_column(
+        ForeignKey("chat_threads.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    role: Mapped[str] = mapped_column(String(8), nullable=False)  # user | desk
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    credits: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    created_at: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class Subscription(Base):
+    __tablename__ = "subscriptions"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    plan: Mapped[str] = mapped_column(String(16), nullable=False)
+    cycle: Mapped[str] = mapped_column(String(8), nullable=False)  # monthly | yearly
+    amount: Mapped[float] = mapped_column(Float, nullable=False)
+    reference: Mapped[str] = mapped_column(String(40), nullable=False, unique=True)
+    state: Mapped[str] = mapped_column(String(16), nullable=False)  # pending | paid | expired
+    created_at: Mapped[int] = mapped_column(Integer, nullable=False)
+    activated_at: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    expires_at: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
+class Referral(Base):
+    __tablename__ = "referrals"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, unique=True)
+    code: Mapped[str] = mapped_column(String(24), nullable=False, unique=True)
+    signups: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    created_at: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class NewsItem(Base):
+    __tablename__ = "news"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    tag: Mapped[str] = mapped_column(String(16), nullable=False)
+    headline_en: Mapped[str] = mapped_column(Text, nullable=False)
+    headline_kh: Mapped[str] = mapped_column(Text, nullable=False)
+    hot: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    published_at: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class Pulse(Base):
+    __tablename__ = "pulse"
+
+    symbol: Mapped[str] = mapped_column(String(16), primary_key=True)
+    bias: Mapped[str] = mapped_column(String(10), nullable=False)
+    factors: Mapped[str] = mapped_column(String(40), nullable=False)
+    note: Mapped[str] = mapped_column(Text, nullable=False)
+    key_level: Mapped[float] = mapped_column(Float, nullable=False)
+    updated_at: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class NewsEvent(Base):
+    __tablename__ = "news_events"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    name: Mapped[str] = mapped_column(String(60), nullable=False)
+    when_text: Mapped[str] = mapped_column(String(60), nullable=False)
+    release_at: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    lean: Mapped[str | None] = mapped_column(String(4), nullable=True)
+    factors: Mapped[str] = mapped_column(String(40), nullable=False)
+    state: Mapped[str] = mapped_column(String(20), nullable=False)
+    note: Mapped[str] = mapped_column(Text, nullable=False)
+    actual: Mapped[str | None] = mapped_column(String(20), nullable=True)
+
+
+class BacktestRun(Base):
+    __tablename__ = "backtests"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    rules: Mapped[str] = mapped_column(String(60), nullable=False)
+    symbol: Mapped[str] = mapped_column(String(16), nullable=False)
+    timeframe: Mapped[str] = mapped_column(String(8), nullable=False)
+    bars: Mapped[int] = mapped_column(Integer, nullable=False)
+    rr: Mapped[float] = mapped_column(Float, nullable=False)
+    metrics_json: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class GoogleIdentity(Base):
+    """Google account linked to a desk user.
+
+    `sub` is Google's stable subject id — the only key that survives an email
+    change on their side, so it is the primary key here rather than the address.
+    One desk user may own several Google subjects (work and personal mailbox).
+    """
+
+    __tablename__ = "google_identities"
+
+    sub: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    email: Mapped[str] = mapped_column(String(320), nullable=False)
+    name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    picture: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    created_at: Mapped[int] = mapped_column(Integer, nullable=False)
+    last_login_at: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class OAuthHandoff(Base):
+    """Short-lived, single-use ticket passed back to the web app after consent.
+
+    The API and the website can live on different hosts, so the session cookie
+    cannot simply be set during the Google callback: it has to be minted by the
+    web origin. The callback redirects with a ticket, the page trades it for a
+    session through the same-origin proxy, and the row is burned on first use.
+    """
+
+    __tablename__ = "oauth_handoffs"
+
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    next_path: Mapped[str] = mapped_column(String(200), nullable=False, default="/dashboard")
+    created_at: Mapped[int] = mapped_column(Integer, nullable=False)
+    expires_at: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    used_at: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
+class AuditLog(Base):
+    __tablename__ = "audit_log"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
+    action: Mapped[str] = mapped_column(String(40), nullable=False)
+    detail: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[int] = mapped_column(Integer, nullable=False)
