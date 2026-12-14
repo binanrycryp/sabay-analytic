@@ -88,3 +88,10 @@ desktop.ini
 .git-old/
 .git-backup*/
 *.pid
+
+# --- Runtime caches written by the backend ---------------------
+# calendar.json / news.json / fear-greed.json are last-good snapshots the
+# services rewrite while running. Missing files are handled (the API reports
+# `available: false` or `stale` instead), so they stay out of git to stop
+# the tree going dirty on every fetch.
+backend/data/*.json
