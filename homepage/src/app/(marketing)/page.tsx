@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import { FeatureGrid, HowItWorks } from "@/components/marketing/feature-sections";
+import { FeatureGrid } from "@/components/marketing/feature-sections";
 import { ScrollDepth } from "@/components/marketing/scroll-3d";
-import { ScrollShowcase } from "@/components/marketing/scroll-showcase";
+import { PipelineSteps } from "@/components/marketing/pipeline-steps";
 import { CapabilityStrip } from "@/components/marketing/capability-strip";
 import { Hero } from "@/components/marketing/hero";
 import { PairSpotlight } from "@/components/marketing/pair-spotlight";
@@ -44,7 +44,6 @@ const SECTIONS = [
   { id: "hero", label: "Start" },
   { id: "features", label: "Features" },
   { id: "how", label: "How it works" },
-  { id: "showcase", label: "Workspace" },
   { id: "markets", label: "Markets" },
   { id: "pricing", label: "Pricing" },
   { id: "cta", label: "Get started" },
@@ -59,9 +58,8 @@ export default function HomePage() {
       <Hero />
       <CapabilityStrip />
       <FeatureGrid />
-      <HowItWorks />
-      {/* the three panels that slide out of depth as the reader scrolls */}
-      <ScrollShowcase />
+      {/* four static steps: models read → chart → engine → signal */}
+      <PipelineSteps />
       <PairSpotlight />
 
       <section className="border-y border-white/[0.07]">

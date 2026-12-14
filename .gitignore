@@ -97,3 +97,6 @@ desktop.ini
 backend/data/*.json
 
 homepage/.next-ci/
+
+# session screenshots (working files, not documentation)
+shots/landing/
