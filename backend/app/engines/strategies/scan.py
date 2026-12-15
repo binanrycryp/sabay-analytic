@@ -85,7 +85,8 @@ def _row(
     outcome: Any,
 ) -> dict[str, Any]:
     """Flatten a cycle into the single label the chart draws for this pair."""
-    top = (candidate_summary(outcome, limit=1) or [None])[0]
+    summary = candidate_summary(outcome, limit=1) or []
+    top: dict[str, Any] | None = summary[0] if summary else None
     bars = (ctx or {}).get("bars") or []
     price = None
     if bars:

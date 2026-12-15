@@ -18,7 +18,7 @@ A family outside its regime is *not* silently dropped: it is returned with
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 
@@ -58,7 +58,9 @@ class RegimeRead:
         return self.regime in {"TRENDING_UP", "TRENDING_DOWN"}
 
     def to_evidence(self, timeframe: str | None = None) -> Evidence:
-        bias = self.direction if self.direction in {"BULLISH", "BEARISH"} else "NEUTRAL"
+        bias: Literal["BULLISH", "BEARISH", "NEUTRAL"] = (
+            "BULLISH" if self.direction == "BULLISH" else "BEARISH" if self.direction == "BEARISH" else "NEUTRAL"
+        )
         statement = (
             f"ADX {self.adx:.1f} with +DI {self.plus_di:.1f} / -DI {self.minus_di:.1f} "
             f"→ {self.regime}"
