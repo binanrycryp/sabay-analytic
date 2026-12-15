@@ -8,7 +8,7 @@ import {
 
 import { Async } from "@/components/app/async";
 import { Reveal } from "@/components/app/reveal";
-import { Badge, Empty, Meter, PageHead, Panel, SectionTitle } from "@/components/app/ui";
+import { Badge, Empty, Meter, Panel, SectionTitle } from "@/components/app/ui";
 import { SourceChip } from "@/components/app/data-status";
 import { deskApi, type SignalRow } from "@/lib/desk-api";
 import { fmtChange, fmtPrice, useLiveMarket } from "@/lib/market";
@@ -87,20 +87,27 @@ export default function DashboardPage() {
   const smdi = useSmdiQuotes(quotes.map((q) => q.symbol));
 
   return (
-    <div className="space-y-5">
-      <PageHead
-        eyebrow="Overview"
-        title="Your desk"
-        sub="Live prices, the latest cards and the honest record. Every number here comes from the desk API — nothing is pre-filled."
-        right={
+    <div className="space-y-6">
+      {/* Same frame as the sidebar reference: a quiet title, one line of">
+          context, and the actions pinned to the title baseline. */}
+      <header className="app-enter flex flex-col gap-4 border-b border-[#f2f5f9]/[0.08] pb-5 lg:flex-row lg:items-center lg:justify-between">
+        <div className="min-w-0">
+          <h1 className="deck-ink-1 font-display text-[22px] leading-tight font-semibold tracking-[-0.02em]">
+            Dashboard
+          </h1>
+          <p className="deck-ink-3 mt-1.5 max-w-[68ch] text-[13px] leading-relaxed">
+            Live prices, the latest cards and the honest record — every number comes from the desk API.
+          </p>
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-2.5">
           <Link
             href="/terminal"
-            className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-b from-[#ffd75e] to-[#f0b90b] px-3.5 py-2 text-[14px] font-semibold text-[#1a1d23] transition-transform hover:-translate-y-px"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-b from-[#ffd75e] to-[#f0b90b] px-3.5 py-2 text-[13px] font-semibold text-[#1a1d23] transition-transform hover:-translate-y-px"
           >
             <Radar className="h-3.5 w-3.5" /> Open terminal
           </Link>
-        }
-      />
+        </div>
+      </header>
 
       {/* ── plan strip ─────────────────────────────────────────────── */}
       <Reveal>
