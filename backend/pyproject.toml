@@ -15,7 +15,7 @@ ignore = ["RUF001", "RUF002", "RUF003"]
 # The strategy catalog is a data table: one long, human-readable sentence per
 # strategy (99 rows). Hard-wrapping those strings would break the one-row-per-strategy
 # shape that makes the table auditable, for a purely cosmetic gain.
-"app/strategies/catalog.py" = ["E501"]
+"app/engines/strategies/catalog.py" = ["E501"]
 
 [tool.mypy]
 python_version = "3.12"
