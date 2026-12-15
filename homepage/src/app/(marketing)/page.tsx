@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { FeatureGrid } from "@/components/marketing/feature-sections";
 import { ScrollDepth } from "@/components/marketing/scroll-3d";
-import { PipelineSteps } from "@/components/marketing/pipeline-steps";
+import { PipelineFilm } from "@/components/marketing/pipeline-film";
 import { CapabilityStrip } from "@/components/marketing/capability-strip";
 import { Hero } from "@/components/marketing/hero";
 import { PairSpotlight } from "@/components/marketing/pair-spotlight";
@@ -58,8 +58,8 @@ export default function HomePage() {
       <Hero />
       <CapabilityStrip />
       <FeatureGrid />
-      {/* four static steps: models read → chart → engine → signal */}
-      <PipelineSteps />
+      {/* four chapters, played once on screen: models → chart → engine → signal */}
+      <PipelineFilm />
       <PairSpotlight />
 
       <section className="border-y border-white/[0.07]">

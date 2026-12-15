@@ -1,0 +1,268 @@
+/* ---------------------------------------------------------------
+   Pipeline film — the 4-step walkthrough on the landing page.
+   Everything here is animation only: layout, colour and typography
+   stay in the component (theme tokens + Tailwind), so the light
+   theme needs no separate set of rules.
+   --------------------------------------------------------------- */
+
+.film {
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  position: relative;
+  overflow: hidden;
+  border-radius: 1.35rem;
+  border: 1px solid var(--line-2);
+  background:
+    radial-gradient(120% 90% at 12% 0%, rgba(var(--accent-rgb, 240, 185, 11), 0.07), transparent 58%),
+    linear-gradient(180deg, rgba(var(--overlay-rgb), 0.05), rgba(var(--overlay-rgb), 0.012));
+  box-shadow: 0 40px 90px -60px rgba(0, 0, 0, 0.8);
+}
+
+/* a soft sweep across the plate while the film runs */
+.sheen {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(
+    100deg,
+    transparent 38%,
+    rgba(var(--accent-rgb, 240, 185, 11), 0.055) 50%,
+    transparent 62%
+  );
+  background-size: 260% 100%;
+}
+
+.film[data-playing="true"] .sheen {
+  opacity: 1;
+  animation: sweep 5.2s linear infinite;
+}
+
+@keyframes sweep {
+  from {
+    background-position: 160% 0;
+  }
+  to {
+    background-position: -60% 0;
+  }
+}
+
+/* ── stage ─────────────────────────────────────────────────────── */
+
+.scene {
+  min-height: 236px;
+}
+
+/* the stage: a faint dot grid so the negative space reads as a screen,
+   not as content that failed to load */
+.stage {
+  position: relative;
+}
+
+.stage::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: radial-gradient(circle at 1px 1px, rgba(var(--overlay-rgb), 0.13) 1px, transparent 0);
+  background-size: 22px 22px;
+  -webkit-mask-image: radial-gradient(130% 80% at 50% 25%, #000 20%, transparent 82%);
+  mask-image: radial-gradient(130% 80% at 50% 25%, #000 20%, transparent 82%);
+}
+
+.anim {
+  will-change: transform, opacity;
+  animation: riseIn 0.5s var(--ease-out) both;
+  animation-delay: calc(var(--d, 0ms));
+}
+
+.fadeIn {
+  animation: fadeIn 0.6s ease both;
+  animation-delay: calc(var(--d, 0ms));
+}
+
+.popIn {
+  animation: popIn 0.45s var(--ease-out) both;
+  animation-delay: calc(var(--d, 0ms));
+}
+
+.growUp {
+  transform-origin: 50% 100%;
+  animation: growUp 0.5s var(--ease-out) both;
+  animation-delay: calc(var(--d, 0ms));
+}
+
+.growRight {
+  transform-origin: 0 50%;
+  animation: growRight 0.7s var(--ease-out) both;
+  animation-delay: calc(var(--d, 0ms));
+}
+
+.growWidth {
+  animation: growWidth 0.7s var(--ease-out) both;
+  animation-delay: calc(var(--d, 0ms));
+}
+
+@keyframes riseIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes popIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.82);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes growUp {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes growRight {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes growWidth {
+  from {
+    width: 0;
+  }
+}
+
+/* the "reading" bar under an analyst tile */
+.readBar {
+  position: relative;
+  overflow: hidden;
+  height: 2px;
+  border-radius: 999px;
+  background: rgba(var(--overlay-rgb), 0.1);
+}
+
+.readBar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--accent);
+  transform-origin: 0 50%;
+  animation: read 1.05s var(--ease-out) both;
+  animation-delay: var(--d, 120ms);
+}
+
+@keyframes read {
+  from {
+    transform: scaleX(0);
+    opacity: 0.35;
+  }
+  to {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+}
+
+/* the pulse that marks a live step */
+.pulse::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: inherit;
+  border: 1px solid currentColor;
+  opacity: 0;
+  animation: pulse 2s ease-out infinite;
+}
+
+@keyframes pulse {
+  0% {
+    opacity: 0.55;
+    transform: scale(0.9);
+  }
+  70%,
+  100% {
+    opacity: 0;
+    transform: scale(1.35);
+  }
+}
+
+/* ── chapter bar ───────────────────────────────────────────────── */
+
+.chapter {
+  position: relative;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(var(--overlay-rgb), 0.09);
+}
+
+.chapter > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+}
+
+.chapter[data-state="pending"] > span {
+  width: 0;
+}
+
+.chapter[data-state="done"] > span {
+  width: 100%;
+  opacity: 0.65;
+}
+
+/* ── respect the operating system ──────────────────────────────── */
+
+@media (prefers-reduced-motion: reduce) {
+  .sheen,
+  .film[data-playing="true"] .sheen {
+    display: none;
+  }
+
+  .anim,
+  .fadeIn,
+  .popIn,
+  .growUp,
+  .growRight,
+  .growWidth,
+  .readBar::after,
+  .pulse::after {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .growWidth {
+    width: 100% !important;
+  }
+}
