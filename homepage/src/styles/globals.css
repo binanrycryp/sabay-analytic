@@ -349,17 +349,14 @@ body {
 /* ------------------------------------------------------------
    Focus & scrollbar
    ------------------------------------------------------------ */
-/* One focus ring for the whole product.
-   - `var(--focus-ring)` is neutral and theme-aware (white on night, ink on
-     paper) so it clears the 3:1 non-text floor without borrowing the accent:
-     amber rings made every focused control read as a primary action.
-   - No border-radius here: an outline already follows the element's own
-     radius, and forcing 6px rounded a focused pill into a rectangle.
-   - Unlayered and outside @layer, so Tailwind's `outline-none` utilities
-     cannot suppress it. */
+/* No outline anywhere in the product.
+   The desk shows focus where it is useful instead: fields lift their border
+   (focus:border), rows and menu items take a background tint (.deck-row.is-on,
+   hover states), and the palette moves its own cursor. This block is unlayered
+   so it also suppresses the browser's own ring on clicks. */
+:where(a, button, input, select, textarea, [tabindex]):focus,
 :where(a, button, input, select, textarea, [tabindex]):focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 3px;
+  outline: none;
 }
 
 :where(button, [role="button"], summary):not(:disabled) {
@@ -5016,8 +5013,7 @@ body {
 }
 
 .ca-level:focus-visible {
-  outline: 2px solid rgba(158, 200, 240, 0.5);
-  outline-offset: 1px;
+  outline: none;
 }
 
 /* -- staged reveal ------------------------------------------------ */

@@ -116,11 +116,6 @@
   --overlay-2: rgba(var(--overlay-rgb), 0.07);
   --overlay-3: rgba(var(--overlay-rgb), 0.12);
 
-  /* Focus ring. Neutral on purpose: the accent means "brand / attention", and a
-     focused field is not a call to action. Reads white-over-night and
-     ink-over-paper through the overlay triple, so it clears 3:1 in both. */
-  --focus-ring: rgba(var(--overlay-rgb), 0.55);
-
   /* The inverted (high-emphasis) fill: white pill on night, ink pill on paper. */
   --ink-solid: #fafafa;
   --ink-solid-hover: #ffffff;

@@ -1124,8 +1124,8 @@
 }
 
 .deck-row:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
+  /* focus is the row's own background tint, not a ring */
+  outline: none;
 }
 
 /* A count is a quiet pill, not a notification: the rail already carries colour. */
@@ -1208,10 +1208,10 @@
   background: var(--deck-2);
 }
 
-/* neutral ring inside the palette, never the browser blue */
+/* the palette moves its own cursor, so no ring on its buttons */
 .deck-palette [role="dialog"]:focus-visible,
 .deck-palette button:focus-visible {
-  outline-color: var(--focus-ring);
+  outline: none;
 }
 
 /* The rail collapses to zero, not to a 1px hairline: this file is unlayered, so
