@@ -26,13 +26,13 @@
   /* --deck-0..3: see theme.css */
 
   /* hairlines ------------------------------------------------------------- */
-  --deck-line: rgba(255, 255, 255, 0.09);
-  --deck-line-2: rgba(255, 255, 255, 0.17);
-  --deck-line-3: rgba(255, 255, 255, 0.28);
+  --deck-line: rgba(255, 255, 255, 0.08);
+  --deck-line-2: rgba(255, 255, 255, 0.14);
+  --deck-line-3: rgba(255, 255, 255, 0.22);
 
   /* accents --------------------------------------------------------------- */
-  --deck-gold: #f0b90b;
-  --deck-gold-dim: #c9970d;
+  --deck-gold: #e3af35;
+  --deck-gold-dim: #c2820a;
   --deck-ice: #9ec8f0;
   --deck-ice-dim: #6d8fb3;
   --deck-jade: #0ecb81;
@@ -41,10 +41,10 @@
   --deck-amber: #ff9f43;
 
   /* type ------------------------------------------------------------------ */
-  --deck-ink-1: #f2f6fb;
-  --deck-ink-2: #c8d4e1;
-  --deck-ink-3: #93a3b5;
-  --deck-ink-4: #78889c;
+  --deck-ink-1: #fafafa;
+  --deck-ink-2: #d4d4d8;
+  --deck-ink-3: #a1a1aa;
+  --deck-ink-4: #71717a;
 
   /* geometry -------------------------------------------------------------- */
   --deck-r-sm: 10px;
@@ -57,8 +57,8 @@
 .deck-ground {
   position: relative;
   background:
-    radial-gradient(78% 46% at 78% -8%, rgba(94, 140, 200, 0.11), transparent 68%),
-    radial-gradient(52% 40% at 6% 4%, rgba(240, 185, 11, 0.055), transparent 66%),
+    radial-gradient(78% 46% at 78% -8%, rgba(227, 175, 53, 0.07), transparent 68%),
+    radial-gradient(52% 40% at 6% 4%, rgba(227, 175, 53, 0.055), transparent 66%),
     var(--deck-0);
 }
 
@@ -124,7 +124,7 @@
   border: 1px solid rgba(158, 200, 240, 0.2);
   background:
     radial-gradient(120% 130% at 4% -10%, rgba(158, 200, 240, 0.16), transparent 58%),
-    radial-gradient(80% 120% at 98% 108%, rgba(240, 185, 11, 0.1), transparent 62%),
+    radial-gradient(80% 120% at 98% 108%, rgba(227, 175, 53, 0.1), transparent 62%),
     linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.012) 70%),
     var(--deck-1);
   box-shadow:
@@ -191,8 +191,8 @@
 }
 
 .deck-chip.is-gold {
-  border-color: rgba(240, 185, 11, 0.34);
-  background: rgba(240, 185, 11, 0.1);
+  border-color: rgba(227, 175, 53, 0.34);
+  background: rgba(227, 175, 53, 0.1);
   color: var(--deck-gold);
 }
 
@@ -330,7 +330,7 @@
   color: #fff;
   font-weight: 550;
   background:
-    linear-gradient(90deg, rgba(240, 185, 11, 0.14), rgba(240, 185, 11, 0.02) 62%),
+    linear-gradient(90deg, rgba(227, 175, 53, 0.14), rgba(227, 175, 53, 0.02) 62%),
     rgba(var(--overlay-rgb), 0.045);
   box-shadow: inset 0 1px 0 rgba(var(--overlay-rgb), 0.08);
 }
@@ -346,7 +346,7 @@
   transform: translateY(-50%);
   border-radius: 999px;
   background: linear-gradient(180deg, var(--deck-gold), var(--deck-gold-dim));
-  box-shadow: 0 0 10px rgba(240, 185, 11, 0.6);
+  box-shadow: 0 0 10px rgba(227, 175, 53, 0.6);
 }
 
 /* ── topbar ────────────────────────────────────────────────────────────── */
@@ -382,8 +382,8 @@
 
 .deck-sym.is-on {
   color: #fff;
-  border-color: rgba(240, 185, 11, 0.34);
-  background: linear-gradient(180deg, rgba(240, 185, 11, 0.16), rgba(240, 185, 11, 0.05));
+  border-color: rgba(227, 175, 53, 0.34);
+  background: linear-gradient(180deg, rgba(227, 175, 53, 0.16), rgba(227, 175, 53, 0.05));
   box-shadow: inset 0 1px 0 rgba(var(--overlay-rgb), 0.12);
 }
 
@@ -400,10 +400,10 @@
   font-size: 14px;
   font-weight: 650;
   color: #1a1d23;
-  background: linear-gradient(180deg, #f3e2be, var(--deck-gold) 52%, #d4a017);
+  background: linear-gradient(180deg, #f6e6c8, var(--deck-gold) 52%, #c2820a);
   box-shadow:
     inset 0 1px 0 rgba(var(--overlay-rgb), 0.55),
-    0 10px 24px -12px rgba(240, 185, 11, 0.55);
+    0 10px 24px -12px rgba(227, 175, 53, 0.55);
   transition:
     transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
     box-shadow 180ms ease,
@@ -415,7 +415,7 @@
   transform: translateY(-1px);
   box-shadow:
     inset 0 1px 0 rgba(var(--overlay-rgb), 0.6),
-    0 16px 30px -14px rgba(240, 185, 11, 0.7);
+    0 16px 30px -14px rgba(227, 175, 53, 0.7);
 }
 
 .deck-cta:active {
@@ -482,7 +482,7 @@
     180deg,
     rgba(246, 70, 93, 0.55),
     rgba(246, 70, 93, 0.12) 38%,
-    rgba(240, 185, 11, 0.45) 52%,
+    rgba(227, 175, 53, 0.45) 52%,
     rgba(14, 203, 129, 0.4) 82%,
     rgba(14, 203, 129, 0.1)
   );
@@ -602,7 +602,7 @@
   height: 160%;
   z-index: -1;
   pointer-events: none;
-  background: radial-gradient(closest-side, rgba(240, 185, 11, 0.16), transparent 72%);
+  background: radial-gradient(closest-side, rgba(227, 175, 53, 0.16), transparent 72%);
   transform: rotate(14deg);
   opacity: 0.75;
 }
@@ -729,8 +729,8 @@
 }
 
 .deck-session-cell.is-on {
-  background: linear-gradient(180deg, rgba(240, 185, 11, 0.95), rgba(240, 185, 11, 0.35));
-  box-shadow: 0 0 10px rgba(240, 185, 11, 0.45);
+  background: linear-gradient(180deg, rgba(227, 175, 53, 0.95), rgba(227, 175, 53, 0.35));
+  box-shadow: 0 0 10px rgba(227, 175, 53, 0.45);
 }
 
 .deck-session-cell.is-quiet {
@@ -765,8 +765,8 @@
 }
 
 .deck-nav-item.is-on .deck-nav-icon {
-  background: linear-gradient(180deg, rgba(240, 185, 11, 0.22), rgba(240, 185, 11, 0.06));
-  border-color: rgba(240, 185, 11, 0.3);
+  background: linear-gradient(180deg, rgba(227, 175, 53, 0.22), rgba(227, 175, 53, 0.06));
+  border-color: rgba(227, 175, 53, 0.3);
 }
 
 /* Short section rule between nav groups, quieter than a heading alone. */
@@ -873,7 +873,7 @@
 /* chrome */
 .deck-rail {
   background:
-    radial-gradient(120% 30% at 0% 0%, rgba(240, 185, 11, 0.05), transparent 60%),
+    radial-gradient(120% 30% at 0% 0%, rgba(227, 175, 53, 0.05), transparent 60%),
     radial-gradient(90% 24% at 100% 100%, rgba(160, 107, 255, 0.05), transparent 62%),
     var(--deck-1);
   border-right: 1px solid var(--deck-line);
@@ -910,7 +910,7 @@
 
 .deck-topbar {
   background:
-    linear-gradient(90deg, rgba(240, 185, 11, 0.045), transparent 30%, rgba(160, 107, 255, 0.035) 100%),
+    linear-gradient(90deg, rgba(227, 175, 53, 0.045), transparent 30%, rgba(160, 107, 255, 0.035) 100%),
     var(--chrome-bg);
   backdrop-filter: blur(14px) saturate(120%);
   border-bottom: 1px solid var(--deck-line);
@@ -1022,7 +1022,7 @@
     180deg,
     rgba(246, 70, 93, 0.55),
     rgba(246, 70, 93, 0.14) 40%,
-    rgba(240, 185, 11, 0.42) 52%,
+    rgba(227, 175, 53, 0.42) 52%,
     rgba(14, 203, 129, 0.42) 84%,
     rgba(14, 203, 129, 0.14)
   );
