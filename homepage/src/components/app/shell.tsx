@@ -45,7 +45,8 @@ type NavLeaf = {
   id: string;
   href: string;
   label: string;
-  icon: typeof Search;
+  /** sub-items may stand on the label alone, without a glyph */
+  icon?: typeof Search;
   badge?: number | string;
   shortcut?: string;
   /** opens the command palette instead of routing */
@@ -107,7 +108,7 @@ function Row({
   onClick,
   href,
 }: {
-  icon: typeof Search;
+  icon?: typeof Search;
   label: string;
   active?: boolean;
   level?: number;
@@ -121,13 +122,15 @@ function Row({
   const body = (
     <>
       <span className="flex min-w-0 items-center gap-2.5">
-        <Icon
-          strokeWidth={1.6}
-          className={cn(
-            "h-4 w-4 shrink-0 transition-colors",
-            active ? "text-[#f5c542]" : "text-[#7c8794] group-hover:text-[#aab3a7]",
-          )}
-        />
+        {Icon ? (
+          <Icon
+            strokeWidth={1.6}
+            className={cn(
+              "h-4 w-4 shrink-0 transition-colors",
+              active ? "text-[#eec163]" : "text-[#71717a] group-hover:text-[#aab3a7]",
+            )}
+          />
+        ) : null}
         <span className="truncate">{label}</span>
       </span>
 
@@ -148,7 +151,9 @@ function Row({
   );
 
   const className = cn("deck-row group", active && "is-on");
-  const style = { paddingLeft: `${level * 12 + 10}px` };
+  // A row without a glyph is indented by the space the glyph would have taken,
+  // so every label keeps one vertical line.
+  const style = { paddingLeft: `${level * 12 + 10 + (Icon ? 0 : 26)}px` };
 
   return href ? (
     <Link href={href} className={className} style={style} aria-current={active ? "page" : undefined} onClick={onClick}>
@@ -202,7 +207,7 @@ function Palette({
       <div
         role="dialog"
         aria-label="Jump to a page"
-        className="deck-palette relative w-full max-w-xl overflow-hidden rounded-xl border border-[#f2f5f9]/[0.1] shadow-2xl"
+        className="deck-palette relative w-full max-w-xl overflow-hidden rounded-xl border border-[#fafafa]/[0.1] shadow-2xl"
         onKeyDown={(event) => {
           if (event.key === "ArrowDown") {
             event.preventDefault();
@@ -219,8 +224,8 @@ function Palette({
           }
         }}
       >
-        <div className="flex items-center border-b border-[#f2f5f9]/[0.08] px-4">
-          <Search className="mr-3 h-[18px] w-[18px] shrink-0 text-[#7c8794]" strokeWidth={1.6} />
+        <div className="flex items-center border-b border-[#fafafa]/[0.08] px-4">
+          <Search className="mr-3 h-[18px] w-[18px] shrink-0 text-[#71717a]" strokeWidth={1.6} />
           <input
             ref={input}
             value={query}
@@ -233,7 +238,7 @@ function Palette({
             type="button"
             onClick={onClose}
             aria-label="Close search"
-            className="ml-3 rounded-md p-1 text-[#7c8794] transition-colors hover:bg-[#f2f5f9]/[0.06] hover:text-[#f2f5f9]"
+            className="ml-3 rounded-md p-1 text-[#71717a] transition-colors hover:bg-[#fafafa]/[0.06] hover:text-[#fafafa]"
           >
             <X className="h-[18px] w-[18px]" strokeWidth={1.6} />
           </button>
@@ -243,7 +248,7 @@ function Palette({
           {hits.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-8">
               <Command className="mb-2 h-6 w-6 text-[#6f7a86]/50" strokeWidth={1.6} />
-              <p className="text-[13px] font-medium text-[#8d99a6]">Nothing matches “{query}”</p>
+              <p className="text-[13px] font-medium text-[#a1a1aa]">Nothing matches “{query}”</p>
             </div>
           ) : (
             hits.map((entry, i) => (
@@ -254,10 +259,10 @@ function Palette({
                 onClick={() => go(entry)}
                 className={cn(
                   "flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-[13px] transition-colors",
-                  i === cursor ? "bg-[#f0b90b]/[0.12] text-[#f2f5f9]" : "text-[#aab3a7] hover:bg-[#f2f5f9]/[0.05]",
+                  i === cursor ? "bg-[#e3af35]/[0.12] text-[#fafafa]" : "text-[#aab3a7] hover:bg-[#fafafa]/[0.05]",
                 )}
               >
-                <entry.icon strokeWidth={1.6} className="h-4 w-4 shrink-0 text-[#7c8794]" />
+                {entry.icon ? <entry.icon strokeWidth={1.6} className="h-4 w-4 shrink-0 text-[#71717a]" /> : null}
                 <span className="truncate">{entry.label}</span>
                 <span className="ml-auto font-mono text-[11px] tracking-[0.04em] text-[#6f7a86]">{entry.href}</span>
               </button>
@@ -351,9 +356,9 @@ export function DeskShell({ children }: { children: React.ReactNode }) {
             label: "Research",
             icon: ScanLine,
             children: [
-              { id: "chart-analyzer", href: "/chart-analyzer", label: "Chart analyzer", icon: ScanLine },
-              { id: "news-signals", href: "/news-signals", label: "News signals", icon: ShieldAlert },
-              { id: "news", href: "/news", label: "News", icon: Newspaper },
+              { id: "chart-analyzer", href: "/chart-analyzer", label: "Chart analyzer" },
+              { id: "news-signals", href: "/news-signals", label: "News signals" },
+              { id: "news", href: "/news", label: "News" },
             ],
           },
           { id: "alerts", href: "/alerts", label: "Alerts", icon: BellRing },
@@ -400,7 +405,7 @@ export function DeskShell({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <div className="deck-ground min-h-dvh text-[#f2f5f9]">
+    <div className="deck-ground min-h-dvh text-[#fafafa]">
       <div className="relative z-10 flex min-h-dvh md:h-dvh">
         {/* ── rail ─────────────────────────────────────────────────────── */}
         <aside
@@ -418,12 +423,12 @@ export function DeskShell({ children }: { children: React.ReactNode }) {
             <button
               type="button"
               onClick={() => setSwitcher((s) => !s)}
-              className="group mb-4 flex w-full items-center justify-between rounded-lg px-2 py-2 text-left transition-colors hover:bg-[#f2f5f9]/[0.05]"
+              className="group mb-4 flex w-full items-center justify-between rounded-lg px-2 py-2 text-left transition-colors hover:bg-[#fafafa]/[0.05]"
               aria-expanded={switcher}
               aria-haspopup="menu"
             >
               <span className="flex min-w-0 items-center gap-3">
-                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[6px] bg-gradient-to-b from-[#ffd75e] to-[#f0b90b] font-display text-[13px] font-bold text-[#1a1d23] shadow-sm">
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[6px] bg-gradient-to-b from-[#f2c14e] to-[#e3af35] font-display text-[13px] font-bold text-[#1a1d23] shadow-sm">
                   S
                 </span>
                 <span className="flex min-w-0 flex-col">
@@ -454,7 +459,7 @@ export function DeskShell({ children }: { children: React.ReactNode }) {
                 />
                 <div
                   role="menu"
-                  className="deck-pop absolute top-[52px] left-0 z-50 flex w-full flex-col gap-0.5 rounded-lg border border-[#f2f5f9]/[0.1] py-1"
+                  className="deck-pop absolute top-[52px] left-0 z-50 flex w-full flex-col gap-0.5 rounded-lg border border-[#fafafa]/[0.1] py-1"
                 >
                   {[
                     { href: "/subscription", label: "Plan & usage", icon: CreditCard },
@@ -465,13 +470,13 @@ export function DeskShell({ children }: { children: React.ReactNode }) {
                       href={item.href}
                       role="menuitem"
                       onClick={() => setSwitcher(false)}
-                      className="mx-1 flex items-center gap-2 rounded-md px-3 py-2 text-[13px] text-[#c8d4e1] transition-colors hover:bg-[#f2f5f9]/[0.06]"
+                      className="mx-1 flex items-center gap-2 rounded-md px-3 py-2 text-[13px] text-[#d4d4d8] transition-colors hover:bg-[#fafafa]/[0.06]"
                     >
-                      <item.icon strokeWidth={1.6} className="h-3.5 w-3.5 text-[#7c8794]" />
+                      <item.icon strokeWidth={1.6} className="h-3.5 w-3.5 text-[#71717a]" />
                       {item.label}
                     </Link>
                   ))}
-                  <div className="mx-2 my-1 h-px bg-[#f2f5f9]/[0.08]" />
+                  <div className="mx-2 my-1 h-px bg-[#fafafa]/[0.08]" />
                   <button
                     type="button"
                     role="menuitem"
@@ -479,7 +484,7 @@ export function DeskShell({ children }: { children: React.ReactNode }) {
                       setSwitcher(false);
                       void signOut();
                     }}
-                    className="mx-1 flex items-center gap-2 rounded-md px-3 py-2 text-left text-[13px] text-[#8d99a6] transition-colors hover:bg-[#f6465d]/[0.1] hover:text-[#ff6b7d]"
+                    className="mx-1 flex items-center gap-2 rounded-md px-3 py-2 text-left text-[13px] text-[#a1a1aa] transition-colors hover:bg-[#f6465d]/[0.1] hover:text-[#ff6b7d]"
                   >
                     <LogOut strokeWidth={1.6} className="h-3.5 w-3.5" />
                     Sign out
@@ -515,10 +520,10 @@ export function DeskShell({ children }: { children: React.ReactNode }) {
           </nav>
 
           {/* status + sign out, pinned to the bottom of the rail */}
-          <div className="mt-auto flex flex-col gap-0.5 border-t border-[#f2f5f9]/[0.08] pt-3">
+          <div className="mt-auto flex flex-col gap-0.5 border-t border-[#fafafa]/[0.08] pt-3">
             <div className="flex items-center gap-1.5 px-2.5 py-1.5">
               <LiveDot tone={apiUp === false ? "amber" : "jade"} />
-              <span className="font-mono text-[11px] tracking-[0.12em] text-[#8d99a6] uppercase">
+              <span className="font-mono text-[11px] tracking-[0.12em] text-[#a1a1aa] uppercase">
                 {apiUp === false ? "local data" : apiUp ? "engine live" : "linking"}
               </span>
             </div>
@@ -532,7 +537,7 @@ export function DeskShell({ children }: { children: React.ReactNode }) {
                 className="group deck-row text-[13px]"
               >
                 <span className="flex items-center gap-2.5">
-                  <LogOut strokeWidth={1.6} className="h-4 w-4 text-[#7c8794]" />
+                  <LogOut strokeWidth={1.6} className="h-4 w-4 text-[#71717a]" />
                   Sign out
                 </span>
               </button>
@@ -591,8 +596,8 @@ export function DeskShell({ children }: { children: React.ReactNode }) {
                   onClick={() => setPalette(true)}
                   className="deck-search hidden items-center gap-2 md:flex"
                 >
-                  <Search className="h-[15px] w-[15px] text-[#7c8794]" strokeWidth={1.6} />
-                  <span className="text-[13px] text-[#8d99a6]">Search</span>
+                  <Search className="h-[15px] w-[15px] text-[#71717a]" strokeWidth={1.6} />
+                  <span className="text-[13px] text-[#a1a1aa]">Search</span>
                   <kbd className="deck-kbd ml-6">⌘K</kbd>
                 </button>
                 <button
@@ -635,7 +640,7 @@ export function DeskShell({ children }: { children: React.ReactNode }) {
 
           <footer
             className={cn(
-              "mt-2 border-t border-[#f2f5f9]/[0.07] px-4 py-4 text-[13px] text-[#7c8794] sm:px-6",
+              "mt-2 border-t border-[#fafafa]/[0.07] px-4 py-4 text-[13px] text-[#71717a] sm:px-6",
               pathname === "/terminal" && "hidden",
             )}
           >
@@ -690,7 +695,7 @@ function CollapsibleNode({
         )}
       >
         <div className="relative flex min-h-0 flex-col gap-0.5 overflow-hidden">
-          <span aria-hidden className="absolute top-0 bottom-0 left-[17px] border-l border-[#f2f5f9]/[0.08]" />
+          <span aria-hidden className="absolute top-0 bottom-0 left-[17px] border-l border-[#fafafa]/[0.08]" />
           {node.children.map((child) => (
             <Row
               key={child.id}
