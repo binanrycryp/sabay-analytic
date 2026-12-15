@@ -1,7 +1,7 @@
 """Bridge between the unified strategy cycle and the existing decision stack.
 
 This module exists so that **no second authority is created**. It converts a
-:class:`~app.strategies.orchestrator.UnifiedOutcome` into:
+:class:`~app.engines.strategies.orchestrator.UnifiedOutcome` into:
 
 * options for the existing 11-agent panel (``llm/agents.py``), and
 * the arguments for the existing Trade Card Engine (``plans.create_card``),
@@ -15,9 +15,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from app.strategies.catalog import get_strategy
-from app.strategies.orchestrator import UnifiedOutcome
-from app.strategies.setups import Proposal
+from app.engines.strategies.catalog import get_strategy
+from app.engines.strategies.orchestrator import UnifiedOutcome
+from app.engines.strategies.setups import Proposal
 
 VERSION = "1.0.0"
 

@@ -22,7 +22,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from app.strategies.catalog import all_strategies, get_strategy
+from app.engines.strategies.catalog import all_strategies, get_strategy
 
 #: Families that produce directional trade setups. Ordered as the brief lists them.
 TRADE_FAMILIES: tuple[str, ...] = (
@@ -260,6 +260,7 @@ FAMILIES: tuple[FamilyDef, ...] = (
         ),
         regimes=("RANGE",),
         strategy_ids=(
+            "ind.bbma_reentry",
             "ind.bollinger",
             "ind.rsi_extremes",
             "quant.grid",

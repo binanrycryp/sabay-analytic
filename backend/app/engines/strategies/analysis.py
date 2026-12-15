@@ -20,7 +20,7 @@ from __future__ import annotations
 import time
 from typing import Any
 
-from app.strategies.orchestrator import VERSION, run_cycle
+from app.engines.strategies.orchestrator import VERSION, run_cycle
 
 #: A desk read must stay snappy; the full cycle gets 25 s, this gets 8.
 CONTEXT_BUDGET_SECONDS = 8.0

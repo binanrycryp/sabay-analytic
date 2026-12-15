@@ -30,10 +30,10 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
-from app.strategies.concepts import Finding, concept_label, dedupe_findings
-from app.strategies.evidence import Evidence, MarketSnapshot, merge_evidence
-from app.strategies.families import family_for_strategy, get_family
-from app.strategies.regime import RegimeRead, compatible
+from app.engines.strategies.concepts import Finding, concept_label, dedupe_findings
+from app.engines.strategies.evidence import Evidence, MarketSnapshot, merge_evidence
+from app.engines.strategies.families import family_for_strategy, get_family
+from app.engines.strategies.regime import RegimeRead, compatible
 
 VERSION = "1.0.0"
 

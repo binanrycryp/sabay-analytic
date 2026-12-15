@@ -9,14 +9,14 @@ from __future__ import annotations
 
 import math
 
-from app.strategies.evidence import MarketSnapshot
-from app.strategies.regime import classify
-from app.strategies.reliability import (
+from app.engines.strategies.evidence import MarketSnapshot
+from app.engines.strategies.regime import classify
+from app.engines.strategies.reliability import (
     MIN_REGIME_SAMPLE,
     Outcome,
     conditional_weights,
 )
-from app.strategies.setups import (
+from app.engines.strategies.setups import (
     MAX_EXTENSION_ATR,
     MAX_SPREAD_R,
     MIN_SCORE,
@@ -205,7 +205,7 @@ def test_regime_reliability_reaches_the_score():
 
 # ------------------------------------------------------------ signal density
 
-from app.strategies.regime import RegimeRead  # noqa: E402
+from app.engines.strategies.regime import RegimeRead  # noqa: E402
 
 
 def _transitional() -> RegimeRead:

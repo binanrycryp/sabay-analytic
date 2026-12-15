@@ -259,8 +259,8 @@ def resolve_playbook(playbook: str | None) -> tuple[str | None, str | None]:
     engine id, or a display name. All three existed in the database before this
     layer, so all three are resolved rather than assumed.
     """
-    from app.strategies.catalog import get_strategy, strategies_for_detector
-    from app.strategies.families import family_for_strategy
+    from app.engines.strategies.catalog import get_strategy, strategies_for_detector
+    from app.engines.strategies.families import family_for_strategy
 
     if not playbook:
         return None, None
@@ -275,7 +275,7 @@ def resolve_playbook(playbook: str | None) -> tuple[str | None, str | None]:
         return definition.id, (family.id if family else None)
 
     # 3. a family id or display name ("trend_following", "Trend Following")
-    from app.strategies.families import get_family, trade_families
+    from app.engines.strategies.families import get_family, trade_families
 
     lowered = playbook.strip().lower()
     for family in trade_families():

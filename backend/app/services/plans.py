@@ -133,8 +133,8 @@ def _strategy_verdict(symbol: str, timeframe: str) -> dict[str, Any] | None:
     returns ``None`` and the card keeps its behaviour exactly as before.
     """
     try:
+        from app.engines.strategies.analysis import strategy_context
         from app.services import feed
-        from app.strategies.analysis import strategy_context
 
         bars = feed.cached_candles(symbol, timeframe, 300)
         if not bars:
@@ -408,9 +408,9 @@ def _regime_for(symbol: str, timeframe: str) -> str | None:
     guessed, and ``reliability`` reports those rows under ``unknown``.
     """
     try:
+        from app.engines.strategies.evidence import MarketSnapshot
+        from app.engines.strategies.regime import classify
         from app.services import feed
-        from app.strategies.evidence import MarketSnapshot
-        from app.strategies.regime import classify
 
         bars = feed.cached_candles(symbol, timeframe, 300)
         if not bars:

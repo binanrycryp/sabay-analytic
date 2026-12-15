@@ -25,8 +25,8 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
-from app.strategies.catalog import StrategyDef, all_strategies, get_strategy
-from app.strategies.concepts import Finding, dedupe_findings
+from app.engines.strategies.catalog import StrategyDef, all_strategies, get_strategy
+from app.engines.strategies.concepts import Finding, dedupe_findings
 
 # --------------------------------------------------------------------- statuses
 

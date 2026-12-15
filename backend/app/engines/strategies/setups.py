@@ -2,7 +2,7 @@
 
 The boundary this module respects:
 
-* A **strategy** says *what it sees* (an :class:`~app.strategies.evidence.Evidence`).
+* A **strategy** says *what it sees* (an :class:`~app.engines.strategies.evidence.Evidence`).
 * A **family setup** says *what the trade would be*: entry, stop, TP1, TP2, expiry
   and the conditions under which it must be refused.
 * The **risk validator** (:func:`app.engines.risk.validate_trading_plan`) is the only
@@ -10,7 +10,7 @@ The boundary this module respects:
   *proposes* and then hands the plan to the authority.
 
 Levels are derived from real inputs only: the snapshot's last closed close, the
-real ATR(14) from :mod:`app.strategies.regime`, the desk's existing
+real ATR(14) from :mod:`app.engines.strategies.regime`, the desk's existing
 ``engine.stop_band()`` clamp, and the R multiples declared per family. There is no
 random number, no "+37 pips looks nice", and no fabricated structural level.
 """
@@ -20,10 +20,10 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from app.strategies.confluence import quorum_for
-from app.strategies.evidence import MarketSnapshot
-from app.strategies.families import FamilyDef, get_family, trade_families
-from app.strategies.regime import RegimeRead, compatible
+from app.engines.strategies.confluence import quorum_for
+from app.engines.strategies.evidence import MarketSnapshot
+from app.engines.strategies.families import FamilyDef, get_family, trade_families
+from app.engines.strategies.regime import RegimeRead, compatible
 
 VERSION = "1.0.0"
 
@@ -284,7 +284,7 @@ def _stop_band(symbol: str, price: float) -> tuple[float, float]:
 
 def _has_structure(confirmations: list[str]) -> bool:
     """True when at least one confirmation comes from a structural detector."""
-    from app.strategies.catalog import get_strategy
+    from app.engines.strategies.catalog import get_strategy
 
     for strategy_id in confirmations:
         definition = get_strategy(strategy_id)
@@ -383,7 +383,7 @@ def _score(
     """Blend of evidence volume, data quality, observed edge and payoff.
 
     Reliability is the family's *measured* record (shrunk toward neutral at low
-    sample size by :mod:`app.strategies.reliability`), so a family that has actually
+    sample size by :mod:`app.engines.strategies.reliability`), so a family that has actually
     worked ranks above one that merely produced more confirmations.
     """
     evidence = min(1.0, confirmations / max(1, spec.min_confirmations + 1))
@@ -448,7 +448,7 @@ def build(
     )
     families = [f for f in families if f is not None]
 
-    from app.strategies.profiles import get_profile, get_style
+    from app.engines.strategies.profiles import get_profile, get_style
 
     risk = profile if profile is not None else get_profile(None)
     horizon = style if style is not None else get_style(None)

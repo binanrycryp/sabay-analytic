@@ -9,7 +9,7 @@ Two separate questions are answered, and they are never conflated:
 * **What is the regime?** (descriptive: trending / range / transitional, plus the
   volatility state). Comes from the snapshot.
 * **Is this family appropriate here?** (normative: the family declares the regimes
-  it is structurally suited to). Comes from :mod:`app.strategies.families`.
+  it is structurally suited to). Comes from :mod:`app.engines.strategies.families`.
 
 A family outside its regime is *not* silently dropped: it is returned with
 ``compatible=False`` and a reason, so the orchestrator can record why.
@@ -24,13 +24,13 @@ import numpy as np
 
 from app.engines.indicators.momentum import adx_from
 from app.engines.indicators.volatility import atr, atr_percentile
-from app.strategies.evidence import (
+from app.engines.strategies.evidence import (
     TREND_CLASSES,
     Evidence,
     MarketSnapshot,
     validate_evidence,
 )
-from app.strategies.families import FamilyDef, get_family
+from app.engines.strategies.families import FamilyDef, get_family
 
 VERSION = "1.0.0"
 
@@ -251,6 +251,6 @@ def compatible(family: FamilyDef | str, read: RegimeRead) -> Compatibility:
 
 def compatibility_map(read: RegimeRead) -> dict[str, Compatibility]:
     """Compatibility for every trade family. Used by the orchestrator's ranking."""
-    from app.strategies.families import trade_families
+    from app.engines.strategies.families import trade_families
 
     return {family.id: compatible(family, read) for family in trade_families()}

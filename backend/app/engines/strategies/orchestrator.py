@@ -31,12 +31,12 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from app.strategies.confluence import ConfluenceOutcome, resolve
-from app.strategies.discovery import DiscoveryResult, discover
-from app.strategies.evidence import Evidence, MarketSnapshot, merge_evidence
-from app.strategies.families import detectors_for_families, trade_families
-from app.strategies.regime import RegimeRead, classify, compatibility_map
-from app.strategies.setups import Proposal, SetupsOutcome, build
+from app.engines.strategies.confluence import ConfluenceOutcome, resolve
+from app.engines.strategies.discovery import DiscoveryResult, discover
+from app.engines.strategies.evidence import Evidence, MarketSnapshot, merge_evidence
+from app.engines.strategies.families import detectors_for_families, trade_families
+from app.engines.strategies.regime import RegimeRead, classify, compatibility_map
+from app.engines.strategies.setups import Proposal, SetupsOutcome, build
 
 VERSION = "1.0.0"
 
@@ -183,7 +183,7 @@ def run_cycle(
 ) -> UnifiedOutcome:
     """Run the entire unified pipeline once for one instrument/timeframe."""
     started = time.monotonic()
-    from app.strategies.profiles import combined, get_profile, get_style, style_supports
+    from app.engines.strategies.profiles import combined, get_profile, get_style, style_supports
 
     risk_profile = get_profile(profile)
     trade_style = get_style(style)
@@ -343,7 +343,7 @@ def run_cycle(
     confirmed: dict[str, list[str]] = {}
     strategies_by_family: dict[str, list[str]] = {}
     for finding in (confluence.independent if confluence else []):
-        from app.strategies.families import family_for_strategy
+        from app.engines.strategies.families import family_for_strategy
 
         family = family_for_strategy(finding.strategy_id)
         if family is None:

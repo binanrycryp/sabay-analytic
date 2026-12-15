@@ -18,26 +18,26 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from app.core.deps import DB, CurrentUser, OptionalUser
-from app.models import Signal
-from app.services import feed, market
-from app.strategies.catalog import all_strategies, get_strategy
-from app.strategies.evidence import MarketSnapshot
-from app.strategies.families import (
+from app.engines.strategies.catalog import all_strategies, get_strategy
+from app.engines.strategies.evidence import MarketSnapshot
+from app.engines.strategies.families import (
     all_families,
     coverage,
     family_for_strategy,
     family_index,
     trade_families,
 )
-from app.strategies.integration import (
+from app.engines.strategies.integration import (
     NotPublishable,
     candidate_summary,
     card_request,
     publication_gate,
 )
-from app.strategies.orchestrator import DEFAULT_BUDGET_SECONDS, VERSION, run_cycle
-from app.strategies.regime import classify
-from app.strategies.reliability import from_signals, reliability_report
+from app.engines.strategies.orchestrator import DEFAULT_BUDGET_SECONDS, VERSION, run_cycle
+from app.engines.strategies.regime import classify
+from app.engines.strategies.reliability import from_signals, reliability_report
+from app.models import Signal
+from app.services import feed, market
 
 router = APIRouter(prefix="/strategies", tags=["strategies"])
 
@@ -102,8 +102,18 @@ def families(include_context: bool = True) -> dict[str, Any]:
 
 @router.get("/coverage")
 def catalog_coverage() -> dict[str, Any]:
-    """Proof that every catalogued strategy belongs to exactly one family."""
-    return {"ok": True, "data": coverage()}
+    """Proof that the catalogue and the engine library have not drifted apart.
+
+    Two independent facts are reported:
+
+    * ``complete`` — every catalogued strategy belongs to exactly one family;
+    * ``engine_contract`` — every strategy that claims to run names a **registered**
+      engine, every detector engine has a directional adapter, and no adapter points
+      at an engine that no longer exists.
+    """
+    from app.engines.strategies import contract as engine_contract
+
+    return {"ok": True, "data": {**coverage(), "engine_contract": engine_contract.summary()}}
 
 
 @router.get("/catalog")
@@ -159,7 +169,7 @@ def reliability(
 @router.get("/profiles")
 def profiles() -> dict[str, Any]:
     """The risk profiles and trading styles the cycle accepts."""
-    from app.strategies.profiles import catalogue
+    from app.engines.strategies.profiles import catalogue
 
     return {"ok": True, "data": catalogue()}
 
@@ -185,7 +195,7 @@ def strategy_scan(body: ScanIn, db: DB, user: CurrentUser) -> dict[str, Any]:
     page polling this every 20 s costs one feed read per pair per 45 s and a cycle
     only when a new bar appears. Never publishes a signal.
     """
-    from app.strategies.scan import scan
+    from app.engines.strategies.scan import scan
 
     known = list(market.SYMBOLS)
     symbols = [str(s).upper() for s in (body.symbols or known) if str(s).upper() in known]
@@ -336,7 +346,7 @@ def strategy_publish(body: CycleIn, db: DB, user: CurrentUser) -> dict[str, Any]
 @router.get("/regime/{symbol}/{timeframe}")
 def regime_read(symbol: str, timeframe: str, user: CurrentUser) -> dict[str, Any]:
     """Regime + volatility for one instrument, with family compatibility."""
-    from app.strategies.regime import compatibility_map
+    from app.engines.strategies.regime import compatibility_map
 
     ctx = _snapshot_context(symbol, timeframe, 300)
     if ctx is None:
@@ -384,7 +394,7 @@ def _family_reliability(db: Any, user: Any | None = None) -> dict[str, float]:
     two-trade "100% win rate" cannot outrank a long record.
     """
     try:
-        from app.strategies.reliability import conditional_weights, from_signals
+        from app.engines.strategies.reliability import conditional_weights, from_signals
 
         stmt = select(Signal)
         if user is not None:

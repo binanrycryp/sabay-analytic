@@ -10,7 +10,7 @@ Two independent axes, both explicit:
   setup stays valid before it is stale.
 
 Nothing here is a new rule engine. The numbers are handed to
-:func:`app.strategies.setups.build`, and the account risk is handed to the existing
+:func:`app.engines.strategies.setups.build`, and the account risk is handed to the existing
 sizing helper. The validator in :mod:`app.engines.risk` remains the final word.
 """
 

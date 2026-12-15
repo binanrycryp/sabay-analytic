@@ -4,17 +4,17 @@ from __future__ import annotations
 
 import math
 
-from app.strategies.evidence import MarketSnapshot
-from app.strategies.orchestrator import run_cycle
-from app.strategies.profiles import (
+from app.engines.strategies.evidence import MarketSnapshot
+from app.engines.strategies.orchestrator import run_cycle
+from app.engines.strategies.profiles import (
     PROFILES,
     STYLES,
     catalogue,
     get_profile,
     get_style,
 )
-from app.strategies.regime import classify
-from app.strategies.setups import build
+from app.engines.strategies.regime import classify
+from app.engines.strategies.setups import build
 
 START = 1_700_000_000_000
 TF_MS = 15 * 60 * 1000

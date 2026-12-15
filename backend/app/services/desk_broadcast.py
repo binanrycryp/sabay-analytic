@@ -31,9 +31,9 @@ from sqlalchemy import select
 from app.core.db import SessionLocal
 from app.core.security import new_id
 from app.core.timeutil import now_ms
+from app.engines.strategies import scan as sweep
 from app.models import Signal
 from app.services import broadcast, grading, notify
-from app.strategies import scan as sweep
 
 log = logging.getLogger("spt.desk_broadcast")
 

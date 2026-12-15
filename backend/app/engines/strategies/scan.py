@@ -19,10 +19,10 @@ import time
 from collections.abc import Iterable
 from typing import Any
 
+from app.engines.strategies.integration import candidate_summary
+from app.engines.strategies.orchestrator import DEFAULT_BUDGET_SECONDS, run_cycle
 from app.services import feed
 from app.services.engine import _asset_class
-from app.strategies.integration import candidate_summary
-from app.strategies.orchestrator import DEFAULT_BUDGET_SECONDS, run_cycle
 
 VERSION = "1.0.0"
 

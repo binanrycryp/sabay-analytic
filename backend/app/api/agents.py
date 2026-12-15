@@ -46,8 +46,8 @@ def _strategy_context(
         import time
 
         from app.api.strategies import _cached_snapshot_context
-        from app.strategies.integration import panel_options
-        from app.strategies.orchestrator import run_cycle
+        from app.engines.strategies.integration import panel_options
+        from app.engines.strategies.orchestrator import run_cycle
 
         ctx = _cached_snapshot_context(symbol, timeframe, 300)
         if ctx is None or not ctx.get("bars"):

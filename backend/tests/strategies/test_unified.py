@@ -20,28 +20,28 @@ import pathlib
 
 import pytest
 
-from app.strategies import coverage
-from app.strategies.catalog import all_strategies
-from app.strategies.concepts import Finding
-from app.strategies.confluence import quorum_for, resolve
-from app.strategies.evidence import (
+from app.engines.strategies import coverage
+from app.engines.strategies.catalog import all_strategies
+from app.engines.strategies.concepts import Finding
+from app.engines.strategies.confluence import quorum_for, resolve
+from app.engines.strategies.evidence import (
     NON_CONFIRMING,
     Evidence,
     MarketSnapshot,
     merge_evidence,
     validate_evidence,
 )
-from app.strategies.families import (
+from app.engines.strategies.families import (
     FAMILIES,
     detectors_for_families,
     family_for_strategy,
     trade_families,
 )
-from app.strategies.integration import publication_gate
-from app.strategies.orchestrator import run_cycle
-from app.strategies.regime import classify
-from app.strategies.reliability import MIN_SAMPLE, Outcome, compute, ranking_weight
-from app.strategies.setups import MIN_RR, SPECS, Proposal, build
+from app.engines.strategies.integration import publication_gate
+from app.engines.strategies.orchestrator import run_cycle
+from app.engines.strategies.regime import classify
+from app.engines.strategies.reliability import MIN_SAMPLE, Outcome, compute, ranking_weight
+from app.engines.strategies.setups import MIN_RR, SPECS, Proposal, build
 
 START = 1_767_000_000_000
 TF = 15 * 60 * 1000
@@ -92,8 +92,10 @@ def test_sixteen_families_are_registered():
 def test_catalog_is_fully_covered_by_families():
     result = coverage()
     assert result["complete"] is True
-    assert result["catalog_total"] == 99
-    assert result["mapped_total"] == 99
+    # Pinned on purpose: a shrinking catalogue is a regression, not a refactor.
+    # 100 as of the BBMA re-entry row (the last engine without a strategy).
+    assert result["catalog_total"] == 100
+    assert result["mapped_total"] == 100
     assert result["orphans"] == []
     assert result["ghosts"] == []
 
@@ -469,9 +471,9 @@ def test_strategy_layer_is_actually_wired_into_the_app():
         if "strategies" in path.parts:
             continue
         text = path.read_text(encoding="utf-8", errors="ignore")
-        if "app.strategies" in text:
+        if "app.engines.strategies" in text:
             imports.append(path.name)
-    assert imports, "app.strategies is not imported anywhere"
+    assert imports, "app.engines.strategies is not imported anywhere"
 
 
 # -------------------------------------------------------------- reliability
@@ -630,7 +632,7 @@ def test_per_detector_timeout_abandons_a_slow_engine():
 
 
 def test_from_signals_ignores_open_and_unfilled_states():
-    from app.strategies.reliability import from_signals
+    from app.engines.strategies.reliability import from_signals
 
     class Row:
         def __init__(self, state, r=None, playbook="trend.ema_stack"):
@@ -657,7 +659,7 @@ def test_partial_win_state_counts_as_a_win():
 
 
 def test_resolve_playbook_handles_engine_and_strategy_ids():
-    from app.strategies.reliability import resolve_playbook
+    from app.engines.strategies.reliability import resolve_playbook
 
     strategy_id, family_id = resolve_playbook("trend.ema_stack")
     assert strategy_id == "trend.ema_stack"
@@ -712,7 +714,7 @@ def test_panel_accepts_a_strategy_context_argument():
 
 
 def test_canonical_identity_merges_the_same_trade_from_two_families():
-    from app.strategies.setups import dedupe_proposals
+    from app.engines.strategies.setups import dedupe_proposals
 
     a = Proposal("trend_following", "Trend Following", "BUY", 2000.0, 1990.0, 2015.0, 2030.0, 1.5, 8, confirmations=["trend.ema_stack"], score=0.9)
     b = Proposal("momentum", "Momentum", "BUY", 2000.5, 1988.0, 2018.0, 2036.0, 1.5, 8, confirmations=["ind.macd_cross"], score=0.6)
@@ -726,7 +728,7 @@ def test_canonical_identity_merges_the_same_trade_from_two_families():
 
 
 def test_opposite_directions_are_never_merged():
-    from app.strategies.setups import dedupe_proposals
+    from app.engines.strategies.setups import dedupe_proposals
 
     buy = Proposal("trend_following", "Trend Following", "BUY", 2000.0, 1990.0, 2015.0, 2030.0, 1.5, 8, score=0.9)
     sell = Proposal("breakout", "Breakout", "SELL", 2000.0, 2010.0, 1990.0, 1975.0, 1.5, 8, score=0.7)
@@ -736,7 +738,7 @@ def test_opposite_directions_are_never_merged():
 
 
 def test_distant_entries_are_not_merged():
-    from app.strategies.setups import dedupe_proposals
+    from app.engines.strategies.setups import dedupe_proposals
 
     a = Proposal("trend_following", "A", "BUY", 2000.0, 1990.0, 2015.0, 2030.0, 1.5, 8, score=0.9)
     b = Proposal("momentum", "B", "BUY", 2020.0, 2010.0, 2035.0, 2050.0, 1.5, 8, score=0.8)
@@ -807,7 +809,7 @@ def test_publish_time_regime_is_cache_only():
 
 
 def test_from_signals_carries_the_stored_regime():
-    from app.strategies.reliability import from_signals
+    from app.engines.strategies.reliability import from_signals
 
     class Row:
         state = "tp2"
@@ -823,7 +825,7 @@ def test_from_signals_carries_the_stored_regime():
 
 
 def test_null_regime_stays_unknown_and_is_grouped_as_such():
-    from app.strategies.reliability import from_signals, reliability_report
+    from app.engines.strategies.reliability import from_signals, reliability_report
 
     class Row:
         state = "sl"
@@ -909,7 +911,7 @@ def test_publishing_a_signal_records_the_regime(monkeypatch):
         assert signal.regime == "TRENDING_UP"
 
         # and it survives the round trip into the reliability loader
-        from app.strategies.reliability import from_signals
+        from app.engines.strategies.reliability import from_signals
 
         signal.state = "tp2"
         signal.r_multiple = 1.5
@@ -1092,8 +1094,8 @@ def test_sizing_is_reported_as_unavailable_not_invented_when_specs_are_odd():
 
 def test_range_regime_demands_a_higher_quorum():
     """Inside a range, two readings are noise; the requirement is raised."""
-    from app.strategies.confluence import REGIME_QUORUM, quorum_for
-    from app.strategies.regime import RegimeRead
+    from app.engines.strategies.confluence import REGIME_QUORUM, quorum_for
+    from app.engines.strategies.regime import RegimeRead
 
     trending = RegimeRead(regime="TRENDING_UP", status="OK", atr_value=1.0)
     ranging = RegimeRead(regime="RANGE", status="OK", atr_value=1.0)
@@ -1103,8 +1105,8 @@ def test_range_regime_demands_a_higher_quorum():
 
 
 def test_two_confirmations_do_not_trade_in_a_range():
-    from app.strategies.confluence import resolve
-    from app.strategies.regime import RegimeRead
+    from app.engines.strategies.confluence import resolve
+    from app.engines.strategies.regime import RegimeRead
 
     findings = [
         _finding("trend.ema_stack", "technical.moving_averages", "bullish_trend", "BULLISH"),
@@ -1196,7 +1198,7 @@ def test_orchestrator_reports_the_higher_timeframe_bias():
 
 
 def test_strategy_context_returns_one_shared_verdict():
-    from app.strategies.analysis import strategy_context
+    from app.engines.strategies.analysis import strategy_context
 
     payload = strategy_context(
         "BTCUSDT", "15m", bars=bars(), data_status="LIVE", use_cache=False
@@ -1211,13 +1213,13 @@ def test_strategy_context_returns_one_shared_verdict():
 
 
 def test_strategy_context_is_none_without_bars():
-    from app.strategies.analysis import strategy_context
+    from app.engines.strategies.analysis import strategy_context
 
     assert strategy_context("BTCUSDT", "15m", bars=[], use_cache=False) is None
 
 
 def test_strategy_context_never_raises_when_the_cycle_breaks(monkeypatch):
-    from app.strategies import analysis
+    from app.engines.strategies import analysis
 
     def boom(*args, **kwargs):
         raise RuntimeError("engine explosion")
@@ -1231,7 +1233,7 @@ def test_strategy_context_never_raises_when_the_cycle_breaks(monkeypatch):
 
 
 def test_strategy_context_is_cached_per_closed_bar():
-    from app.strategies.analysis import clear_cache, strategy_context
+    from app.engines.strategies.analysis import clear_cache, strategy_context
 
     clear_cache()
     first = strategy_context("BTCUSDT", "15m", bars=bars(), data_status="LIVE")
@@ -1242,14 +1244,14 @@ def test_strategy_context_is_cached_per_closed_bar():
 
 
 def test_prompt_block_is_empty_without_a_verdict():
-    from app.strategies.analysis import prompt_block
+    from app.engines.strategies.analysis import prompt_block
 
     assert prompt_block(None) == ""
     assert prompt_block({"available": False}) == ""
 
 
 def test_prompt_block_states_regime_and_decision():
-    from app.strategies.analysis import prompt_block, strategy_context
+    from app.engines.strategies.analysis import prompt_block, strategy_context
 
     payload = strategy_context(
         "BTCUSDT", "15m", bars=bars(), data_status="LIVE", use_cache=False
@@ -1261,8 +1263,8 @@ def test_prompt_block_states_regime_and_decision():
 
 
 def test_desk_read_prompt_carries_the_shared_verdict():
+    from app.engines.strategies.analysis import strategy_context
     from app.services import desk_llm
-    from app.strategies.analysis import strategy_context
 
     payload = strategy_context(
         "BTCUSDT", "15m", bars=bars(), data_status="LIVE", use_cache=False

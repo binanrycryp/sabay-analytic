@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.strategies import scan as sweep
+from app.engines.strategies import scan as sweep
 
 BAR = 1_700_000_000_000
 

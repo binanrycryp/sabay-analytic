@@ -931,6 +931,24 @@ _INDICATOR = (
         confirmation="Acceleration, not deceleration.",
         invalidation="Momentum flip through zero.",
     ),
+    _s(
+        id="ind.bbma_reentry",
+        name="BBMA Re-entry / MSB Continuation",
+        category="indicator",
+        status="IMPLEMENTED",
+        detector="bbma.setups",
+        concepts=("volatility_band", "market_structure"),
+        indicators=("bollinger", "ema"),
+        summary="Bollinger-band re-entry after an extreme, or a confirmed market-structure break.",
+        methodology=(
+            "A close outside the band marks the extreme; the first close back inside is "
+            "the re-entry. The MA stack and a momentum candle confirm the MSB variant."
+        ),
+        entry="First close back inside the band, or a close through the broken swing.",
+        confirmation="MA stack agrees and the MSB candle body clears the momentum multiple of ATR.",
+        invalidation="The extreme candle's low (bullish) or high (bearish) is taken out.",
+        risk_notes=("Extremes mark exhaustion, not entries; only the re-entry or the confirmed MSB is actionable.",),
+    ),
 )
 
 # =============================================================================

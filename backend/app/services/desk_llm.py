@@ -30,11 +30,11 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 from app.engines.bootstrap import ENGINE_REGISTRY
-from app.engines.llm.providers import router_from_env
 from app.engines.llm.json_repair import repair_object
+from app.engines.llm.providers import router_from_env
 from app.engines.llm.router import ModelRequest, ModelUnavailableError
 from app.engines.schemas import Candle, MarketData
-from app.services import analysis, candidates, calendar, market, news, sentiment, snapshot
+from app.services import analysis, calendar, candidates, market, news, sentiment, snapshot
 
 AssetClassLiteral = Literal["forex", "metals", "indices", "stocks", "crypto", "commodities"]
 TimeframeLiteral = Literal["1m", "3m", "5m", "15m", "30m", "1h", "2h", "4h", "6h", "8h", "12h", "1d", "1w", "1M"]
@@ -387,7 +387,7 @@ def _strategy_block(
     layer did.
     """
     try:
-        from app.strategies.analysis import strategy_context
+        from app.engines.strategies.analysis import strategy_context
 
         return strategy_context(symbol, timeframe, bars=bars, profile=profile, style=style)
     except Exception:  # pragma: no cover - defensive boundary
@@ -446,7 +446,7 @@ def _prompt(
         f"{decision.get('confidence')}% (score {decision.get('score')}), ATR {decision.get('atr')}.",
     ]
     lines += [f"- {reason}" for reason in (read.get("main_reasons") or [])[:4]]
-    if decision.get("direction") != "NO TRADE":
+    if not analysis.is_refused(decision.get("direction")):
         lines.append(
             f"Desk levels: entry {decision.get('entry')}, stop {decision.get('stop')}, "
             f"TP1 {decision.get('tp1')}, TP2 {decision.get('tp2')} ({decision.get('rr')}:1)."
@@ -456,7 +456,7 @@ def _prompt(
         lines += engines["evidence"][:22]
     else:
         lines.append(f"ENGINE EVIDENCE: unavailable ({engines.get('reason')})")
-    from app.strategies.analysis import prompt_block
+    from app.engines.strategies.analysis import prompt_block
 
     strategy_lines = prompt_block(context.get("strategy"))
     if strategy_lines:
@@ -887,9 +887,9 @@ async def ai_read(
     if payload["side"] != "NO_SETUP" and levels is None:
         payload = {**payload, "side": "NO_SETUP", "gate": "no computable levels for this side"}
         levels = None
-    deterministic_side = (read.get("decision") or {}).get("direction", "NO TRADE")
-    if deterministic_side in ("NO TRADE", "NO_TRADE", "NO_SETUP", None):
-        deterministic_side = "NO_SETUP"
+    deterministic_side = (read.get("decision") or {}).get("direction", analysis.NO_SETUP)
+    if deterministic_side is None or analysis.is_refused(deterministic_side):
+        deterministic_side = analysis.NO_SETUP
     if payload["engine"] == "llm" and panel is None and payload["side"] != deterministic_side:
         payload["gate"] = (
             f"model side {payload['side']} differs from the deterministic {deterministic_side}; "
@@ -1125,12 +1125,20 @@ def _pick_candidate(candidates: list[dict[str, Any]], answer: str) -> dict[str, 
 
 
 def _rank_offline(candidates: list[dict[str, Any]]) -> dict[str, Any]:
-    tradable = [c for c in candidates if c.get("direction") not in (None, "NO TRADE")]
+    tradable = [
+        c
+        for c in candidates
+        if c.get("direction") is not None and not analysis.is_refused(c.get("direction"))
+    ]
     pool = tradable or candidates
     best = max(pool, key=lambda c: abs(float(c.get("score") or 0)))
     return {
         "timeframe": best["timeframe"],
-        "side": "NO_SETUP" if best.get("direction") in (None, "NO TRADE", "NO_TRADE") else best["direction"],
+        "side": (
+            analysis.NO_SETUP
+            if best.get("direction") is None or analysis.is_refused(best.get("direction"))
+            else best["direction"]
+        ),
         "confidence": round(float(best.get("confidence") or 0) / 100.0, 2),
         "why": " ".join((best.get("reasons") or ["Highest absolute score across timeframes."])[:2]),
         "source": "deterministic-score",
@@ -1139,7 +1147,11 @@ def _rank_offline(candidates: list[dict[str, Any]]) -> dict[str, Any]:
 
 def _from_llm(candidates: list[dict[str, Any]], llm: dict[str, Any]) -> dict[str, Any]:
     chosen = next(c for c in candidates if c["timeframe"] == llm["best_timeframe"])
-    deterministic = "NO_SETUP" if chosen.get("direction") in (None, "NO TRADE", "NO_TRADE") else chosen["direction"]
+    deterministic = (
+        analysis.NO_SETUP
+        if chosen.get("direction") is None or analysis.is_refused(chosen.get("direction"))
+        else chosen["direction"]
+    )
     side = llm["side"]
     gate = None
     if side not in SIDES:

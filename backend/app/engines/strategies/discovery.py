@@ -4,7 +4,7 @@ This is the bridge between the analytical engines and the strategy layer:
 
     snapshot ──► detection.scan()  ──► StrategyResult[]  ──► Evidence[]
 
-Each catalogued strategy becomes an :class:`~app.strategies.evidence.Evidence`
+Each catalogued strategy becomes an :class:`~app.engines.strategies.evidence.Evidence`
 record with the shared contract fields. Detector failures are isolated: one engine
 raising cannot remove another engine's evidence, and the failure is reported as an
 ``ERROR`` evidence record rather than disappearing.
@@ -22,12 +22,12 @@ from concurrent.futures import TimeoutError as FuturesTimeout
 from dataclasses import dataclass, field
 from typing import Any
 
-from app.strategies.catalog import get_strategy
-from app.strategies.confluence import family_view
-from app.strategies.detection import ScanResult, StrategyResult, default_runner, scan
-from app.strategies.evidence import Evidence, EvidenceStatus, MarketSnapshot
-from app.strategies.families import family_for_strategy
-from app.strategies.retrieval import Retrieval, retrieve
+from app.engines.strategies.catalog import get_strategy
+from app.engines.strategies.confluence import family_view
+from app.engines.strategies.detection import ScanResult, StrategyResult, default_runner, scan
+from app.engines.strategies.evidence import Evidence, EvidenceStatus, MarketSnapshot
+from app.engines.strategies.families import family_for_strategy
+from app.engines.strategies.retrieval import Retrieval, retrieve
 
 VERSION = "1.0.0"
 

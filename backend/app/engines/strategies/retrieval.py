@@ -11,8 +11,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from app.strategies.catalog import StrategyDef, all_strategies, get_strategy
-from app.strategies.evidence import MarketSnapshot
+from app.engines.strategies.catalog import StrategyDef, all_strategies, get_strategy
+from app.engines.strategies.evidence import MarketSnapshot
 
 VERSION = "1.0.0"
 
@@ -90,7 +90,7 @@ def retrieve(
     strategy_ids: list[str] | None = None,
 ) -> Retrieval:
     """Split the catalog into what applies here and what does not, with reasons."""
-    from app.strategies.families import family_for_strategy
+    from app.engines.strategies.families import family_for_strategy
 
     wanted_families = set(family_ids) if family_ids else None
     wanted_strategies = set(strategy_ids) if strategy_ids else None
