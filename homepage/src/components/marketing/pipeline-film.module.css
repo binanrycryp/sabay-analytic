@@ -397,6 +397,77 @@
   }
 }
 
+/* ── 03 · the analytic ─────────────────────────────────────────── */
+
+/* the lane meters fill from the left, one after another */
+.meter {
+  transform-origin: 0 50%;
+  animation: growMeter 0.7s var(--ease-out) both;
+  animation-delay: var(--d, 0ms);
+}
+
+@keyframes growMeter {
+  from {
+    transform: scaleX(0);
+    opacity: 0.4;
+  }
+  to {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+}
+
+/* the agreement ring draws itself */
+.gauge {
+  animation: gaugeIn 1.1s var(--ease-out) both;
+  animation-delay: 620ms;
+}
+
+@keyframes gaugeIn {
+  from {
+    opacity: 0.35;
+    stroke-width: 9;
+  }
+  to {
+    opacity: 1;
+    stroke-width: 7;
+  }
+}
+
+/* ── 04 · the ticket ──────────────────────────────────────────── */
+
+.halo {
+  animation: haloIn 1.2s ease-out both;
+  animation-delay: 220ms;
+}
+
+@keyframes haloIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.86);
+  }
+  60% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.85;
+    transform: scale(1);
+  }
+}
+
+/* ── chrome ───────────────────────────────────────────────────── */
+
+.spinLoop {
+  display: inline-block;
+  animation: spinLoop 3.4s linear infinite;
+}
+
+@keyframes spinLoop {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 /* ── respect the operating system ──────────────────────────────── */
 
 
@@ -423,6 +494,10 @@
   .tick,
   .stamp,
   .dropIn,
+  .meter,
+  .gauge,
+  .halo,
+  .spinLoop,
   .sheen {
     animation: none !important;
     opacity: 1 !important;

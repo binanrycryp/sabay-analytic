@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
-import { Check, Minus, Pause, Play, RotateCcw } from "lucide-react";
+import { Pause, Play } from "lucide-react";
 
 import { SectionHead } from "@/components/marketing/section-head";
 import css from "./pipeline-film.module.css";
@@ -37,7 +37,7 @@ const STEPS = [
     title: "LLMs working",
     lead: "Four models, one closed candle.",
     body: "Technical, fundamental, sentiment and news analysts read the same bars in parallel and report through one gate. Each returns a bias and the evidence behind it — no model is allowed to invent a price.",
-    detail: "4 models · one gate",
+    detail: "4 models · 1 gate",
   },
   {
     n: "02",
@@ -48,10 +48,10 @@ const STEPS = [
   },
   {
     n: "03",
-    title: "Technical + fundamental",
-    lead: "Two schools, one ruling.",
-    body: "The technical ledger and the fundamental ledger are read side by side, then the engine rules on them: stop band, R:R floor, calendar blackout, risk budget. A failed line is written down and the card is refused.",
-    detail: "2 ledgers · 8 checks",
+    title: "Analytic",
+    lead: "Two lanes, one ruling.",
+    body: "Technical structure and fundamental context are scored side by side, then the engine rules on the pair: stop band, R:R floor, calendar blackout, risk budget. A weak line is written down and the card is refused.",
+    detail: "2 lanes · 6 readings",
   },
   {
     n: "04",
@@ -63,6 +63,7 @@ const STEPS = [
 ] as const;
 
 const TOTAL = STEPS.length * STEP_MS;
+const LOOP_HOLD_MS = 1500;
 
 const MODELS = [
   { name: "Technical", reads: "candles · structure · ICT", tag: "BULLISH", tone: "bull" },
@@ -451,104 +452,198 @@ function SceneChart() {
   );
 }
 
-/* ── 03 · the two-school ledger ─────────────────────────────────── */
+/* ── 03 · the analytic ─────────────────────────────────────────── */
 
-function SceneLedger() {
-  const groups = [
-    { key: "technical", label: "technical", rows: CHECKS.filter((c) => c.side === "technical") },
-    { key: "fundamental", label: "fundamental", rows: CHECKS.filter((c) => c.side === "fundamental") },
-  ] as const;
+const LANES = [
+  {
+    name: "technical",
+    tone: "var(--accent)",
+    rows: [
+      { label: "structure", strength: 92, ok: true },
+      { label: "liquidity", strength: 78, ok: true },
+      { label: "ema stack", strength: 66, ok: true },
+    ],
+  },
+  {
+    name: "fundamental",
+    tone: "var(--info)",
+    rows: [
+      { label: "calendar", strength: 88, ok: true },
+      { label: "dollar index", strength: 71, ok: true },
+      { label: "sentiment", strength: 44, ok: false },
+    ],
+  },
+] as const;
 
+const GAUGE_R = 34;
+const GAUGE_C = 2 * Math.PI * GAUGE_R;
+const AGREEMENT = 0.78;
+
+function SceneAnalytic() {
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2.5">
-      <div className="grid min-h-0 flex-1 gap-2.5 sm:grid-cols-2 sm:gap-4">
-        {groups.map((group, gi) => (
-          <div key={group.key} className="min-w-0">
-            <p
-              className={`${css.fadeIn} flex items-center gap-1.5 font-mono text-[9.5px] tracking-[0.16em] text-[var(--text-5)] uppercase`}
-              style={d(gi * 90)}
-            >
-              <span aria-hidden className="h-px w-3 bg-[var(--line-3)]" />
-              {group.label}
-            </p>
-            <ul className="mt-1.5 flex h-full flex-col justify-between gap-1 pb-1">
-              {group.rows.map((row, i) => (
-                <li
-                  key={row.label}
-                  className={`${css.anim} flex flex-1 items-start gap-2 border-b border-dotted border-[var(--line-2)] pb-1.5`}
-                  style={d(240 + (gi * 3 + i) * 170)}
-                >
-                  <span
-                    aria-hidden
-                    className={`${css.tick} mt-[2px] grid h-3.5 w-3.5 shrink-0 place-items-center rounded-sm border ${
-                      row.ok
-                        ? "border-[var(--bull)]/45 bg-[var(--bull-soft)] text-[var(--bull)]"
-                        : "border-[var(--line-3)] bg-[rgba(var(--overlay-rgb),0.06)] text-[var(--text-6)]"
-                    }`}
-                    style={d(320 + (gi * 3 + i) * 170)}
-                  >
-                    {row.ok ? <Check size={9} strokeWidth={3.4} /> : <Minus size={9} strokeWidth={3.4} />}
-                  </span>
-                  <span
-                    className={`text-[11.5px] leading-[1.45] ${row.ok ? "text-[var(--text-3)]" : "text-[var(--text-6)]"}`}
-                  >
-                    {row.label}
-                  </span>
-                </li>
-              ))}
-            </ul>
+      <div className="grid min-h-0 flex-1 gap-3 sm:grid-cols-[1fr_auto] sm:gap-4">
+        {/* the two lanes that feed the ruling */}
+        <div className="grid min-w-0 grid-cols-2 gap-3 sm:gap-5">
+          {LANES.map((lane, li) => (
+            <div key={lane.name} className="flex min-w-0 flex-col">
+              <p
+                className={`${css.fadeIn} flex items-center gap-1.5 font-mono text-[9.5px] tracking-[0.16em] text-[var(--text-5)] uppercase`}
+                style={d(li * 90)}
+              >
+                <span aria-hidden className="h-px w-3" style={{ background: lane.tone }} />
+                {lane.name}
+              </p>
+              <ul className="mt-2 flex flex-1 flex-col justify-between gap-2">
+                {lane.rows.map((row, i) => (
+                  <li key={row.label} className={`${css.anim} min-w-0`} style={d(220 + (li * 3 + i) * 130)}>
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span
+                        className={`truncate text-[11.5px] ${row.ok ? "text-[var(--text-3)]" : "text-[var(--text-6)]"}`}
+                      >
+                        {row.label}
+                      </span>
+                      <span className="flex items-baseline gap-1.5">
+                        {!row.ok ? (
+                          <span className="rounded border border-[var(--line-2)] px-1 font-mono text-[8px] tracking-[0.06em] text-[var(--text-6)] uppercase">
+                            noted
+                          </span>
+                        ) : null}
+                        <span
+                          className={`font-mono text-[9.5px] tabular-nums ${
+                            row.ok ? "text-[var(--text-5)]" : "text-[var(--text-6)]"
+                          }`}
+                        >
+                          {row.strength}
+                        </span>
+                      </span>
+                    </div>
+                    <span
+                      aria-hidden
+                      className="relative mt-1 block h-1.5 overflow-hidden rounded-full bg-[rgba(var(--overlay-rgb),0.12)]"
+                    >
+                      <span
+                        className={`${css.meter} block h-full rounded-full`}
+                        style={{
+                          width: `${row.strength}%`,
+                          background: row.ok
+                            ? `linear-gradient(90deg, ${lane.tone}, rgba(var(--overlay-rgb),0.25))`
+                            : "var(--line-3)",
+                        }}
+                      />
+                      {/* the 50 line: below it a reading is context, not a signal */}
+                      <span className="absolute inset-y-0 left-1/2 w-px bg-[var(--text-6)] opacity-45" />
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+
+        {/* the ruling: how much the two lanes agree, and the gate's verdict */}
+        <div className="flex items-center justify-center gap-4 rounded-xl border border-[var(--line-1)] bg-[rgba(var(--overlay-rgb),0.03)] px-4 py-3 sm:w-[152px] sm:flex-col sm:gap-2 sm:self-stretch sm:px-3">
+          <div className="relative grid h-[84px] w-[84px] shrink-0 place-items-center">
+            <svg viewBox="0 0 96 96" className="absolute inset-0 h-full w-full -rotate-90" aria-hidden>
+              <circle cx="48" cy="48" r={GAUGE_R} fill="none" stroke="var(--line-2)" strokeWidth="8" />
+              <circle
+                className={css.gauge}
+                cx="48"
+                cy="48"
+                r={GAUGE_R}
+                fill="none"
+                stroke="var(--bull)"
+                strokeWidth="8"
+                strokeLinecap="round"
+                strokeDasharray={GAUGE_C}
+                strokeDashoffset={GAUGE_C * (1 - AGREEMENT)}
+              />
+            </svg>
+            <span className="relative font-mono text-[17px] leading-none font-bold tabular-nums text-[var(--text-1)]">
+              78<span className="text-[10px] text-[var(--text-5)]">%</span>
+            </span>
           </div>
-        ))}
+
+          <span className="-mt-1 font-mono text-[9px] tracking-[0.14em] text-[var(--text-5)] uppercase">
+            agreement
+          </span>
+
+          <div className="flex flex-col items-center gap-1.5">
+            <span
+              className={`${css.stamp} rounded border-2 border-[var(--bull)]/60 bg-[var(--bull-soft)] px-2.5 py-[3px] font-mono text-[11.5px] font-bold tracking-[0.14em] text-[var(--bull)] uppercase shadow-[0_6px_18px_-10px_rgba(14,203,129,0.8)]`}
+              style={d(1240)}
+            >
+              pass
+            </span>
+            <p className="text-center font-mono text-[8.5px] leading-[1.7] tracking-[0.04em] text-[var(--text-5)] uppercase">
+              stop 9.5 · band
+              <br />
+              r:r 1:2.4
+              <br />
+              no blackout
+            </p>
+          </div>
+        </div>
       </div>
 
-      {/* the ruling */}
-      <div className={`${css.fadeIn} flex flex-wrap items-center gap-2 border-t border-[var(--line-2)] pt-2`} style={d(1260)}>
-        <span className="font-mono text-[10px] tracking-[0.12em] text-[var(--text-5)] uppercase">engine</span>
-        <span
-          className={`${css.stamp} rounded border border-[var(--bull)]/55 bg-[var(--bull-soft)] px-2.5 py-[2px] font-mono text-[10.5px] font-bold tracking-[0.12em] text-[var(--bull)] uppercase`}
-          style={d(1420)}
-        >
-          pass
-        </span>
-        <span className="font-mono text-[10px] tracking-[0.06em] text-[var(--text-4)]">stop 9.5 · in band</span>
-        <span className="font-mono text-[10px] tracking-[0.06em] text-[var(--text-4)]">r:r 1:2.4</span>
-        <span className="font-mono text-[10px] tracking-[0.06em] text-[var(--text-4)]">no blackout</span>
-      </div>
+      {/* what the engine did with the two lanes */}
+      <p
+        className={`${css.fadeIn} flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-[var(--line-1)] pt-2 font-mono text-[9.5px] tracking-[0.05em] text-[var(--text-5)] uppercase`}
+        style={d(1420)}
+      >
+        <span>2 lanes in</span>
+        <span aria-hidden className="text-[var(--line-3)]">→</span>
+        <span className="text-[var(--accent)]">8 engine rules applied</span>
+        <span aria-hidden className="text-[var(--line-3)]">→</span>
+        <span className="text-[var(--bull)]">1 ruling</span>
+        <span className="ml-auto text-[var(--text-6)]">weak line kept, never averaged</span>
+      </p>
     </div>
   );
 }
 
 /* ── 04 · the ticket ────────────────────────────────────────────── */
 
+const LEVEL_ROWS = [
+  { label: "entry", value: "3,731.90", tone: "var(--accent)" },
+  { label: "stop", value: "3,722.40", tone: "var(--bear)" },
+  { label: "tp 1", value: "3,744.60", tone: "var(--bull)" },
+  { label: "tp 2", value: "3,751.60", tone: "var(--bull)" },
+];
+
 function SceneTicket() {
   return (
-    <div className="flex min-h-0 flex-1 flex-col justify-center gap-3">
-      <div
-        className={`${css.dropIn} overflow-hidden rounded-xl border border-[var(--bull)]/35 bg-[var(--bull-soft)]`}
-      >
-        <div className="flex flex-wrap items-center gap-2.5 border-b border-[var(--bull)]/20 px-4 py-2.5">
+    <div className="relative flex min-h-0 flex-1 flex-col items-center justify-center gap-3">
+      {/* the glow the card sits in */}
+      <span
+        aria-hidden
+        className={`${css.halo} pointer-events-none absolute h-[190px] w-[80%] rounded-full bg-[var(--bull)]/15 blur-3xl`}
+      />
+
+      <div className={`${css.dropIn} relative w-full max-w-[540px] overflow-hidden rounded-2xl border border-[var(--bull)]/40 bg-[var(--surface-0)] shadow-[0_24px_60px_-30px_rgba(14,203,129,0.45)]`}>
+        {/* header */}
+        <div className="flex items-center gap-2.5 bg-[var(--bull-soft)] px-4 py-2.5">
           <span
-            className={`${css.popIn} rounded border border-[var(--bull)]/50 bg-[var(--bull-soft)] px-2.5 py-[2px] font-mono text-[12px] font-bold tracking-[0.12em] text-[var(--bull)]`}
+            className={`${css.popIn} inline-flex items-center gap-1 rounded-md border border-[var(--bull)]/60 bg-[var(--bull)]/20 px-2 py-[2px] font-mono text-[12px] font-bold tracking-[0.12em] text-[var(--bull)]`}
             style={d(160)}
           >
             ▲ BUY
           </span>
           <span className="font-mono text-[11px] text-[var(--text-4)]">XAUUSD · 15m</span>
-          <span
-            className={`${css.fadeIn} ml-auto font-mono text-[10px] tracking-[0.1em] text-[var(--text-6)] uppercase`}
-            style={d(300)}
-          >
-            confidence 78%
+          <span className="ml-auto inline-flex items-center gap-1.5 font-mono text-[9.5px] tracking-[0.08em] text-[var(--text-5)] uppercase">
+            <span aria-hidden className="h-1 w-1 rounded-full bg-[var(--bull)]" />
+            78% · 3 of 4
           </span>
         </div>
 
-        <dl className="grid grid-cols-2 gap-px bg-[var(--bull)]/[0.13] sm:grid-cols-4">
-          {LEVELS.map((level, i) => (
-            <div key={level.label} className="bg-[var(--surface-0)] px-3 py-2.5">
+        {/* levels */}
+        <dl className="grid grid-cols-2 gap-px bg-[var(--line-1)]">
+          {LEVEL_ROWS.map((level, i) => (
+            <div key={level.label} className="bg-[var(--surface-0)] px-3.5 py-2">
               <dt className="font-mono text-[9px] tracking-[0.1em] text-[var(--text-6)] uppercase">{level.label}</dt>
               <dd
-                className={`${css.anim} font-mono text-[12.5px] font-semibold tabular-nums text-[var(--text-1)]`}
-                style={d(620 + i * 130)}
+                className={`${css.anim} font-mono text-[13px] font-semibold tabular-nums`}
+                style={{ ...d(520 + i * 120), color: level.tone }}
               >
                 {level.value}
               </dd>
@@ -556,45 +651,70 @@ function SceneTicket() {
           ))}
         </dl>
 
-        {/* the path the plan expects, so the card is not just four numbers */}
-        <div className="border-t border-[var(--bull)]/20 px-4 pt-2">
-          <svg
-            viewBox="0 0 320 34"
-            preserveAspectRatio="none"
-            className={`${css.fadeIn} h-[34px] w-full`}
-            style={d(900)}
-            role="img"
-            aria-label="Illustrative path from entry to the second target"
-          >
+        {/* the path the plan expects, with the levels drawn on it */}
+        <div className="px-3.5 pt-2.5">
+          <svg viewBox="0 0 340 54" preserveAspectRatio="none" className={`${css.fadeIn} h-[54px] w-full`} style={d(880)} aria-hidden>
+            {[
+              { y: 46, label: "stop", tone: "var(--bear)" },
+              { y: 30, label: "entry", tone: "var(--accent)" },
+              { y: 8, label: "tp 2", tone: "var(--bull)" },
+            ].map((level) => (
+              <g key={level.label}>
+                <line
+                  x1="0"
+                  x2="296"
+                  y1={level.y}
+                  y2={level.y}
+                  stroke={level.tone}
+                  strokeWidth="0.8"
+                  strokeDasharray="3 4"
+                  opacity="0.45"
+                />
+                <text
+                  x="300"
+                  y={level.y + 2.6}
+                  fill={level.tone}
+                  fontSize="8"
+                  fontFamily="var(--font-mono)"
+                  letterSpacing="0.4"
+                >
+                  {level.label}
+                </text>
+              </g>
+            ))}
             <path
               className={css.drawLine}
-              d="M2 28 C 60 26, 80 18, 120 17 S 190 14, 230 9 S 285 5, 316 4"
+              d="M2 30 C 60 29, 86 20, 126 17 S 196 12, 236 7 S 278 5, 294 4"
               fill="none"
               stroke="var(--bull)"
-              strokeWidth="1.6"
+              strokeWidth="1.8"
               strokeLinecap="round"
             />
-            <circle cx="2" cy="28" r="2.6" fill="var(--accent)" />
-            <circle cx="316" cy="4" r="2.6" fill="var(--bull)" />
+            <circle cx="2" cy="30" r="3" fill="var(--accent)" />
+            <circle cx="294" cy="4" r="3" fill="var(--bull)" />
           </svg>
         </div>
 
-        <div className="flex items-center gap-2 px-4 py-2.5">
+        {/* risk line */}
+        <div className="flex items-center gap-2 px-3.5 py-2.5">
           <span className="font-mono text-[9px] tracking-[0.1em] text-[var(--text-6)] uppercase">risk</span>
           <span aria-hidden className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-[rgba(var(--overlay-rgb),0.12)]">
-            <span className={`${css.growWidth} absolute inset-y-0 left-0 w-[34%] rounded-full bg-[var(--bear)]`} style={d(1040)} />
+            <span className={`${css.growWidth} absolute inset-y-0 left-0 w-[34%] rounded-full bg-[var(--bear)]`} style={d(1000)} />
             <span
               className={`${css.growWidth} absolute inset-y-0 left-[34%] w-[66%] rounded-full bg-[var(--bull)]`}
-              style={d(1140)}
+              style={d(1100)}
             />
           </span>
-          <span className="font-mono text-[10px] tabular-nums text-[var(--text-4)]">1 : 2.4</span>
+          <span className="font-mono text-[10px] tabular-nums text-[var(--text-3)]">1 : 2.4</span>
+          <span className="rounded border border-[var(--line-2)] px-1.5 py-[1px] font-mono text-[9px] tracking-[0.06em] text-[var(--text-5)] uppercase">
+            risked 0.5r
+          </span>
         </div>
       </div>
 
       <p
-        className={`${css.fadeIn} text-center font-mono text-[10px] tracking-[0.08em] text-[var(--text-6)] uppercase`}
-        style={d(1420)}
+        className={`${css.fadeIn} text-center font-mono text-[9.5px] tracking-[0.08em] text-[var(--text-6)] uppercase`}
+        style={d(1360)}
       >
         no order placed · the desk ends where your decision begins
       </p>
@@ -602,7 +722,7 @@ function SceneTicket() {
   );
 }
 
-const SCENES = [SceneModels, SceneChart, SceneLedger, SceneTicket];
+const SCENES = [SceneModels, SceneChart, SceneAnalytic, SceneTicket];
 
 /* ── the film ───────────────────────────────────────────────────── */
 
@@ -621,6 +741,7 @@ export function PipelineFilm() {
   // timer running that drags the film towards its end.
   const filmMs = useRef(0); // film time at the anchor
   const anchor = useRef(0); // performance.now() at the anchor
+  const holdAt = useRef(0); // when the film last reached its end (loop hold)
   const running = useRef(false);
   const reducedMotion = useRef(false);
 
@@ -629,24 +750,31 @@ export function PipelineFilm() {
     [],
   );
 
-  const finished = elapsed >= TOTAL;
   const step = Math.min(STEPS.length - 1, Math.floor(elapsed / STEP_MS));
 
   useEffect(() => {
     reducedMotion.current = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   }, []);
 
-  // one interval, mounted once
+  // one interval, mounted once. The film loops: it holds the last frame for a
+  // moment, then starts over, for as long as the plate is on screen.
   useEffect(() => {
     const id = window.setInterval(() => {
       if (!running.current) return;
-      const next = Math.min(TOTAL, filmMs.current + (performance.now() - anchor.current));
-      setElapsed(next);
+      const next = filmMs.current + (performance.now() - anchor.current);
       if (next >= TOTAL) {
-        filmMs.current = TOTAL;
-        running.current = false;
-        setPlaying(false);
+        if (holdAt.current === 0) holdAt.current = performance.now();
+        if (performance.now() - holdAt.current >= LOOP_HOLD_MS) {
+          holdAt.current = 0;
+          filmMs.current = 0;
+          anchor.current = performance.now();
+          setElapsed(0);
+          return;
+        }
+        setElapsed(TOTAL);
+        return;
       }
+      setElapsed(next);
     }, 60);
     return () => window.clearInterval(id);
   }, []);
@@ -676,29 +804,31 @@ export function PipelineFilm() {
   // resumes it from that point.
   const jumpTo = useCallback((index: number) => {
     const target = Math.min(TOTAL - 1, index * STEP_MS + 10);
+    holdAt.current = 0;
     filmMs.current = target;
     anchor.current = performance.now();
-    running.current = false;
     setElapsed(target);
-    setPlaying(false);
+    running.current = !reducedMotion.current;
+    setPlaying(running.current);
   }, []);
 
   const toggle = useCallback(() => {
-    if (currentMs() >= TOTAL) {
-      // replay from the top
-      filmMs.current = 0;
-      anchor.current = performance.now();
-      running.current = true;
-      setElapsed(0);
-      setPlaying(true);
-      return;
-    }
     if (running.current) {
       const now = currentMs();
       filmMs.current = now;
       running.current = false;
       setElapsed(now);
       setPlaying(false);
+      return;
+    }
+    if (currentMs() >= TOTAL) {
+      // paused on the loop hold: resume from the top
+      holdAt.current = 0;
+      filmMs.current = 0;
+      anchor.current = performance.now();
+      running.current = true;
+      setElapsed(0);
+      setPlaying(true);
       return;
     }
     anchor.current = performance.now();
@@ -766,7 +896,10 @@ export function PipelineFilm() {
                 } ${playing ? css.pulse : ""}`}
               />
               <span className={playing ? "text-[var(--text-3)]" : "text-[var(--text-6)]"}>
-                {finished ? "ready" : playing ? "playing" : elapsed > 0 ? "paused" : "queued"}
+                {playing ? "playing" : elapsed > 0 ? "paused" : "queued"}
+              </span>
+              <span aria-hidden className={`text-[var(--text-6)] ${playing ? css.spinLoop : ""}`}>
+                ↻
               </span>
               <span className="tabular-nums text-[var(--text-6)]">
                 {clock(elapsed)} / {clock(TOTAL)}
@@ -792,7 +925,7 @@ export function PipelineFilm() {
                     >
                       <span className="flex items-center gap-2.5">
                         <span
-                          className={`grid h-6 w-6 shrink-0 place-items-center rounded-full border font-mono text-[10.5px] tabular-nums transition-colors ${
+                          className={`grid h-7 w-7 shrink-0 place-items-center rounded-full border font-mono text-[11px] font-semibold tabular-nums transition-colors ${
                             active
                               ? "border-[var(--accent)]/50 bg-[var(--accent-soft)] text-[var(--accent)]"
                               : chapter.state === "done"
@@ -800,9 +933,16 @@ export function PipelineFilm() {
                                 : "border-[var(--line-2)] text-[var(--text-6)]"
                           }`}
                         >
-                          {item.n}
+                          {index + 1}
                         </span>
                         <span className="min-w-0">
+                          <span
+                            className={`block font-mono text-[8.5px] tracking-[0.14em] uppercase ${
+                              active ? "text-[var(--accent)]" : "text-[var(--text-6)]"
+                            }`}
+                          >
+                            step {index + 1}
+                          </span>
                           <span
                             className={`block truncate text-[13.5px] font-semibold ${
                               active ? "text-[var(--text-1)]" : "text-[var(--text-3)]"
@@ -829,7 +969,7 @@ export function PipelineFilm() {
 
               <p className="mt-auto flex items-start gap-1.5 border-t border-[var(--line-1)] px-2.5 pt-3 font-mono text-[10px] leading-[1.6] tracking-[0.04em] text-[var(--text-5)] uppercase">
                 <span aria-hidden className="text-[var(--accent)]">▸</span>
-                plays once on screen · click a chapter to jump
+loops while on screen · click a step to jump
               </p>
             </ol>
 
@@ -859,11 +999,11 @@ export function PipelineFilm() {
             <button
               type="button"
               onClick={toggle}
-              aria-label={finished ? "Replay the pipeline" : playing ? "Pause the pipeline" : "Play the pipeline"}
+              aria-label={playing ? "Pause the pipeline" : "Play the pipeline"}
               className="inline-flex items-center gap-2 rounded-xl border border-[var(--accent)]/40 bg-[var(--accent-soft)] px-3.5 py-2 text-[13px] font-semibold text-[var(--accent)] transition-colors hover:border-[var(--accent)]/70 hover:bg-[var(--accent)]/[0.18]"
             >
-              {finished ? <RotateCcw size={13} aria-hidden /> : playing ? <Pause size={13} aria-hidden /> : <Play size={13} aria-hidden />}
-              {finished ? "Replay" : playing ? "Pause" : "Play"}
+              {playing ? <Pause size={13} aria-hidden /> : <Play size={13} aria-hidden />}
+              {playing ? "Pause" : "Play"}
             </button>
 
             <span className="font-mono text-[10.5px] tracking-[0.1em] text-[var(--text-6)] uppercase">
