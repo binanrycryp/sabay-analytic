@@ -10,18 +10,23 @@ import css from "./pipeline-film.module.css";
 /**
  * The pipeline, played like a short film.
  *
- * Four chapters, ~2.6s each, on a plate that looks like the desk: models read,
- * the chart is drawn, the engine ticks its checks, and the signal drops. The
- * timeline is one number (`elapsed`), so scrubbing, the chapter bars and the
- * scene that is on screen can never disagree.
+ * Four chapters, ~2.6s each, on a plate that looks like the desk: the model
+ * panel reads, the chart is scanned, the engine rules on the two schools, and
+ * the signal drops. The timeline is one number (`elapsed`), so scrubbing, the
+ * chapter bars and the scene on screen can never disagree.
+ *
+ * Each chapter has its own visual language on purpose:
+ *   01 a network  — four models wired into one decision gate (flow, pulses)
+ *   02 a chart    — real OHLC candles, a scanning beam, structure drawn on top
+ *   03 a ledger   — technical vs fundamental, ruled rows and a gate stamp
+ *   04 a ticket   — the card that leaves the desk
  *
  * Rules kept from the rest of the page:
- *   - it is CSS motion over React state, no animation library;
- *   - autoplay happens once, when the plate is actually on screen;
- *   - `prefers-reduced-motion` shows every scene in its finished state and
- *     never starts the clock;
+ *   - CSS motion over React state, no animation library;
+ *   - autoplay once, only when the plate is actually on screen;
+ *   - `prefers-reduced-motion` shows every scene finished and never starts;
  *   - every colour is a theme token, so light mode needs no extra rules;
- *   - the numbers are an illustrative example and the plate says so.
+ *   - the numbers are illustrative and the plate says so.
  */
 
 const STEP_MS = 2600;
@@ -31,22 +36,22 @@ const STEPS = [
     n: "01",
     title: "LLMs working",
     lead: "Four models, one closed candle.",
-    body: "Technical, fundamental, sentiment and news analysts read the same bars in parallel. Each returns a bias and the evidence behind it — no model is allowed to invent a price.",
-    detail: "4 analysts · parallel",
+    body: "Technical, fundamental, sentiment and news analysts read the same bars in parallel and report through one gate. Each returns a bias and the evidence behind it — no model is allowed to invent a price.",
+    detail: "4 models · one gate",
   },
   {
     n: "02",
     title: "Reading the chart",
     lead: "Structure decides the side.",
-    body: "Higher-timeframe direction, swings, sweeps and equal highs are measured on the live feed. A setup that argues with the bias is refused, never averaged.",
-    detail: "structure · liquidity · atr",
+    body: "The candle series is scanned for the higher-timeframe direction, the swing that holds and the sweep that failed. A setup that argues with the bias is refused, never averaged.",
+    detail: "ohlc · structure · atr",
   },
   {
     n: "03",
     title: "Technical + fundamental",
-    lead: "The engine has the last word.",
-    body: "The reports are checked against the deterministic rules: stop band, R:R floor, calendar blackout, risk budget. A failed check is written down and the card is refused.",
-    detail: "8 checks · r:r 1:1.35",
+    lead: "Two schools, one ruling.",
+    body: "The technical ledger and the fundamental ledger are read side by side, then the engine rules on them: stop band, R:R floor, calendar blackout, risk budget. A failed line is written down and the card is refused.",
+    detail: "2 ledgers · 8 checks",
   },
   {
     n: "04",
@@ -59,11 +64,11 @@ const STEPS = [
 
 const TOTAL = STEPS.length * STEP_MS;
 
-const PANEL = [
-  { name: "Technical", tag: "BULLISH", tone: "bull" },
-  { name: "Fundamental", tag: "NEUTRAL", tone: "flat" },
-  { name: "Sentiment", tag: "BEARISH", tone: "bear" },
-  { name: "News", tag: "NEUTRAL", tone: "flat" },
+const MODELS = [
+  { name: "Technical", reads: "candles · structure · ICT", tag: "BULLISH", tone: "bull" },
+  { name: "Fundamental", reads: "calendar · macro", tag: "NEUTRAL", tone: "flat" },
+  { name: "Sentiment", reads: "fear & greed · flow", tag: "BEARISH", tone: "bear" },
+  { name: "News", reads: "RSS · scheduled events", tag: "NEUTRAL", tone: "flat" },
 ] as const;
 
 const TONE: Record<string, string> = {
@@ -72,10 +77,44 @@ const TONE: Record<string, string> = {
   flat: "text-[var(--text-4)] border-[var(--line-2)] bg-[rgba(var(--overlay-rgb),0.05)]",
 };
 
+/**
+ * OHLC for the chart chapter.
+ *
+ * Generated from a fixed seed rather than hand-typed, so the series looks like a
+ * real 15m tape (a drift, a dip, a sweep, a rally) and is still identical on the
+ * server and in the browser. It is a made-up series and the plate says so.
+ */
+function makeSeries(count: number, seed: number) {
+  let state = seed;
+  const rnd = () => {
+    state = (state * 1664525 + 1013904223) % 4294967296;
+    return state / 4294967296;
+  };
+  const out: { o: number; h: number; l: number; c: number }[] = [];
+  let price = 3719.4;
+  for (let i = 0; i < count; i += 1) {
+    const drift = i < 5 ? 0.9 : i < 9 ? -1.35 : i < 10 ? -2.2 : 1.6;
+    const open = price;
+    const close = open + drift + (rnd() - 0.5) * 2.6;
+    const high = Math.max(open, close) + rnd() * 1.5;
+    const low = Math.min(open, close) - rnd() * 1.5;
+    out.push({ o: open, h: high, l: low, c: close });
+    price = close;
+  }
+  return out;
+}
+
+const CANDLES = makeSeries(26, 20261214);
+const RAW_LOW = Math.min(...CANDLES.map((c) => c.l));
+const RAW_HIGH = Math.max(...CANDLES.map((c) => c.h));
+const LAST_CLOSE = CANDLES[CANDLES.length - 1].c;
+
 const CHECKS = [
-  { side: "technical", label: "Break + retest holding above mid-range", ok: true },
+  { side: "technical", label: "Break and retest held above the mid-range", ok: true },
   { side: "technical", label: "Liquidity sweep at 3,728 absorbed", ok: true },
+  { side: "technical", label: "EMA stack aligned with the 4h bias", ok: true },
   { side: "fundamental", label: "No top-tier release inside the window", ok: true },
+  { side: "fundamental", label: "DXY momentum cooling into the open", ok: true },
   { side: "fundamental", label: "Sentiment crowded — noted, not vetoed", ok: false },
 ] as const;
 
@@ -88,160 +127,416 @@ const LEVELS = [
 
 const d = (ms: number) => ({ "--d": `${ms}ms` }) as CSSProperties;
 
-/* ── scenes ─────────────────────────────────────────────────────── */
+/* ── 01 · the model network ─────────────────────────────────────── */
 
-function ScenePanel() {
+function SceneModels() {
   return (
-    <div className="flex min-h-0 flex-1 flex-col justify-between gap-4">
-      <div className="grid flex-1 grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-2.5">
-        {PANEL.map((agent, i) => (
-          <div
-            key={agent.name}
-            className={`${css.anim} flex min-h-[112px] flex-col justify-between rounded-xl border border-[var(--line-1)] bg-[rgba(var(--overlay-rgb),0.035)] p-3.5`}
-            style={d(i * 110)}
-          >
-            <p className="text-[12.5px] font-semibold text-[var(--text-2)]">{agent.name}</p>
-            <p className="font-mono text-[9px] tracking-[0.08em] text-[var(--text-6)] uppercase">reading h1 · m15</p>
-            <div className={`${css.readBar} mt-2`} style={d(180 + i * 110)} />
-            <span
-              className={`${css.popIn} mt-2 inline-block rounded border px-1.5 py-[1px] font-mono text-[10px] font-semibold tracking-[0.08em] ${TONE[agent.tone]}`}
-              style={d(640 + i * 110)}
+    <div className="flex min-h-0 flex-1 flex-col gap-3">
+      <div className="flex min-h-0 flex-1 items-stretch gap-3 sm:gap-4">
+        {/* the four models, wired out */}
+        <ul className="flex min-w-0 flex-1 flex-col justify-between gap-1.5">
+          {MODELS.map((model, i) => (
+            <li
+              key={model.name}
+              className={`${css.anim} flex items-center gap-2.5 rounded-lg border border-[var(--line-1)] bg-[rgba(var(--overlay-rgb),0.035)] px-2.5 py-2`}
+              style={d(i * 120)}
             >
-              {agent.tag}
+              <span className="min-w-0 flex-1">
+                <span className="flex items-baseline gap-2">
+                  <span className="truncate text-[12.5px] font-semibold text-[var(--text-2)]">{model.name}</span>
+                  <span className="truncate font-mono text-[9px] tracking-[0.04em] text-[var(--text-4)]">
+                    {model.reads}
+                  </span>
+                </span>
+                <span className={`${css.readBar} mt-1.5`} style={d(240 + i * 120)} />
+              </span>
+              <span
+                className={`${css.popIn} shrink-0 rounded border px-1.5 py-[1px] font-mono text-[9.5px] font-semibold tracking-[0.08em] ${TONE[model.tone]}`}
+                style={d(700 + i * 120)}
+              >
+                {model.tag}
+              </span>
+            </li>
+          ))}
+        </ul>
+
+        {/* wires: pulses travel from each model into the gate */}
+        <div aria-hidden className="hidden w-16 shrink-0 flex-col justify-between py-1 sm:flex">
+          {MODELS.map((model, i) => (
+            <span key={model.name} className="relative h-[2px] w-full rounded-full bg-[var(--line-2)]">
+              <span
+                className={`${css.pulseDot} absolute top-1/2 h-[5px] w-[5px] -translate-y-1/2 rounded-full bg-[var(--accent)] shadow-[0_0_8px_1px_rgba(var(--accent-rgb,240,185,11),0.55)]`}
+                style={d(320 + i * 120)}
+              />
             </span>
-          </div>
-        ))}
+          ))}
+        </div>
+
+        {/* the gate */}
+        <div
+          className={`${css.anim} relative flex w-[138px] shrink-0 flex-col items-center justify-center gap-1.5 rounded-xl border border-[var(--accent)]/30 bg-[var(--accent-soft)] px-2 text-center sm:w-[150px]`}
+          style={d(140)}
+        >
+          <span className={`${css.ring} absolute h-14 w-14 rounded-full border border-[var(--accent)]/35`} />
+          <span className="relative grid h-11 w-11 place-items-center rounded-full border border-[var(--accent)]/50 bg-[var(--surface-0)]">
+            <span className="font-mono text-[13px] font-bold text-[var(--accent)]">4→1</span>
+          </span>
+          <span className="relative font-mono text-[9.5px] leading-[1.4] tracking-[0.06em] text-[var(--accent)] uppercase">
+            decision gate
+          </span>
+        </div>
       </div>
 
-      <div className={`${css.fadeIn} flex items-center gap-3`} style={d(1240)}>
-        <span className="font-mono text-[10.5px] tracking-[0.1em] text-[var(--text-6)] uppercase">
-          4 reports in
+      <div className={`${css.fadeIn} flex items-center gap-2`} style={d(1300)}>
+        <span className="inline-flex items-center gap-1.5 rounded border border-[var(--line-2)] bg-[rgba(var(--overlay-rgb),0.04)] px-2 py-[2px] font-mono text-[9.5px] tracking-[0.06em] text-[var(--text-5)] uppercase">
+          <span className={`${css.blink} h-1 w-1 rounded-full bg-[var(--accent)]`} />
+          reading closed bars
         </span>
-        <span aria-hidden className={`${css.growRight} h-px flex-1 bg-[var(--line-2)]`} style={d(1300)} />
-        <span className="rounded border border-[var(--accent)]/35 bg-[var(--accent-soft)] px-2 py-[2px] font-mono text-[10.5px] font-semibold tracking-[0.08em] text-[var(--accent)]">
-          1 decision
+        <span className="font-mono text-[9.5px] tracking-[0.06em] text-[var(--text-5)] uppercase">
+          parallel · no model writes a price
         </span>
       </div>
     </div>
   );
 }
 
+/* ── 02 · the candle chart ──────────────────────────────────────── */
+
+const VB_W = 500;
+const VB_H = 196;
+const PAD_L = 8;
+const PAD_R = 64;
+const PAD_T = 10;
+const PAD_B = 26;
+const PLOT_W = VB_W - PAD_L - PAD_R;
+const PLOT_H = VB_H - PAD_T - PAD_B;
+const PRICE_MIN = Math.floor(RAW_LOW - 2.5);
+const PRICE_MAX = Math.ceil(RAW_HIGH + 3.5);
+const SLOT = PLOT_W / CANDLES.length;
+const BODY_W = Math.max(5, SLOT * 0.52);
+
+const priceY = (price: number) => PAD_T + ((PRICE_MAX - price) / (PRICE_MAX - PRICE_MIN)) * PLOT_H;
+const slotX = (index: number) => PAD_L + index * SLOT + SLOT / 2;
+
+/** four gridlines across the plotted range, plus the bias level itself */
+const GRID = Array.from({ length: 5 }, (_, i) => {
+  const price = PRICE_MIN + ((PRICE_MAX - PRICE_MIN) * i) / 4;
+  return Math.round(price * 10) / 10;
+}).reverse();
+
+const BIAS_PRICE = LAST_CLOSE - 10.6;
+const ENTRY_PRICE = LAST_CLOSE - 4.6;
+const SWEEP_INDEX = 9;
+const TIME_LABELS = [
+  { index: 1, label: "09:30" },
+  { index: 9, label: "11:15" },
+  { index: 17, label: "13:00" },
+  { index: 24, label: "15:30" },
+];
+
+const fmt = (price: number) =>
+  price.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
 function SceneChart() {
-  const bars = [34, 48, 40, 59, 51, 68, 60, 74, 66, 81, 73, 88];
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
-      <div className="flex items-center justify-between font-mono text-[10px] tracking-[0.1em] text-[var(--text-6)] uppercase">
-        <span>closed bars · 15m</span>
-        <span className={`${css.fadeIn} text-[var(--info)]`} style={d(780)}>
+      <div className="flex items-center justify-between font-mono text-[10px] tracking-[0.1em] uppercase">
+        <span className="text-[var(--text-6)]">XAUUSD · 15m · scan</span>
+        <span className={`${css.fadeIn} text-[var(--info)]`} style={d(820)}>
           4h bias · long only
         </span>
       </div>
 
-      <div className="relative min-h-[150px] flex-1 overflow-hidden rounded-xl border border-[var(--line-1)] bg-[var(--surface-0)] px-3 pt-4 pb-3">
-        <div className="flex h-full items-end gap-[5px]">
-          {bars.map((height, i) => (
-            <span
-              key={i}
-              className={`${css.growUp} flex-1 rounded-[2px] bg-[linear-gradient(180deg,rgba(240,185,11,0.82),rgba(240,185,11,0.2))]`}
-              style={{ height: `${height}%`, ...d(i * 55) }}
-            />
+      <div className="relative min-h-[156px] flex-1 overflow-hidden rounded-xl border border-[var(--line-1)] bg-[var(--surface-0)]">
+        <svg
+          viewBox={`0 0 ${VB_W} ${VB_H}`}
+          preserveAspectRatio="none"
+          className="absolute inset-0 h-full w-full"
+          role="img"
+          aria-label="Illustrative 15m gold candlestick chart with a 4h bias line, a failed sweep and a scan in progress"
+        >
+          {/* gridlines + price axis */}
+          {GRID.map((price) => (
+            <g key={price}>
+              <line
+                x1={PAD_L}
+                x2={VB_W - PAD_R}
+                y1={priceY(price)}
+                y2={priceY(price)}
+                stroke="var(--line-2)"
+                strokeWidth="0.8"
+                strokeDasharray="3 5"
+                opacity="0.7"
+              />
+              <text
+                x={VB_W - PAD_R + 6}
+                y={priceY(price) + 3}
+                fill="var(--text-6)"
+                fontSize="9"
+                fontFamily="var(--font-mono)"
+              >
+                {fmt(price)}
+              </text>
+            </g>
           ))}
-        </div>
 
+          {/* time axis */}
+          {TIME_LABELS.map((tick) => (
+            <text
+              key={tick.label}
+              x={slotX(tick.index)}
+              y={VB_H - 8}
+              textAnchor="middle"
+              fill="var(--text-6)"
+              fontSize="8.5"
+              fontFamily="var(--font-mono)"
+            >
+              {tick.label}
+            </text>
+          ))}
+
+          {/* candles */}
+          {CANDLES.map((candle, i) => {
+            const up = candle.c >= candle.o;
+            const colour = up ? "var(--bull)" : "var(--bear)";
+            const bodyTop = priceY(Math.max(candle.o, candle.c));
+            const bodyBottom = priceY(Math.min(candle.o, candle.c));
+            const x = slotX(i);
+            return (
+              <g key={i} className={css.candle} style={d(100 + i * 34)}>
+                <line
+                  x1={x}
+                  x2={x}
+                  y1={priceY(candle.h)}
+                  y2={priceY(candle.l)}
+                  stroke={colour}
+                  strokeWidth="1"
+                  strokeLinecap="round"
+                  opacity="0.85"
+                />
+                <rect
+                  x={x - BODY_W / 2}
+                  y={bodyTop}
+                  width={BODY_W}
+                  height={Math.max(1.8, bodyBottom - bodyTop)}
+                  fill={colour}
+                  rx="0.6"
+                />
+              </g>
+            );
+          })}
+
+          {/* the higher-timeframe bias, drawn across the closed bars */}
+          <line
+            className={css.drawLine}
+            x1={PAD_L}
+            x2={VB_W - PAD_R}
+            y1={priceY(BIAS_PRICE)}
+            y2={priceY(BIAS_PRICE)}
+            stroke="var(--info)"
+            strokeWidth="1.2"
+            strokeDasharray="7 4"
+          />
+          <g className={css.fadeIn} style={d(1000)}>
+            <rect
+              x={VB_W - PAD_R + 2}
+              y={priceY(BIAS_PRICE) - 5.5}
+              width={PAD_R - 12}
+              height="11"
+              rx="2"
+              fill="var(--info)"
+              opacity="0.16"
+            />
+            <text
+              x={VB_W - PAD_R + 5}
+              y={priceY(BIAS_PRICE) + 2.5}
+              fill="var(--info)"
+              fontSize="8"
+              fontFamily="var(--font-mono)"
+              letterSpacing="0.4"
+            >
+              BIAS
+            </text>
+          </g>
+
+          {/* the failed sweep the desk marks */}
+          <g className={css.popIn} style={d(1420)}>
+            <circle
+              cx={slotX(SWEEP_INDEX)}
+              cy={priceY(CANDLES[SWEEP_INDEX].l)}
+              r="3.4"
+              fill="none"
+              stroke="var(--accent)"
+              strokeWidth="1.2"
+            />
+            <text
+              x={slotX(SWEEP_INDEX) - 4}
+              y={priceY(CANDLES[SWEEP_INDEX].l) + 12}
+              fill="var(--accent)"
+              fontSize="8.5"
+              fontFamily="var(--font-mono)"
+              letterSpacing="0.5"
+            >
+              sweep held
+            </text>
+          </g>
+
+          {/* entry, once the read is done */}
+          <g className={css.fadeIn} style={d(1700)}>
+            <line
+              x1={PAD_L}
+              x2={VB_W - PAD_R}
+              y1={priceY(ENTRY_PRICE)}
+              y2={priceY(ENTRY_PRICE)}
+              stroke="var(--accent)"
+              strokeWidth="1.1"
+              strokeDasharray="5 3"
+              opacity="0.9"
+            />
+            <rect
+              x={VB_W - PAD_R + 2}
+              y={priceY(ENTRY_PRICE) - 5.5}
+              width={PAD_R - 12}
+              height="11"
+              rx="2"
+              fill="var(--accent)"
+              opacity="0.18"
+            />
+            <text
+              x={VB_W - PAD_R + 5}
+              y={priceY(ENTRY_PRICE) + 2.5}
+              fill="var(--accent)"
+              fontSize="8"
+              fontFamily="var(--font-mono)"
+              letterSpacing="0.4"
+            >
+              ENTRY
+            </text>
+          </g>
+
+          {/* last price tag on the axis */}
+          <g className={css.fadeIn} style={d(1900)}>
+            <rect
+              x={VB_W - PAD_R + 3}
+              y={priceY(LAST_CLOSE) - 5.5}
+              width={PAD_R - 9}
+              height="12"
+              rx="2"
+              fill="var(--bull)"
+              opacity="0.9"
+            />
+            <text
+              x={VB_W - PAD_R + 6.5}
+              y={priceY(LAST_CLOSE) + 3}
+              fill="var(--surface-0)"
+              fontSize="8.5"
+              fontFamily="var(--font-mono)"
+              fontWeight="700"
+            >
+              {fmt(LAST_CLOSE)}
+            </text>
+          </g>
+        </svg>
+
+        {/* the scan itself */}
+        <span aria-hidden className={css.scanBeam} />
         <span
-          aria-hidden
-          className={`${css.growRight} absolute inset-x-3 top-[24%] h-px bg-[var(--info)]/70`}
-          style={d(720)}
-        />
-        <span
-          className={`${css.popIn} absolute top-[24%] left-3 -translate-y-[135%] rounded border border-[var(--info)]/45 bg-[var(--surface-0)] px-1.5 py-[1px] font-mono text-[9px] tracking-[0.1em] text-[var(--info)] uppercase`}
-          style={d(900)}
+          className={`${css.fadeIn} absolute top-2 left-2 rounded border border-[var(--accent)]/35 bg-[var(--surface-0)]/90 px-1.5 py-[1px] font-mono text-[9px] tracking-[0.1em] text-[var(--accent)] uppercase`}
+          style={d(200)}
         >
-          4h bias
-        </span>
-        <span
-          className={`${css.popIn} absolute bottom-[16%] left-[46%] h-1.5 w-1.5 rounded-full bg-[var(--accent)] shadow-[0_0_10px_2px_rgba(240,185,11,0.55)]`}
-          style={d(1080)}
-        />
-        <span
-          className={`${css.fadeIn} absolute bottom-[8%] left-[52%] font-mono text-[9px] tracking-[0.08em] text-[var(--accent)] uppercase`}
-          style={d(1180)}
-        >
-          sweep held
+          scanning
         </span>
       </div>
     </div>
   );
 }
 
-function SceneChecks() {
+/* ── 03 · the two-school ledger ─────────────────────────────────── */
+
+function SceneLedger() {
+  const groups = [
+    { key: "technical", label: "technical", rows: CHECKS.filter((c) => c.side === "technical") },
+    { key: "fundamental", label: "fundamental", rows: CHECKS.filter((c) => c.side === "fundamental") },
+  ] as const;
+
   return (
-    <div className="flex min-h-0 flex-1 flex-col justify-between gap-4">
-      <div className="grid flex-1 gap-2.5 sm:grid-cols-2 sm:gap-3">
-        {CHECKS.map((check, i) => (
-          <div
-            key={check.label}
-            className={`${css.anim} flex items-start gap-2.5 rounded-xl border border-[var(--line-1)] bg-[rgba(var(--overlay-rgb),0.03)] px-3 py-2.5`}
-            style={d(i * 190)}
-          >
-            <span
-              aria-hidden
-              className={`${css.popIn} mt-[1px] grid h-4 w-4 shrink-0 place-items-center rounded-full border ${
-                check.ok
-                  ? "border-[var(--bull)]/45 bg-[var(--bull-soft)] text-[var(--bull)]"
-                  : "border-[var(--line-3)] bg-[rgba(var(--overlay-rgb),0.06)] text-[var(--text-6)]"
-              }`}
-              style={d(i * 190 + 120)}
+    <div className="flex min-h-0 flex-1 flex-col gap-2.5">
+      <div className="grid min-h-0 flex-1 gap-2.5 sm:grid-cols-2 sm:gap-4">
+        {groups.map((group, gi) => (
+          <div key={group.key} className="min-w-0">
+            <p
+              className={`${css.fadeIn} flex items-center gap-1.5 font-mono text-[9.5px] tracking-[0.16em] text-[var(--text-5)] uppercase`}
+              style={d(gi * 90)}
             >
-              {check.ok ? <Check size={10} strokeWidth={3.2} /> : <Minus size={10} strokeWidth={3.2} />}
-            </span>
-            <div className="min-w-0">
-              <p className="font-mono text-[9px] tracking-[0.1em] text-[var(--text-6)] uppercase">{check.side}</p>
-              <p
-                className={`mt-0.5 text-[12.5px] leading-[1.45] ${
-                  check.ok ? "text-[var(--text-3)]" : "text-[var(--text-6)]"
-                }`}
-              >
-                {check.label}
-              </p>
-            </div>
+              <span aria-hidden className="h-px w-3 bg-[var(--line-3)]" />
+              {group.label}
+            </p>
+            <ul className="mt-1.5 flex h-full flex-col justify-between gap-1 pb-1">
+              {group.rows.map((row, i) => (
+                <li
+                  key={row.label}
+                  className={`${css.anim} flex flex-1 items-start gap-2 border-b border-dotted border-[var(--line-2)] pb-1.5`}
+                  style={d(240 + (gi * 3 + i) * 170)}
+                >
+                  <span
+                    aria-hidden
+                    className={`${css.tick} mt-[2px] grid h-3.5 w-3.5 shrink-0 place-items-center rounded-sm border ${
+                      row.ok
+                        ? "border-[var(--bull)]/45 bg-[var(--bull-soft)] text-[var(--bull)]"
+                        : "border-[var(--line-3)] bg-[rgba(var(--overlay-rgb),0.06)] text-[var(--text-6)]"
+                    }`}
+                    style={d(320 + (gi * 3 + i) * 170)}
+                  >
+                    {row.ok ? <Check size={9} strokeWidth={3.4} /> : <Minus size={9} strokeWidth={3.4} />}
+                  </span>
+                  <span
+                    className={`text-[11.5px] leading-[1.45] ${row.ok ? "text-[var(--text-3)]" : "text-[var(--text-6)]"}`}
+                  >
+                    {row.label}
+                  </span>
+                </li>
+              ))}
+            </ul>
           </div>
         ))}
       </div>
 
-      <div
-        className={`${css.fadeIn} flex flex-wrap items-center gap-2 border-t border-[var(--line-1)] pt-3`}
-        style={d(1080)}
-      >
-        {["stop 9.5 USD · inside band", "r:r 1:2.4 · above floor", "no blackout"].map((item, i) => (
-          <span
-            key={item}
-            className={`${css.anim} rounded border border-[var(--bull)]/30 bg-[var(--bull-soft)] px-2 py-[2px] font-mono text-[10px] tracking-[0.05em] text-[var(--bull)]`}
-            style={d(1160 + i * 140)}
-          >
-            {item}
-          </span>
-        ))}
+      {/* the ruling */}
+      <div className={`${css.fadeIn} flex flex-wrap items-center gap-2 border-t border-[var(--line-2)] pt-2`} style={d(1260)}>
+        <span className="font-mono text-[10px] tracking-[0.12em] text-[var(--text-5)] uppercase">engine</span>
+        <span
+          className={`${css.stamp} rounded border border-[var(--bull)]/55 bg-[var(--bull-soft)] px-2.5 py-[2px] font-mono text-[10.5px] font-bold tracking-[0.12em] text-[var(--bull)] uppercase`}
+          style={d(1420)}
+        >
+          pass
+        </span>
+        <span className="font-mono text-[10px] tracking-[0.06em] text-[var(--text-4)]">stop 9.5 · in band</span>
+        <span className="font-mono text-[10px] tracking-[0.06em] text-[var(--text-4)]">r:r 1:2.4</span>
+        <span className="font-mono text-[10px] tracking-[0.06em] text-[var(--text-4)]">no blackout</span>
       </div>
     </div>
   );
 }
 
-function SceneDrop() {
+/* ── 04 · the ticket ────────────────────────────────────────────── */
+
+function SceneTicket() {
   return (
     <div className="flex min-h-0 flex-1 flex-col justify-center gap-3">
-      <div className={`${css.anim} overflow-hidden rounded-xl border border-[var(--bull)]/35 bg-[var(--bull-soft)]`}>
+      <div
+        className={`${css.dropIn} overflow-hidden rounded-xl border border-[var(--bull)]/35 bg-[var(--bull-soft)]`}
+      >
         <div className="flex flex-wrap items-center gap-2.5 border-b border-[var(--bull)]/20 px-4 py-2.5">
           <span
             className={`${css.popIn} rounded border border-[var(--bull)]/50 bg-[var(--bull-soft)] px-2.5 py-[2px] font-mono text-[12px] font-bold tracking-[0.12em] text-[var(--bull)]`}
-            style={d(140)}
+            style={d(160)}
           >
             ▲ BUY
           </span>
           <span className="font-mono text-[11px] text-[var(--text-4)]">XAUUSD · 15m</span>
           <span
             className={`${css.fadeIn} ml-auto font-mono text-[10px] tracking-[0.1em] text-[var(--text-6)] uppercase`}
-            style={d(260)}
+            style={d(300)}
           >
             confidence 78%
           </span>
@@ -249,11 +544,11 @@ function SceneDrop() {
 
         <dl className="grid grid-cols-2 gap-px bg-[var(--bull)]/[0.13] sm:grid-cols-4">
           {LEVELS.map((level, i) => (
-            <div key={level.label} className="bg-[var(--surface-0)] px-3 py-2.5" style={d(560 + i * 130)}>
+            <div key={level.label} className="bg-[var(--surface-0)] px-3 py-2.5">
               <dt className="font-mono text-[9px] tracking-[0.1em] text-[var(--text-6)] uppercase">{level.label}</dt>
               <dd
                 className={`${css.anim} font-mono text-[12.5px] font-semibold tabular-nums text-[var(--text-1)]`}
-                style={d(600 + i * 130)}
+                style={d(620 + i * 130)}
               >
                 {level.value}
               </dd>
@@ -261,13 +556,33 @@ function SceneDrop() {
           ))}
         </dl>
 
+        {/* the path the plan expects, so the card is not just four numbers */}
+        <div className="border-t border-[var(--bull)]/20 px-4 pt-2">
+          <svg
+            viewBox="0 0 320 34"
+            preserveAspectRatio="none"
+            className={`${css.fadeIn} h-[34px] w-full`}
+            style={d(900)}
+            role="img"
+            aria-label="Illustrative path from entry to the second target"
+          >
+            <path
+              className={css.drawLine}
+              d="M2 28 C 60 26, 80 18, 120 17 S 190 14, 230 9 S 285 5, 316 4"
+              fill="none"
+              stroke="var(--bull)"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+            />
+            <circle cx="2" cy="28" r="2.6" fill="var(--accent)" />
+            <circle cx="316" cy="4" r="2.6" fill="var(--bull)" />
+          </svg>
+        </div>
+
         <div className="flex items-center gap-2 px-4 py-2.5">
           <span className="font-mono text-[9px] tracking-[0.1em] text-[var(--text-6)] uppercase">risk</span>
           <span aria-hidden className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-[rgba(var(--overlay-rgb),0.12)]">
-            <span
-              className={`${css.growWidth} absolute inset-y-0 left-0 w-[34%] rounded-full bg-[var(--bear)]`}
-              style={d(1040)}
-            />
+            <span className={`${css.growWidth} absolute inset-y-0 left-0 w-[34%] rounded-full bg-[var(--bear)]`} style={d(1040)} />
             <span
               className={`${css.growWidth} absolute inset-y-0 left-[34%] w-[66%] rounded-full bg-[var(--bull)]`}
               style={d(1140)}
@@ -287,7 +602,7 @@ function SceneDrop() {
   );
 }
 
-const SCENES = [ScenePanel, SceneChart, SceneChecks, SceneDrop];
+const SCENES = [SceneModels, SceneChart, SceneLedger, SceneTicket];
 
 /* ── the film ───────────────────────────────────────────────────── */
 
@@ -298,20 +613,42 @@ export function PipelineFilm() {
   const [elapsed, setElapsed] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [started, setStarted] = useState(false);
-  // bumped whenever the playhead is moved by hand, so the running clock
-  // re-anchors instead of overwriting the jump
-  const [runKey, setRunKey] = useState(0);
   const plate = useRef<HTMLDivElement | null>(null);
-  const elapsedRef = useRef(0);
-  // a reader who paused stays paused when they click a chapter
-  const userPaused = useRef(false);
 
+  // The playhead lives in refs, and exactly one interval owns it for the whole
+  // life of the component. Keeping the clock out of effect dependencies means a
+  // re-render, a strict-mode double mount, or a click can never leave a second
+  // timer running that drags the film towards its end.
+  const filmMs = useRef(0); // film time at the anchor
+  const anchor = useRef(0); // performance.now() at the anchor
+  const running = useRef(false);
   const reducedMotion = useRef(false);
+
+  const currentMs = useCallback(
+    () => (running.current ? Math.min(TOTAL, filmMs.current + (performance.now() - anchor.current)) : filmMs.current),
+    [],
+  );
+
   const finished = elapsed >= TOTAL;
   const step = Math.min(STEPS.length - 1, Math.floor(elapsed / STEP_MS));
 
   useEffect(() => {
     reducedMotion.current = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  }, []);
+
+  // one interval, mounted once
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      if (!running.current) return;
+      const next = Math.min(TOTAL, filmMs.current + (performance.now() - anchor.current));
+      setElapsed(next);
+      if (next >= TOTAL) {
+        filmMs.current = TOTAL;
+        running.current = false;
+        setPlaying(false);
+      }
+    }, 60);
+    return () => window.clearInterval(id);
   }, []);
 
   // one autoplay, only once the plate is on screen
@@ -323,7 +660,10 @@ export function PipelineFilm() {
         if (!entries.some((entry) => entry.isIntersecting)) return;
         io.disconnect();
         setStarted(true);
-        if (!reducedMotion.current) setPlaying(true);
+        if (reducedMotion.current) return;
+        anchor.current = performance.now();
+        running.current = true;
+        setPlaying(true);
       },
       { threshold: 0.35 },
     );
@@ -331,44 +671,40 @@ export function PipelineFilm() {
     return () => io.disconnect();
   }, [started]);
 
-  useEffect(() => {
-    elapsedRef.current = elapsed;
-  }, [elapsed]);
-
-  // One clock, read from a timestamp rather than accumulated ticks: a second
-  // interval (React strict mode mounts effects twice in development) computes
-  // the same value instead of doubling the speed, and a throttled tab cannot
-  // make the film drift out of sync with its chapter bars.
-  useEffect(() => {
-    if (!playing) return;
-    const from = elapsedRef.current;
-    const startedAt = performance.now();
-    const id = window.setInterval(() => {
-      const next = Math.min(TOTAL, from + (performance.now() - startedAt));
-      setElapsed(next);
-      if (next >= TOTAL) setPlaying(false);
-    }, 60);
-    return () => window.clearInterval(id);
-  }, [playing, runKey]);
-
+  // Picking a chapter holds the film there: a reader who clicks "03" wants to
+  // look at step 3, not to be carried into step 4 three seconds later. Play
+  // resumes it from that point.
   const jumpTo = useCallback((index: number) => {
-    setElapsed(index * STEP_MS + 10);
-    setRunKey((key) => key + 1);
-    setPlaying(!userPaused.current);
+    const target = Math.min(TOTAL - 1, index * STEP_MS + 10);
+    filmMs.current = target;
+    anchor.current = performance.now();
+    running.current = false;
+    setElapsed(target);
+    setPlaying(false);
   }, []);
 
   const toggle = useCallback(() => {
-    if (finished) {
-      userPaused.current = false;
+    if (currentMs() >= TOTAL) {
+      // replay from the top
+      filmMs.current = 0;
+      anchor.current = performance.now();
+      running.current = true;
       setElapsed(0);
-      setRunKey((key) => key + 1);
       setPlaying(true);
       return;
     }
-    userPaused.current = playing;
-    if (!playing) setRunKey((key) => key + 1);
-    setPlaying((current) => !current);
-  }, [finished, playing]);
+    if (running.current) {
+      const now = currentMs();
+      filmMs.current = now;
+      running.current = false;
+      setElapsed(now);
+      setPlaying(false);
+      return;
+    }
+    anchor.current = performance.now();
+    running.current = true;
+    setPlaying(true);
+  }, [currentMs]);
 
   const Scene = SCENES[step];
   const current = STEPS[step];
@@ -398,7 +734,7 @@ export function PipelineFilm() {
           eyebrow="The pipeline"
           title="Four steps from candles"
           accent="to a signal."
-          sub="Watch the whole routine: models read, the chart is drawn, the rules approve or refuse, and only then does a card leave the desk. Click any step to jump to it."
+          sub="Watch the whole routine: the model panel reads, the chart is scanned, the engine rules on the two schools, and only then does a card leave the desk. Click any step to jump to it."
           aside={
             <p className="max-w-[21rem] border-l border-[var(--line-2)] pl-5 font-mono text-[12px] leading-[1.7] tracking-[0.05em] text-[var(--text-6)] uppercase">
               the same four steps on every instrument, every timeframe, every plan
@@ -440,7 +776,7 @@ export function PipelineFilm() {
 
           {/* body: chapters + stage */}
           <div className="relative grid lg:grid-cols-[minmax(0,290px)_minmax(0,1fr)]">
-            <ol className="order-2 border-t border-[var(--line-1)] p-3 sm:p-4 lg:order-1 lg:border-t-0 lg:border-r">
+            <ol className="order-2 flex flex-col border-t border-[var(--line-1)] p-3 sm:p-4 lg:order-1 lg:border-t-0 lg:border-r">
               {STEPS.map((item, index) => {
                 const active = index === step;
                 const chapter = chapters[index];
@@ -451,9 +787,7 @@ export function PipelineFilm() {
                       onClick={() => jumpTo(index)}
                       aria-current={active ? "step" : undefined}
                       className={`group w-full rounded-xl px-2.5 py-2.5 text-left transition-colors ${
-                        active
-                          ? "bg-[rgba(var(--overlay-rgb),0.06)]"
-                          : "hover:bg-[rgba(var(--overlay-rgb),0.035)]"
+                        active ? "bg-[rgba(var(--overlay-rgb),0.06)]" : "hover:bg-[rgba(var(--overlay-rgb),0.035)]"
                       }`}
                     >
                       <span className="flex items-center gap-2.5">
@@ -493,7 +827,7 @@ export function PipelineFilm() {
                 );
               })}
 
-              <p className="mt-2 flex items-start gap-1.5 border-t border-[var(--line-1)] px-2.5 pt-3 font-mono text-[10px] leading-[1.6] tracking-[0.04em] text-[var(--text-5)] uppercase">
+              <p className="mt-auto flex items-start gap-1.5 border-t border-[var(--line-1)] px-2.5 pt-3 font-mono text-[10px] leading-[1.6] tracking-[0.04em] text-[var(--text-5)] uppercase">
                 <span aria-hidden className="text-[var(--accent)]">▸</span>
                 plays once on screen · click a chapter to jump
               </p>
