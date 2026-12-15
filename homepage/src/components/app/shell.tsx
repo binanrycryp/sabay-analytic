@@ -7,7 +7,6 @@ import {
   Activity,
   BellRing,
   CandlestickChart,
-  ChevronDown,
   ChevronRight,
   Command,
   CreditCard,
@@ -49,8 +48,6 @@ type NavLeaf = {
   icon?: typeof Search;
   badge?: number | string;
   shortcut?: string;
-  /** opens the command palette instead of routing */
-  action?: "search";
 };
 
 type NavParent = {
@@ -283,7 +280,6 @@ export function DeskShell({ children }: { children: React.ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
   const [apiUp, setApiUp] = useState<boolean | null>(null);
   const [palette, setPalette] = useState(false);
-  const [switcher, setSwitcher] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -341,7 +337,6 @@ export function DeskShell({ children }: { children: React.ReactNode }) {
     () => [
       {
         items: [
-          { id: "search", href: "#search", label: "Search", icon: Search, shortcut: "⌘K", action: "search" },
           { id: "overview", href: "/dashboard", label: "Overview", icon: LayoutDashboard },
           { id: "terminal", href: "/terminal", label: "Terminal", icon: Crosshair },
           { id: "signals", href: "/signals", label: "Signals", icon: Radio, badge: signalsBadge },
@@ -384,8 +379,7 @@ export function DeskShell({ children }: { children: React.ReactNode }) {
     () =>
       groups
         .flatMap((group) => group.items)
-        .flatMap((node) => (isParent(node) ? node.children : [node]))
-        .filter((leaf) => !leaf.action),
+        .flatMap((node) => (isParent(node) ? node.children : [node])),
     [groups],
   );
 
@@ -399,10 +393,8 @@ export function DeskShell({ children }: { children: React.ReactNode }) {
     };
   });
 
-  const onLeaf = (leaf: NavLeaf) => {
-    if (leaf.action === "search") setPalette(true);
-    setOpen(false);
-  };
+  // any leaf click closes the phone drawer
+  const onLeaf = (_leaf: NavLeaf) => setOpen(false);
 
   return (
     <div className="deck-ground min-h-dvh text-[#fafafa]">
@@ -418,80 +410,18 @@ export function DeskShell({ children }: { children: React.ReactNode }) {
           )}
           aria-hidden={collapsed || undefined}
         >
-          {/* workspace / identity switcher */}
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => setSwitcher((s) => !s)}
-              className="group mb-4 flex w-full items-center justify-between rounded-lg px-2 py-2 text-left transition-colors hover:bg-[#fafafa]/[0.05]"
-              aria-expanded={switcher}
-              aria-haspopup="menu"
-            >
-              <span className="flex min-w-0 items-center gap-3">
-                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[6px] bg-gradient-to-b from-[#f2c14e] to-[#e3af35] font-display text-[13px] font-bold text-[#1a1d23] shadow-sm">
-                  S
-                </span>
-                <span className="flex min-w-0 flex-col">
-                  <span className="deck-ink-1 mb-1 truncate text-[13px] leading-none font-medium">
-                    SABAY Analytics
-                  </span>
-                  <span className="deck-ink-4 truncate text-[11px] leading-none capitalize">
-                    {livePlan} desk · GMT+7
-                  </span>
-                </span>
-              </span>
-              <ChevronDown
-                strokeWidth={1.6}
-                className={cn(
-                  "h-4 w-4 shrink-0 text-[#6f7a86] transition-transform duration-200 group-hover:text-[#aab3a7]",
-                  switcher && "rotate-180",
-                )}
-              />
-            </button>
-
-            {switcher ? (
-              <>
-                <button
-                  type="button"
-                  aria-label="Close account menu"
-                  className="fixed inset-0 z-40 cursor-default"
-                  onClick={() => setSwitcher(false)}
-                />
-                <div
-                  role="menu"
-                  className="deck-pop absolute top-[52px] left-0 z-50 flex w-full flex-col gap-0.5 rounded-lg border border-[#fafafa]/[0.1] py-1"
-                >
-                  {[
-                    { href: "/subscription", label: "Plan & usage", icon: CreditCard },
-                    { href: "/settings", label: "Settings", icon: SettingsIcon },
-                  ].map((item) => (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      role="menuitem"
-                      onClick={() => setSwitcher(false)}
-                      className="mx-1 flex items-center gap-2 rounded-md px-3 py-2 text-[13px] text-[#d4d4d8] transition-colors hover:bg-[#fafafa]/[0.06]"
-                    >
-                      <item.icon strokeWidth={1.6} className="h-3.5 w-3.5 text-[#71717a]" />
-                      {item.label}
-                    </Link>
-                  ))}
-                  <div className="mx-2 my-1 h-px bg-[#fafafa]/[0.08]" />
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setSwitcher(false);
-                      void signOut();
-                    }}
-                    className="mx-1 flex items-center gap-2 rounded-md px-3 py-2 text-left text-[13px] text-[#a1a1aa] transition-colors hover:bg-[#f6465d]/[0.1] hover:text-[#ff6b7d]"
-                  >
-                    <LogOut strokeWidth={1.6} className="h-3.5 w-3.5" />
-                    Sign out
-                  </button>
-                </div>
-              </>
-            ) : null}
+          {/* Brand lockup. Static on purpose: the plate used to open an account
+              menu, which duplicated the avatar menu in the top bar and made the
+              logo read as a button. */}
+          <div className="mb-4 px-1">
+            <img
+              src="/brand/sabay-lockup-768.png"
+              alt="SABAY Analytics"
+              width={132}
+              height={108}
+              className="h-auto w-[132px] select-none"
+              draggable={false}
+            />
           </div>
 
           {/* nav tree */}
@@ -509,8 +439,8 @@ export function DeskShell({ children }: { children: React.ReactNode }) {
                       label={node.label}
                       badge={node.badge}
                       shortcut={node.shortcut}
-                      href={node.action ? undefined : node.href}
-                      active={!node.action && isActive(pathname, node.href)}
+                      href={node.href}
+                      active={isActive(pathname, node.href)}
                       onClick={() => onLeaf(node)}
                     />
                   ),
