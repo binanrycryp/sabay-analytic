@@ -270,7 +270,7 @@ def track_record(db: DBSession, window: str = "all") -> dict[str, Any]:
         "pending": len([s for s in rows if s.state in ("open", "tp1", "pending") and not s.filled]),
         # Per (timeframe, playbook): where the desk actually earns or loses. This is
         # what benches a lane, so it is reported rather than left implicit.
-        "by_lane": _lane_rows(rows),
+        "by_lane": _lane_rows(list(rows)),
         "recent": [
             {
                 "id": s.id,
