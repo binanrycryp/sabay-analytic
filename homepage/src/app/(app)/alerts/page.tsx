@@ -145,7 +145,7 @@ export default function AlertsPage() {
                 onChange={(event) => setLevel(event.target.value)}
                 inputMode="decimal"
                 placeholder="2400.00"
-                className="w-full rounded-lg border border-[#fafafa]/[0.12] bg-[#17171b] px-3 py-2 font-mono text-[14px] outline-none focus:border-[#e3af35]/45"
+                className="w-full rounded-lg border border-[#fafafa]/[0.12] bg-[#17171b] px-3 py-2 font-mono text-[14px] outline-none focus:border-[#fafafa]/35"
               />
             </Field>
             <button

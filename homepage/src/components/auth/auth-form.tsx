@@ -644,7 +644,7 @@ function Checkbox({
       <span className={["relative grid h-3.5 w-3.5 shrink-0 place-items-center", align === "start" ? "mt-0.5" : ""].join(" ")}>
         <input
           type="checkbox"
-          className="peer absolute inset-0 h-full w-full cursor-pointer appearance-none rounded-[4px] border border-white/25 bg-white/[0.04] transition-colors checked:border-[#e3af35] checked:bg-[#e3af35] focus-visible:ring-2 focus-visible:ring-[#e3af35]/40 focus-visible:ring-offset-1 focus-visible:ring-offset-[#17171b]"
+          className="peer absolute inset-0 h-full w-full cursor-pointer appearance-none rounded-[4px] border border-white/25 bg-white/[0.04] transition-colors checked:border-[#e3af35] checked:bg-[#e3af35] focus-visible:ring-2 focus-visible:ring-[#a1a1aa]/60 focus-visible:ring-offset-1 focus-visible:ring-offset-[#17171b]"
           {...props}
         />
         <Check

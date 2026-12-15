@@ -182,7 +182,7 @@ export function OrderTicket({ symbol, digits, spot, plan, onClose, onPlaced }: P
         </div>
 
         {/* limit price */}
-        <label className="flex items-center gap-1 rounded-md border border-[#fafafa]/[0.12] bg-[#101013] px-1.5 py-[3px] focus-within:border-[#e3af35]/50">
+        <label className="flex items-center gap-1 rounded-md border border-[#fafafa]/[0.12] bg-[#101013] px-1.5 py-[3px] focus-within:border-[#fafafa]/35">
           <span className="font-mono text-[11px] tracking-[0.1em] text-[#a1a1aa] uppercase">
             {type === "LIMIT" ? "limit" : "price"}
           </span>
@@ -216,7 +216,7 @@ export function OrderTicket({ symbol, digits, spot, plan, onClose, onPlaced }: P
         </label>
 
         {/* size */}
-        <label className="flex items-center gap-1 rounded-md border border-[#fafafa]/[0.12] bg-[#101013] px-1.5 py-[3px] focus-within:border-[#e3af35]/50">
+        <label className="flex items-center gap-1 rounded-md border border-[#fafafa]/[0.12] bg-[#101013] px-1.5 py-[3px] focus-within:border-[#fafafa]/35">
           <span className="font-mono text-[11px] tracking-[0.1em] text-[#a1a1aa] uppercase">size</span>
           <input
             value={size}

@@ -1124,7 +1124,7 @@
 }
 
 .deck-row:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
 }
 
@@ -1208,10 +1208,10 @@
   background: var(--deck-2);
 }
 
-/* focus ring inside the palette follows the accent, not the browser blue */
+/* neutral ring inside the palette, never the browser blue */
 .deck-palette [role="dialog"]:focus-visible,
 .deck-palette button:focus-visible {
-  outline-color: var(--accent);
+  outline-color: var(--focus-ring);
 }
 
 /* The rail collapses to zero, not to a 1px hairline: this file is unlayered, so
