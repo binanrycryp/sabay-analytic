@@ -40,19 +40,20 @@ missing columns through the SQLAlchemy inspector instead of SQLite's `PRAGMA`,
 and the migration script resets each `SERIAL` sequence past the copied ids.
 The tests always run on SQLite: `tests/conftest.py` overrides the URL.
 
-### Neon branches
+### The Neon database
 
-The project has two branches, and the rule is simple: **local work never points
-at `main`.**
+Everything that runs the desk reads **one Neon database**: the `main` branch of
+project `sabay-analytics` (org `chheng`, region `aws-ap-southeast-1`, PG 18).
+`backend/.env` carries it as `SPT_DATABASE_URL=postgresql+psycopg://…`, and the
+repo is linked to it (`neon link`, git-ignored `.neon`). Local development and
+a deployment therefore read and write the same data; nothing in the running app
+falls back to SQLite. Only the test suite and `scripts/final_verification.py`
+use their own throwaway SQLite files, because they create and drop tables.
 
-| Branch | What it is |
-|---|---|
-| `main` (default) | the data that matters — what a deployment uses |
-| `dev` | a copy-on-write clone of `main`; `backend/.env` points here for local development, so nothing written at the desk can touch `main` |
-
-The repo is linked to the project (`neon link`, the git-ignored `.neon` file
-pins project + branch). To work on a feature, cut a branch off `dev`, point
-`SPT_DATABASE_URL` at it, and drop it when done:
+The project also has a `dev` branch — a copy-on-write clone taken before the
+switch and left untouched since. It is spare, not wired to anything. To use a
+branch for a risky migration, cut one from `main`, point `SPT_DATABASE_URL` at
+it while you work, then delete it:
 
 ```bash
 neon checkout feat-x --create --no-env-pull
