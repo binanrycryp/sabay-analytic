@@ -1,7 +1,8 @@
 # Desk API — SABAY Analytics
 
-FastAPI + SQLAlchemy + SQLite. One process, **real market data** from public
-providers, and every desk rule enforced server-side.
+FastAPI + SQLAlchemy. One process, **real market data** from public providers,
+and every desk rule enforced server-side. SQLite by default; point
+`SPT_DATABASE_URL` at PostgreSQL (Neon) to run on a hosted database.
 
 ```bash
 # from backend/
@@ -14,6 +15,30 @@ py -3.12 -m venv .venv
 * Docs: <http://127.0.0.1:8000/docs>
 * Health: <http://127.0.0.1:8000/api/v1/health>
 * Demo login: **demo@desk.local / demo1234** (VIP, seeded with 30 days of record)
+
+## Database
+
+`SPT_DATABASE_URL` picks the database. Unset, it is the SQLite file
+`data/desk.db`, created on first boot. For Neon / PostgreSQL:
+
+```bash
+# requirements.txt already carries psycopg[binary] for this
+SPT_DATABASE_URL=postgresql+psycopg://USER:PASSWORD@ep-xxx.REGION.aws.neon.tech/neondb?sslmode=require
+```
+
+Then boot once to create the schema (`init_db`), and copy an existing SQLite
+file across if you have one:
+
+```bash
+.venv/Scripts/python.exe scripts/migrate_sqlite_to_postgres.py            # copies data/desk.db
+.venv/Scripts/python.exe scripts/migrate_sqlite_to_postgres.py --reset    # replaces what is in the target
+```
+
+Notes for PostgreSQL: `Integer` columns compile to `BIGINT` there (SQLite's
+INTEGER is 64-bit and every epoch column holds milliseconds), `init_db` adds
+missing columns through the SQLAlchemy inspector instead of SQLite's `PRAGMA`,
+and the migration script resets each `SERIAL` sequence past the copied ids.
+The tests always run on SQLite: `tests/conftest.py` overrides the URL.
 
 ## Market data (real, key-free)
 

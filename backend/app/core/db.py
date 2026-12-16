@@ -5,7 +5,8 @@ from __future__ import annotations
 from collections.abc import Iterator
 from pathlib import Path
 
-from sqlalchemy import create_engine, event
+from sqlalchemy import Integer, create_engine, event, inspect
+from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app.core.config import settings
@@ -13,6 +14,18 @@ from app.core.config import settings
 
 class Base(DeclarativeBase):
     pass
+
+
+@compiles(Integer, "postgresql")
+def _integer_as_bigint(element, compiler, **kw):  # pragma: no cover - dialect hook
+    """Compile ``Integer`` to BIGINT on PostgreSQL.
+
+    SQLite's INTEGER is 64-bit; PostgreSQL's is 32-bit. Every epoch column in
+    this schema holds milliseconds (1.8e12), which overflows a 4-byte INT, so
+    the generic type maps to the same 64-bit range the SQLite file had — no
+    per-column edits across the models, and no range change on either side.
+    """
+    return "BIGINT"
 
 
 def _make_engine(url: str):
@@ -37,7 +50,10 @@ def _make_engine(url: str):
             cursor.close()
 
         return engine
-    return create_engine(url, echo=False, future=True, pool_pre_ping=True)
+    # Postgres / Neon: recycle before Neon's idle scale-to-zero drops a pooled
+    # connection, and pre-ping so a recycled socket is replaced instead of
+    # raising on the next request.
+    return create_engine(url, echo=False, future=True, pool_pre_ping=True, pool_recycle=240)
 
 
 engine = _make_engine(settings.database_url)
@@ -99,11 +115,21 @@ _ADDED_COLUMNS: tuple[tuple[str, str, str], ...] = (
 def _add_missing_columns() -> None:
     from sqlalchemy import text
 
+    inspector = inspect(engine)
+    is_pg = engine.dialect.name == "postgresql"
     with engine.begin() as conn:
         for table, column, ddl in _ADDED_COLUMNS:
-            existing = {row[1] for row in conn.execute(text(f"PRAGMA table_info({table})"))}
-            if column not in existing:
-                conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}"))
+            existing = {col["name"] for col in inspector.get_columns(table)}
+            if column in existing:
+                continue
+            # The DDL below is written for SQLite. On PostgreSQL a BOOLEAN
+            # default must be a boolean literal, and an epoch-ms column must be
+            # 64-bit (see _integer_as_bigint for why a plain INTEGER will not do).
+            if is_pg and ddl.upper().startswith("BOOLEAN"):
+                ddl = ddl.replace("DEFAULT 0", "DEFAULT FALSE")
+            if is_pg and ddl.upper() == "INTEGER":
+                ddl = "BIGINT"
+            conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}"))
         # Seeded history has no card and no user: mark it so it can be excluded.
         conn.execute(
             text(

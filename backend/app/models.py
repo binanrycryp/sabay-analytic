@@ -104,7 +104,9 @@ class Card(Base):
     valid_until: Mapped[int] = mapped_column(Integer, nullable=False)
     cancel_if: Mapped[str] = mapped_column(String(200), nullable=False)
     alert_at: Mapped[float] = mapped_column(Float, nullable=False)
-    session: Mapped[str] = mapped_column(String(16), nullable=False)
+    # Session labels run up to "London / New York overlap" (25 chars). SQLite never
+    # enforced the old 16, so the column has to be wide enough for PostgreSQL to accept.
+    session: Mapped[str] = mapped_column(String(32), nullable=False)
     playbook: Mapped[str] = mapped_column(String(40), nullable=False)
     structure: Mapped[str] = mapped_column(Text, nullable=False)
     smart_money: Mapped[str] = mapped_column(Text, nullable=False)
