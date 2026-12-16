@@ -47,8 +47,12 @@ On macOS/Linux use `.venv/bin/python`. Convenience wrappers exist:
 - Swagger: <http://127.0.0.1:8000/docs>
 - Health: <http://127.0.0.1:8000/api/v1/health>
 
-The SQLite database and schema are created on first boot, and the demo account
-is seeded with 30 days of record.
+The database is chosen by `SPT_DATABASE_URL` in `backend/.env`: unset, it is the
+SQLite file `backend/data/desk.db`, created with its schema on first boot. Set
+it to `postgresql+psycopg://…` to run on PostgreSQL (Neon) — see
+[`backend/README.md`](backend/README.md#database) for the migration script and
+the branch layout (`main` keeps the real data, `dev` is where local work
+points). Either way the demo account is seeded with 30 days of record.
 
 ### 2. Frontend — web app
 

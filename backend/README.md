@@ -40,6 +40,31 @@ missing columns through the SQLAlchemy inspector instead of SQLite's `PRAGMA`,
 and the migration script resets each `SERIAL` sequence past the copied ids.
 The tests always run on SQLite: `tests/conftest.py` overrides the URL.
 
+### Neon branches
+
+The project has two branches, and the rule is simple: **local work never points
+at `main`.**
+
+| Branch | What it is |
+|---|---|
+| `main` (default) | the data that matters — what a deployment uses |
+| `dev` | a copy-on-write clone of `main`; `backend/.env` points here for local development, so nothing written at the desk can touch `main` |
+
+The repo is linked to the project (`neon link`, the git-ignored `.neon` file
+pins project + branch). To work on a feature, cut a branch off `dev`, point
+`SPT_DATABASE_URL` at it, and drop it when done:
+
+```bash
+neon checkout feat-x --create --no-env-pull
+neon connection-string feat-x --ssl require     # → SPT_DATABASE_URL=postgresql+psycopg://…
+neon branches delete feat-x                     # when the work is merged
+```
+
+A new branch inherits its parent's data at the moment it is created, so a
+branch cut for schema work already has the desk's rows in it. `neon env pull`
+is deliberately not used here: it writes `DATABASE_URL`, while this app reads
+`SPT_DATABASE_URL`.
+
 ## Market data (real, key-free)
 
 `app/services/feed.py` is the only place that routes provider data. Every
