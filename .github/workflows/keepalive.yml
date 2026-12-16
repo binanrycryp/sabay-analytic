@@ -1,0 +1,26 @@
+name: keepalive
+
+# Render's free instance spins down after 15 minutes without inbound traffic.
+# While it sleeps the in-process loops (alerts, broadcast, market stream) stop
+# and the next visit waits about a minute for the wake. Pinging /health every
+# 10 minutes keeps the service awake inside the 750 free instance-hours a month
+# (744 hours in a 31-day month), and costs nothing on a public repository.
+#
+# Switch: set the repository variable SPT_PUBLIC_API_URL to the Render URL
+# (Settings → Secrets and variables → Actions → Variables, e.g.
+# https://sabay-desk-api.onrender.com). Without it the job is a no-op.
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    if: ${{ vars.SPT_PUBLIC_API_URL != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping the desk API health endpoint
+        run: |
+          curl -fsS --max-time 90 --retry 2 --retry-delay 15 \
+            "${{ vars.SPT_PUBLIC_API_URL }}/api/v1/health" > /dev/null

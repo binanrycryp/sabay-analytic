@@ -1,0 +1,43 @@
+# Render Blueprint — the desk API on Render's free instance.
+#
+# Deploy: Render Dashboard → New → Blueprint → pick this repo → Apply.
+# Render reads this file, builds `backend/`, and starts one uvicorn worker.
+# The database is NOT a Render service: it is Neon (SPT_DATABASE_URL below).
+#
+# Free plan facts (checked Dec 2026): 512 MB RAM, 0.1 CPU, no card required,
+# spins down after 15 minutes without inbound traffic (about a minute to wake).
+# While asleep the in-process loops (alerts, broadcast, market stream) stop;
+# .github/workflows/keepalive.yml pings the health endpoint to keep it awake.
+
+services:
+  - type: web
+    name: sabay-desk-api
+    runtime: python
+    plan: free
+    region: singapore
+    branch: main
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    # One worker on purpose: alerts / broadcast / the market stream are
+    # in-process singletons, so a second worker would run every loop twice.
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1
+    healthCheckPath: /api/v1/health
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.7"
+      - key: SPT_ENV
+        value: prod
+      # HTTPS only: the session cookie is marked Secure.
+      - key: SPT_COOKIE_SECURE
+        value: "1"
+      # Neon main branch as postgresql+psycopg://… — Render asks for this value
+      # at apply time (sync: false) and never stores it in this file.
+      - key: SPT_DATABASE_URL
+        sync: false
+      # Not listed here on purpose — add them in the Render dashboard after the
+      # frontend is up (see DEPLOY.md):
+      #   SPT_FRONTEND_URL, SPT_CORS_ORIGINS  = https://<your-project>.vercel.app
+      #   LLM_*_API_KEY                       = optional; the desk works without
+      #                                         any LLM key (rule engine fallback)
+      #   SPT_GOOGLE_CLIENT_ID/SECRET         = optional Google sign-in

@@ -218,6 +218,7 @@ node scripts/verify-terminal.mjs   # chart, card and badge, headless
 
 | Topic | File |
 |---|---|
+| Deploy for free (Neon + Render + Vercel) | [`DEPLOY.md`](DEPLOY.md) |
 | API reference and all backend services | [`backend/README.md`](backend/README.md) |
 | Web app routes, data flow, theming | [`homepage/README.md`](homepage/README.md) |
 | Engine architecture and contracts | [`backend/docs/engine/`](backend/docs/engine) |
