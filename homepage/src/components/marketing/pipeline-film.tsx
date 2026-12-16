@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
-import { Pause, Play } from "lucide-react";
 
 import { SectionHead } from "@/components/marketing/section-head";
 import css from "./pipeline-film.module.css";
@@ -699,9 +698,9 @@ function SceneTicket() {
         <div className="flex items-center gap-2 px-3.5 py-2.5">
           <span className="font-mono text-[9px] tracking-[0.1em] text-[var(--text-6)] uppercase">risk</span>
           <span aria-hidden className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-[rgba(var(--overlay-rgb),0.12)]">
-            <span className={`${css.growWidth} absolute inset-y-0 left-0 w-[34%] rounded-full bg-[var(--bear)]`} style={d(1000)} />
+            <span className={`${css.growWidth} absolute inset-y-0 left-0 w-[29.4%] rounded-full bg-[var(--bear)]`} style={d(1000)} />
             <span
-              className={`${css.growWidth} absolute inset-y-0 left-[34%] w-[66%] rounded-full bg-[var(--bull)]`}
+              className={`${css.growWidth} absolute inset-y-0 left-[29.4%] w-[70.6%] rounded-full bg-[var(--bull)]`}
               style={d(1100)}
             />
           </span>
@@ -812,30 +811,6 @@ export function PipelineFilm() {
     setPlaying(running.current);
   }, []);
 
-  const toggle = useCallback(() => {
-    if (running.current) {
-      const now = currentMs();
-      filmMs.current = now;
-      running.current = false;
-      setElapsed(now);
-      setPlaying(false);
-      return;
-    }
-    if (currentMs() >= TOTAL) {
-      // paused on the loop hold: resume from the top
-      holdAt.current = 0;
-      filmMs.current = 0;
-      anchor.current = performance.now();
-      running.current = true;
-      setElapsed(0);
-      setPlaying(true);
-      return;
-    }
-    anchor.current = performance.now();
-    running.current = true;
-    setPlaying(true);
-  }, [currentMs]);
-
   const Scene = SCENES[step];
   const current = STEPS[step];
 
@@ -878,6 +853,11 @@ export function PipelineFilm() {
           className={`${css.film} mt-12`}
         >
           <span aria-hidden className={css.sheen} />
+          <span aria-hidden className={css.topRail}>
+            <span style={{ width: `${(elapsed / TOTAL) * 100}%` }}>
+              <span className={css.topKnob} />
+            </span>
+          </span>
 
           {/* chrome */}
           <div className="relative flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-[var(--line-1)] px-4 py-2.5 sm:px-5">
@@ -919,18 +899,31 @@ export function PipelineFilm() {
                       type="button"
                       onClick={() => jumpTo(index)}
                       aria-current={active ? "step" : undefined}
-                      className={`group w-full rounded-xl px-2.5 py-2.5 text-left transition-colors ${
-                        active ? "bg-[rgba(var(--overlay-rgb),0.06)]" : "hover:bg-[rgba(var(--overlay-rgb),0.035)]"
+                      className={`group relative w-full rounded-xl px-2.5 py-2.5 text-left transition-all duration-300 ${
+                        active
+                          ? "bg-[rgba(var(--overlay-rgb),0.07)] shadow-[inset_0_0_0_1px_rgba(var(--accent-rgb,240,185,11),0.18)]"
+                          : "hover:bg-[rgba(var(--overlay-rgb),0.035)]"
                       }`}
                     >
+                      {index < STEPS.length - 1 ? (
+                        <span
+                          aria-hidden
+                          className="absolute top-[38px] left-[23px] h-[calc(100%-30px)] w-[1.5px] rounded-full bg-[var(--line-3)]"
+                        >
+                          <span
+                            className="block w-px bg-[var(--bull)] transition-[height] duration-200"
+                            style={{ height: chapter.state === "done" ? "100%" : `${chapter.width}%` }}
+                          />
+                        </span>
+                      ) : null}
                       <span className="flex items-center gap-2.5">
                         <span
-                          className={`grid h-7 w-7 shrink-0 place-items-center rounded-full border font-mono text-[11px] font-semibold tabular-nums transition-colors ${
+                          className={`grid h-7 w-7 shrink-0 place-items-center rounded-full border font-mono text-[11px] font-semibold tabular-nums transition-colors ${active ? css.badgeLive : ""} ${
                             active
                               ? "border-[var(--accent)]/50 bg-[var(--accent-soft)] text-[var(--accent)]"
                               : chapter.state === "done"
                                 ? "border-[var(--bull)]/40 bg-[var(--bull-soft)] text-[var(--bull)]"
-                                : "border-[var(--line-2)] text-[var(--text-6)]"
+                                : "border-[var(--line-3)] text-[var(--text-5)]"
                           }`}
                         >
                           {index + 1}
@@ -967,7 +960,7 @@ export function PipelineFilm() {
                 );
               })}
 
-              <p className="mt-auto flex items-start gap-1.5 border-t border-[var(--line-1)] px-2.5 pt-3 font-mono text-[10px] leading-[1.6] tracking-[0.04em] text-[var(--text-5)] uppercase">
+              <p className="mt-auto flex items-start gap-1.5 border-t border-[var(--line-1)] px-2.5 pt-3 font-mono text-[10px] leading-[1.6] tracking-[0.04em] text-[var(--text-4)] uppercase">
                 <span aria-hidden className="text-[var(--accent)]">▸</span>
 loops while on screen · click a step to jump
               </p>
@@ -975,7 +968,8 @@ loops while on screen · click a step to jump
 
             <div className="order-1 min-w-0 lg:order-2">
               <div className={`${css.stage} flex min-h-[264px] flex-1 flex-col px-4 py-5 sm:px-6 sm:py-6`}>
-                <div key={step} className={`${css.scene} relative flex flex-1 flex-col`}>
+                <span aria-hidden className={css.aura} data-step={step} />
+                <div key={step} className={`${css.scene} ${css.sceneIn} relative flex flex-1 flex-col`}>
                   <Scene />
                 </div>
               </div>
@@ -994,19 +988,10 @@ loops while on screen · click a step to jump
             </div>
           </div>
 
-          {/* controls */}
+          {/* footer: where we are, how far in, and the honest note */}
           <div className="relative flex flex-wrap items-center gap-3 border-t border-[var(--line-1)] px-4 py-3 sm:px-5">
-            <button
-              type="button"
-              onClick={toggle}
-              aria-label={playing ? "Pause the pipeline" : "Play the pipeline"}
-              className="inline-flex items-center gap-2 rounded-xl border border-[var(--accent)]/40 bg-[var(--accent-soft)] px-3.5 py-2 text-[13px] font-semibold text-[var(--accent)] transition-colors hover:border-[var(--accent)]/70 hover:bg-[var(--accent)]/[0.18]"
-            >
-              {playing ? <Pause size={13} aria-hidden /> : <Play size={13} aria-hidden />}
-              {playing ? "Pause" : "Play"}
-            </button>
-
-            <span className="font-mono text-[10.5px] tracking-[0.1em] text-[var(--text-6)] uppercase">
+            <span className="inline-flex items-center gap-2 rounded-lg border border-[var(--accent)]/35 bg-[var(--accent-soft)] px-2.5 py-1.5 font-mono text-[10.5px] tracking-[0.1em] text-[var(--accent)] uppercase">
+              <span aria-hidden className={css.stepDot} />
               step {step + 1} of {STEPS.length}
             </span>
 
@@ -1016,15 +1001,23 @@ loops while on screen · click a step to jump
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={Math.round((elapsed / TOTAL) * 100)}
-              className="relative mx-1 hidden h-1.5 min-w-[140px] flex-1 rounded-full bg-[var(--line-2)] sm:block"
+              className="relative mx-1 hidden h-1.5 min-w-[140px] flex-1 rounded-full bg-[var(--line-3)]/60 sm:block"
             >
               <span
                 className="absolute inset-y-0 left-0 rounded-full bg-[var(--accent)]"
                 style={{ width: `${(elapsed / TOTAL) * 100}%` }}
               />
+              {STEPS.slice(1).map((_, i) => (
+                <span
+                  key={i}
+                  aria-hidden
+                  className="absolute top-1/2 h-3.5 w-[2px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[var(--text-6)]"
+                  style={{ left: `${((i + 1) / STEPS.length) * 100}%` }}
+                />
+              ))}
               <span
                 aria-hidden
-                className="absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-[var(--accent)] bg-[var(--surface-0)]"
+                className="absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-[var(--accent)] bg-[var(--surface-0)] shadow-[0_0_10px_1px_rgba(var(--accent-rgb,240,185,11),0.5)]"
                 style={{ left: `${(elapsed / TOTAL) * 100}%` }}
               />
             </span>
