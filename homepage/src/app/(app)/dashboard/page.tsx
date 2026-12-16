@@ -41,6 +41,16 @@ import { cn, formatPrice } from "@/lib/utils";
 
 /* ── shared bits ───────────────────────────────────────────────────── */
 
+/**
+ * The record payload already carries the cumulative equity curve and the
+ * per-symbol breakdown; the generated `TrackRecord` type has not declared them
+ * yet, so they are read through this narrow extension instead of `any`.
+ */
+type RecordDetail = TrackRecord & {
+  equity?: number[];
+  by_symbol?: Array<{ symbol: string; trades: number; wins: number; total_r: number }>;
+};
+
 type Tone = "neutral" | "gold" | "bull" | "bear";
 
 /** A compact uppercase tag. Smaller than `Badge` because rows hold three. */
@@ -351,7 +361,7 @@ function EquityArea({ equity }: { equity: number[] }) {
   );
 }
 
-function RecordBody({ data }: { data: TrackRecord }) {
+function RecordBody({ data }: { data: RecordDetail }) {
   if (data.closed_results === 0) {
     const needed = data.break_even_at_rr.needed_win_rate;
     return (
@@ -400,8 +410,10 @@ function RecordBody({ data }: { data: TrackRecord }) {
     );
   }
 
-  const maxAbsR = Math.max(1, ...data.by_symbol.map((row) => Math.abs(row.total_r)));
-  const lastR = data.equity[data.equity.length - 1];
+  const bySymbol = data.by_symbol ?? [];
+  const equity = data.equity ?? [];
+  const maxAbsR = Math.max(1, ...bySymbol.map((row) => Math.abs(row.total_r)));
+  const lastR = equity[equity.length - 1];
 
   return (
     <div>
@@ -420,7 +432,7 @@ function RecordBody({ data }: { data: TrackRecord }) {
         ))}
       </div>
 
-      {data.equity.length >= 2 ? (
+      {equity.length >= 2 ? (
         <div className="mt-3 rounded-xl border border-[var(--d3-line)] bg-[var(--d3-surface-2)] px-4 pt-3 pb-1">
           <div className="flex items-center justify-between text-[12px] text-[var(--d3-text-3)]">
             <span className="d3-label text-[10.5px]">Equity · R</span>
@@ -429,7 +441,7 @@ function RecordBody({ data }: { data: TrackRecord }) {
               {lastR.toFixed(2)} R
             </span>
           </div>
-          <EquityArea equity={data.equity} />
+          <EquityArea equity={equity} />
         </div>
       ) : null}
 
@@ -445,11 +457,11 @@ function RecordBody({ data }: { data: TrackRecord }) {
         </div>
       </div>
 
-      {data.by_symbol.length > 0 ? (
+      {bySymbol.length > 0 ? (
         <div className="mt-4 border-t border-[var(--d3-line)] pt-4">
           <p className="d3-label text-[10.5px]">Where the R came from</p>
           <div className="mt-2.5 flex flex-col gap-2">
-            {data.by_symbol
+            {bySymbol
               .slice()
               .sort((a, b) => Math.abs(b.total_r) - Math.abs(a.total_r))
               .slice(0, 6)
