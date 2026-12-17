@@ -367,6 +367,54 @@
   transform-origin: top center;
 }
 
+/* One drop slowly forms at the tip of the longest icicle on the primary
+   button, lets go and falls away. Transform and opacity only, so it costs
+   nothing to paint; removed under prefers-reduced-motion. */
+.analyze .icicle:nth-child(6)::after {
+  content: "";
+  position: absolute;
+  top: calc(100% - 2px);
+  left: 50%;
+  width: 3px;
+  height: 4px;
+  margin-left: -1.5px;
+  border-radius: 50% 50% 50% 50% / 62% 62% 38% 38%;
+  background: linear-gradient(180deg, #ffffff 0%, #d9f0ff 52%, rgba(140, 205, 252, 0.95) 100%);
+  opacity: 0;
+  transform-origin: 50% 0;
+  animation: icicle-drip 5.2s cubic-bezier(0.4, 0, 0.6, 1) 1.4s infinite;
+  pointer-events: none;
+}
+
+@keyframes icicle-drip {
+  0%,
+  52% {
+    opacity: 0;
+    transform: translateY(-1px) scale(0.4, 0.5);
+  }
+  60% {
+    opacity: 1;
+    transform: translateY(0) scale(0.85, 1);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(0.5px) scale(1, 1.15);
+  }
+  78% {
+    opacity: 1;
+    transform: translateY(3px) scale(0.92, 1.3);
+  }
+  88% {
+    opacity: 0.9;
+    transform: translateY(8px) scale(0.86, 1.38);
+  }
+  95%,
+  100% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.84, 1.4);
+  }
+}
+
 /* On the gold button the ice goes white so it reads as meltwater, not blue paint. */
 .analyze .icicle {
   background: linear-gradient(180deg, #ffffff 0%, #f7fbff 56%, rgba(230, 243, 253, 0.92) 100%);
@@ -385,6 +433,10 @@
 :global(html[data-theme="light"]) .icicle {
   background: linear-gradient(180deg, #d9eefc 0%, #94c7f0 52%, #5c9cd6 100%);
   filter: drop-shadow(0 1px 0.5px rgba(50, 100, 150, 0.4));
+}
+
+:global(html[data-theme="light"]) .analyze .icicle:nth-child(6)::after {
+  background: linear-gradient(180deg, #f2fbff 0%, #c2e3fb 55%, rgba(120, 178, 226, 0.95) 100%);
 }
 
 /* On paper the fringe and icicles take an ice-blue tone so they stay visible
@@ -435,7 +487,8 @@
    (6.6-11.9:1) and the button keeps its warmth against the cream page. */
 
 @media (prefers-reduced-motion: reduce) {
-  .analyze::after {
+  .analyze::after,
+  .analyze .icicle:nth-child(6)::after {
     display: none;
   }
 
