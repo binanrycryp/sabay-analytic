@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Instrument_Sans, JetBrains_Mono, Kantumruy_Pro, Sora } from "next/font/google";
 import { ScrollReveal } from "@/components/motion/scroll-reveal";
+import { Snowfall } from "@/components/festive/snowfall";
+import { WinterFrost } from "@/components/festive/winter-frost";
 import { THEME_SCRIPT } from "@/components/theme/theme-toggle";
 import "@/styles/globals.css";
 
@@ -142,6 +144,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <div className="ambient-field" aria-hidden />
         <div className="ambient-grid" aria-hidden />
         <div className="relative z-10">{children}</div>
+        {/* Winter weather over every route: frost on the edges (static) and
+            snow falling in front of the page (canvas, honours reduced motion). */}
+        <WinterFrost />
+        <Snowfall />
         <ScrollReveal />
       </body>
     </html>

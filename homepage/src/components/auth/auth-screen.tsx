@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { LockKeyhole } from "lucide-react";
+import { LockKeyhole, Snowflake } from "lucide-react";
 import { AuthForm } from "@/components/auth/auth-form";
 import { AuthVisual } from "@/components/auth/auth-visual";
 
@@ -111,6 +111,11 @@ export function AuthScreen({
                 <span>HttpOnly session</span>
                 <span aria-hidden className="text-[#3a403e]">·</span>
                 <span>No card</span>
+                <span aria-hidden className="text-[#3a403e]">·</span>
+                <span className="inline-flex items-center gap-1.5 text-[#a9c8ea]">
+                  <Snowflake className="h-3 w-3 text-[#9ec8f0]" aria-hidden />
+                  Season&apos;s greetings
+                </span>
               </p>
               <p className="mt-2 text-center text-[11px] leading-relaxed text-[#6f7a76]">
                 Need a hand?{" "}

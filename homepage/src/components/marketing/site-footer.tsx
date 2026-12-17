@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Snowflake } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { FooterCta } from "@/components/marketing/footer-cta";
 
@@ -69,8 +70,13 @@ export function SiteFooter() {
         </div>
 
         <div className="mt-14 flex flex-col gap-3 border-t border-white/[0.07] pt-6 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-[13px] text-ink-600">
-            © {new Date().getFullYear()} SABAY Analytics. All rights reserved.
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-ink-600">
+            <span>© {new Date().getFullYear()} SABAY Analytics. All rights reserved.</span>
+            <span aria-hidden className="text-ink-600">·</span>
+            <span className="inline-flex items-center gap-1.5 text-ink-500">
+              <Snowflake aria-hidden className="h-3.5 w-3.5 text-ink-400" />
+              Happy holidays from the desk
+            </span>
           </p>
           <p className="text-[13px] text-ink-600">
             Analysis only. We do not execute orders or manage funds.

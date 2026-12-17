@@ -21,6 +21,7 @@ import {
   Settings,
   ShieldCheck,
   ShieldAlert,
+  Snowflake,
   Trophy,
   Zap,
 } from "lucide-react";
@@ -325,7 +326,10 @@ export function DeskShell({
           >
             <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2">
               <span>Illustrative desk — analysis, not financial advice.</span>
-              <span className="text-[12px] tracking-[0.12em] uppercase">
+              <span className="inline-flex items-center gap-1.5 text-[12px] tracking-[0.12em] uppercase">
+                <Snowflake aria-hidden className="h-3.5 w-3.5 text-[#9ec8f0]" />
+                Happy holidays
+                <span aria-hidden>·</span>
                 Desk v2 · {livePlan}
               </span>
             </div>
