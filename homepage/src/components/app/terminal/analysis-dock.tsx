@@ -50,6 +50,20 @@ function until(ts: number, now: number) {
   return `in ${Math.floor(hours / 24)}d ${hours % 24}h`;
 }
 
+/** Tiny icicles that hang from the lower edge of the iced controls. Decorative. */
+function Icicles() {
+  return (
+    <span aria-hidden className={styles.icicles}>
+      <i className={styles.icicle} />
+      <i className={styles.icicle} />
+      <i className={styles.icicle} />
+      <i className={styles.icicle} />
+      <i className={styles.icicle} />
+      <i className={styles.icicle} />
+    </span>
+  );
+}
+
 /** The dock's one primary action: gold ramp, lit top edge, clear idle / busy / limit states. */
 function AnalyzeButton({
   busy,
@@ -72,7 +86,7 @@ function AnalyzeButton({
       title={
         blocked ? "Daily signal limit reached on your plan" : busy ? "Reading the chart…" : "Read this chart"
       }
-      className={cn(styles.analyze, wide && styles.wide)}
+      className={cn(styles.analyze, styles.iced, wide && styles.wide)}
     >
       {busy ? (
         <Loader2 aria-hidden className={cn(styles.spinner, "h-3.5 w-3.5")} />
@@ -80,6 +94,7 @@ function AnalyzeButton({
         <Zap aria-hidden className="h-3.5 w-3.5" fill="currentColor" strokeWidth={1.75} />
       )}
       {busy ? "Scanning" : blocked ? "Limit" : "Analyze"}
+      <Icicles />
     </button>
   );
 }
@@ -278,9 +293,10 @@ export function AnalysisDock({
               onClick={onBestSetup}
               disabled={busy || blocked}
               title={blocked ? "Daily signal limit reached on your plan" : "Scan three timeframes and keep the best"}
-              className={styles.tool}
+              className={cn(styles.tool, styles.iced)}
             >
               Best setup
+              <Icicles />
             </button>
           </div>
           <AnalyzeButton busy={busy} blocked={blocked} onClick={onAnalyze} />
@@ -368,10 +384,11 @@ export function AnalysisDock({
               onClick={onBestSetup}
               disabled={busy || blocked}
               title={blocked ? "Daily signal limit reached on your plan" : "Scan three timeframes and keep the best"}
-              className={cn(styles.secondary, styles.wide)}
+              className={cn(styles.secondary, styles.wide, styles.iced)}
             >
               <Zap aria-hidden className="h-3.5 w-3.5" />
               Best setup
+              <Icicles />
             </button>
           </div>
 

@@ -16,10 +16,10 @@
   border: 1px solid var(--line-2);
   border-radius: 10px;
   background: color-mix(in srgb, var(--text-1) 3%, transparent);
-  overflow: hidden;
 }
 
 .tool {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -35,6 +35,15 @@
   transition:
     background-color 140ms ease,
     color 140ms ease;
+}
+
+/* Round only the outer corners of the capsule now that it no longer clips. */
+.tool:first-child {
+  border-radius: 9px 0 0 9px;
+}
+
+.tool:last-child {
+  border-radius: 0 9px 9px 0;
 }
 
 .tool:hover:not(:disabled) {
@@ -160,7 +169,6 @@
   padding: 0 14px 0 11px;
   border: 0;
   border-radius: 10px;
-  overflow: hidden;
   isolation: isolate;
   background: linear-gradient(180deg, var(--a-top) 0%, var(--a-mid) 46%, var(--a-bot) 100%);
   color: var(--a-ink);
@@ -208,14 +216,19 @@
     inset 0 -1px 0 var(--a-under);
 }
 
-/* A slow glint across the gold while idle; a steady sweep while scanning. */
+/* A slow glint across the gold while idle; a steady sweep while scanning.
+   The glint is moved by background-position so the button no longer needs
+   overflow: hidden and the icicles can hang past its lower edge. */
 .analyze::after {
   content: "";
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: linear-gradient(105deg, transparent 36%, rgba(255, 255, 255, 0.5) 50%, transparent 64%);
-  transform: translateX(-100%);
+  border-radius: inherit;
+  background: linear-gradient(105deg, transparent 36%, rgba(255, 255, 255, 0.5) 50%, transparent 64%)
+    no-repeat;
+  background-size: 260% 100%;
+  background-position: 170% 0;
   animation: sheen 8s cubic-bezier(0.4, 0, 0.2, 1) 1.6s infinite;
   pointer-events: none;
 }
@@ -228,12 +241,172 @@
 @keyframes sheen {
   0%,
   70% {
-    transform: translateX(-100%);
+    background-position: 170% 0;
   }
   88%,
   100% {
-    transform: translateX(100%);
+    background-position: -70% 0;
   }
+}
+
+/* ── frost on the primary and the Best setup controls ─────────────────── */
+
+.iced {
+  --frost-a: rgba(226, 244, 255, 0.62);
+  --frost-b: rgba(196, 228, 255, 0.5);
+  --frost-rim: rgba(240, 250, 255, 0.34);
+  position: relative;
+  isolation: isolate;
+}
+
+:global(html[data-theme="light"]) .iced {
+  --frost-a: rgba(158, 206, 242, 0.52);
+  --frost-b: rgba(126, 184, 232, 0.44);
+  --frost-rim: rgba(190, 224, 250, 0.5);
+}
+
+/* Rime creeping in from the lower corners and a cold line along the top. */
+.iced::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+    radial-gradient(88% 122% at 100% 120%, var(--frost-a) 0%, transparent 58%),
+    radial-gradient(78% 104% at 0% 124%, var(--frost-b) 0%, transparent 55%),
+    linear-gradient(180deg, var(--frost-rim) 0%, transparent 15%);
+}
+
+/* An icy fringe along the lower edge with tapered icicles hanging from it.
+   The fringe is what makes them read as frozen to the button instead of
+   floating specks. */
+.icicles {
+  position: absolute;
+  top: 100%;
+  right: 9%;
+  left: 9%;
+  z-index: 2;
+  height: 9px;
+  pointer-events: none;
+}
+
+/* The capsule carries a 1px border below its tools; hang the fringe from the
+   capsule's outer edge so it joins the border instead of sitting above it. */
+.tool .icicles {
+  top: calc(100% + 1px);
+}
+
+.icicles::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  right: 0;
+  left: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(
+    90deg,
+    rgba(240, 250, 255, 0) 0%,
+    rgba(240, 250, 255, 0.88) 14%,
+    rgba(240, 250, 255, 0.88) 86%,
+    rgba(240, 250, 255, 0) 100%
+  );
+}
+
+.icicle {
+  position: absolute;
+  top: 0;
+  display: block;
+  width: 3.5px;
+  background: linear-gradient(180deg, rgba(248, 253, 255, 0.98) 0%, rgba(205, 235, 255, 0.92) 48%, rgba(150, 207, 250, 0.82) 100%);
+  border-radius: 0 0 50% 50% / 0 0 100% 100%;
+  filter: drop-shadow(0 1px 0.5px rgba(110, 170, 225, 0.3));
+}
+
+.icicle:nth-child(1) {
+  left: 3%;
+  height: 4.5px;
+  width: 3px;
+}
+
+.icicle:nth-child(2) {
+  left: 18%;
+  height: 7.5px;
+  width: 3.5px;
+}
+
+.icicle:nth-child(3) {
+  left: 31%;
+  height: 4px;
+  width: 3px;
+}
+
+.icicle:nth-child(4) {
+  left: 49%;
+  height: 6.5px;
+  width: 4px;
+}
+
+.icicle:nth-child(5) {
+  left: 68%;
+  height: 4.5px;
+  width: 3px;
+}
+
+.icicle:nth-child(6) {
+  left: 84%;
+  height: 8px;
+  width: 3.5px;
+}
+
+/* The wide scan-tab pair sits 8px above the next row: shorter drips keep clear. */
+.wide .icicle {
+  transform: scaleY(0.82);
+  transform-origin: top center;
+}
+
+/* On the gold button the ice goes white so it reads as meltwater, not blue paint. */
+.analyze .icicle {
+  background: linear-gradient(180deg, #ffffff 0%, #f7fbff 56%, rgba(230, 243, 253, 0.92) 100%);
+}
+
+.analyze .icicles::before {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.95) 14%,
+    rgba(255, 255, 255, 0.95) 86%,
+    rgba(255, 255, 255, 0) 100%
+  );
+}
+
+:global(html[data-theme="light"]) .icicle {
+  background: linear-gradient(180deg, #d9eefc 0%, #94c7f0 52%, #5c9cd6 100%);
+  filter: drop-shadow(0 1px 0.5px rgba(50, 100, 150, 0.4));
+}
+
+/* On paper the fringe and icicles take an ice-blue tone so they stay visible
+   on the pale surfaces (white on white reads as detached drops). */
+:global(html[data-theme="light"]) .icicles::before {
+  background: linear-gradient(
+    90deg,
+    rgba(146, 196, 236, 0) 0%,
+    rgba(146, 196, 236, 0.88) 14%,
+    rgba(146, 196, 236, 0.88) 86%,
+    rgba(146, 196, 236, 0) 100%
+  );
+}
+
+:global(html[data-theme="light"]) .analyze .icicles::before {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.92) 14%,
+    rgba(255, 255, 255, 0.92) 86%,
+    rgba(255, 255, 255, 0) 100%
+  );
 }
 
 .spinner {
@@ -258,16 +431,8 @@
   letter-spacing: 0.03em;
 }
 
-/* Light paper: deep gold fill with paper text so the label keeps its contrast. */
-:global(html[data-theme="light"]) .analyze {
-  --a-top: #8f6d26;
-  --a-mid: #85621c;
-  --a-bot: #6a4f15;
-  --a-ink: #fffdf6;
-  --a-spec: rgba(255, 255, 255, 0.34);
-  --a-under: rgba(0, 0, 0, 0.22);
-  --a-rim: rgba(138, 106, 34, 0.5);
-}
+/* Light paper: the same vivid gold with ink text — the contrast holds
+   (6.6-11.9:1) and the button keeps its warmth against the cream page. */
 
 @media (prefers-reduced-motion: reduce) {
   .analyze::after {
