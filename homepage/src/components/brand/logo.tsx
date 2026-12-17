@@ -1,6 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/utils";
+import { SantaHat } from "@/components/festive/santa-hat";
 
 /**
  * SABAY ANALYTICS identity.
@@ -16,6 +17,7 @@ export function LogoMark({
   className,
   id,
   glow = true,
+  hat = true,
 }: {
   size?: number;
   className?: string;
@@ -23,6 +25,8 @@ export function LogoMark({
   id?: string;
   /** Soft radial halo behind the mark. */
   glow?: boolean;
+  /** The seasonal Santa hat. On by default so every mark is dressed alike. */
+  hat?: boolean;
 }) {
   void id;
   return (
@@ -49,6 +53,14 @@ export function LogoMark({
         draggable={false}
         className="relative h-full w-full object-contain"
       />
+      {hat ? (
+        <span
+          aria-hidden
+          className="pointer-events-none absolute top-[-27%] left-1/2 w-[76%] origin-bottom -translate-x-1/2 -rotate-[6deg] select-none"
+        >
+          <SantaHat className="block h-auto w-full" />
+        </span>
+      ) : null}
     </span>
   );
 }
@@ -118,14 +130,16 @@ export function Logo({
   className,
   size = 32,
   withWordmark = false,
+  hat = true,
 }: {
   className?: string;
   size?: number;
   withWordmark?: boolean;
+  hat?: boolean;
 }) {
   return (
     <span className={cn("inline-flex items-center gap-2.5", className)}>
-      <LogoMark size={size} />
+      <LogoMark size={size} hat={hat} />
       {withWordmark ? <Wordmark /> : null}
     </span>
   );

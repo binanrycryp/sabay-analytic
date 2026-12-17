@@ -21,7 +21,6 @@ import {
   Settings,
   ShieldCheck,
   ShieldAlert,
-  Snowflake,
   Trophy,
   Zap,
 } from "lucide-react";
@@ -29,6 +28,7 @@ import { cn, formatPrice } from "@/lib/utils";
 import { Logo } from "@/components/brand/logo";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { AccountMenu } from "@/components/app/account-menu";
+import { Holly } from "@/components/festive/holly";
 import { signOut } from "@/lib/sign-out";
 import { SYMBOLS } from "@/lib/desk-constants";
 import { deskApi, type Me } from "@/lib/desk-api";
@@ -327,7 +327,7 @@ export function DeskShell({
             <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2">
               <span>Illustrative desk — analysis, not financial advice.</span>
               <span className="inline-flex items-center gap-1.5 text-[12px] tracking-[0.12em] uppercase">
-                <Snowflake aria-hidden className="h-3.5 w-3.5 text-[#9ec8f0]" />
+                <Holly className="h-4 w-4" />
                 Happy holidays
                 <span aria-hidden>·</span>
                 Desk v2 · {livePlan}

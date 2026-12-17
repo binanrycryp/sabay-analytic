@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { deskApi, DeskApiError } from "@/lib/desk-api";
 import { GoogleMark } from "@/components/auth/google-mark";
+import { GiftIcon } from "@/components/festive/gift";
 
 type Mode = "signin" | "signup";
 
@@ -226,7 +227,8 @@ export function AuthForm({
           <h1 className="sr-only lg:hidden">
             {mode === "signin" ? "Sign in to SABAY Analytics" : "Create a SABAY Analytics account"}
           </h1>
-          <p className="font-mono text-[9.5px] tracking-[0.22em] text-[#d4a017] uppercase">
+          <p className="flex items-center gap-1.5 font-mono text-[9.5px] tracking-[0.22em] text-[#d4a017] uppercase">
+            {mode === "signup" ? <GiftIcon className="h-3.5 w-3.5" /> : null}
             {mode === "signin" ? "Desk access" : "Free plan"}
           </p>
           <h2 className="mt-2 font-display text-[1.55rem] leading-tight font-semibold tracking-[-0.03em] text-[#f7f8fb]">

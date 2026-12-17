@@ -1,7 +1,8 @@
 import Link from "next/link";
-import { Snowflake } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { FooterCta } from "@/components/marketing/footer-cta";
+import { Holly } from "@/components/festive/holly";
+import { PineHorizon } from "@/components/festive/pine-horizon";
 
 const columns = [
   {
@@ -33,8 +34,9 @@ const columns = [
 
 export function SiteFooter() {
   return (
-    <footer className="relative border-t border-white/[0.07]">
-      <div className="mx-auto max-w-6xl px-5 py-14 sm:px-8 sm:py-16">
+    <footer className="relative overflow-hidden border-t border-white/[0.07]">
+      <PineHorizon className="absolute inset-x-0 bottom-0 h-[64px] w-full sm:h-[96px]" />
+      <div className="relative mx-auto max-w-6xl px-5 pt-14 pb-24 sm:px-8 sm:pt-16 sm:pb-32">
         <div className="grid gap-12 sm:grid-cols-2 lg:grid-cols-[1.4fr_repeat(3,0.8fr)]">
           <div className="max-w-xs">
             <Logo withWordmark size={28} />
@@ -74,7 +76,7 @@ export function SiteFooter() {
             <span>© {new Date().getFullYear()} SABAY Analytics. All rights reserved.</span>
             <span aria-hidden className="text-ink-600">·</span>
             <span className="inline-flex items-center gap-1.5 text-ink-500">
-              <Snowflake aria-hidden className="h-3.5 w-3.5 text-ink-400" />
+              <Holly className="h-4 w-4" />
               Happy holidays from the desk
             </span>
           </p>

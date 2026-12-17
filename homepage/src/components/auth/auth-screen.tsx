@@ -1,7 +1,9 @@
 import Link from "next/link";
-import { LockKeyhole, Snowflake } from "lucide-react";
+import { LockKeyhole } from "lucide-react";
 import { AuthForm } from "@/components/auth/auth-form";
 import { AuthVisual } from "@/components/auth/auth-visual";
+import { Holly } from "@/components/festive/holly";
+import { SantaHat } from "@/components/festive/santa-hat";
 
 const FOOTER_LINKS = [
   { label: "Features", href: "/features" },
@@ -55,14 +57,22 @@ export function AuthScreen({
 
           <header className="relative flex items-center justify-between gap-4 px-5 pt-5 sm:px-8 lg:pt-7">
             <Link href="/" className="group flex items-center gap-2.5 lg:hidden" aria-label="SABAY Analytics home">
-              <img
-                src="/brand/sabay-mark-256.png"
-                alt=""
-                aria-hidden
-                width={30}
-                height={30}
-                className="h-[30px] w-[30px] object-contain"
-              />
+              <span className="relative inline-flex shrink-0">
+                <img
+                  src="/brand/sabay-mark-256.png"
+                  alt=""
+                  aria-hidden
+                  width={30}
+                  height={30}
+                  className="h-[30px] w-[30px] object-contain"
+                />
+                <span
+                  aria-hidden
+                  className="pointer-events-none absolute top-[-27%] left-1/2 w-[76%] origin-bottom -translate-x-1/2 -rotate-[6deg]"
+                >
+                  <SantaHat className="block h-auto w-full" />
+                </span>
+              </span>
               <span className="flex flex-col">
                 <span className="text-[15px] leading-none font-semibold tracking-[-0.028em] text-[#f7f8fb]">
                   SABAY{" "}
@@ -113,7 +123,7 @@ export function AuthScreen({
                 <span>No card</span>
                 <span aria-hidden className="text-[#3a403e]">·</span>
                 <span className="inline-flex items-center gap-1.5 text-[#a9c8ea]">
-                  <Snowflake className="h-3 w-3 text-[#9ec8f0]" aria-hidden />
+                  <Holly className="h-3.5 w-3.5" />
                   Season&apos;s greetings
                 </span>
               </p>

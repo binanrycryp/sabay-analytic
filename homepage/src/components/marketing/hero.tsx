@@ -3,6 +3,8 @@ import Link from "next/link";
 import { ChartCandlestick, ShieldCheck, Zap } from "lucide-react";
 import { FoundersTerminal } from "@/components/marketing/founders-terminal";
 import { ThinkingBrain } from "@/components/marketing/thinking-brain";
+import { FairyLights } from "@/components/festive/fairy-lights";
+import { SantaSleigh } from "@/components/festive/sleigh";
 
 /**
  * Letters rise in sequence; `--i` sets each character's place in the queue.
@@ -63,7 +65,11 @@ export function Hero() {
       {/* the thinking brain: the hero's animated background */}
       <ThinkingBrain />
 
-      <div className="depth-hero relative z-10 mx-auto w-full max-w-7xl px-5 pt-10 pb-16 sm:px-8 sm:pt-12 sm:pb-20 lg:pt-14">
+      {/* the season: lights strung under the header, Santa crossing the sky */}
+      <FairyLights className="z-[3]" />
+      <SantaSleigh />
+
+      <div className="depth-hero relative z-10 mx-auto w-full max-w-7xl px-5 pt-16 pb-16 sm:px-8 sm:pb-20">
        <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,1fr)_24rem] lg:gap-14 xl:grid-cols-[minmax(0,1fr)_26rem]">
         {/* Copy stays left. On a phone the terminal stacks underneath. */}
         <div className="text-left lg:max-w-[36rem] xl:max-w-[39rem]">

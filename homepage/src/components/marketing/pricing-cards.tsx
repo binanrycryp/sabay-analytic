@@ -6,6 +6,7 @@ import { ArrowUpRight, Check, Lock } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { CountUp } from "@/components/marketing/count-up";
 import { TiltCard } from "@/components/marketing/tilt3d";
+import { GiftIcon } from "@/components/festive/gift";
 
 /**
  * The public price list.
@@ -104,7 +105,8 @@ export function PricingCards({ compact = false }: { compact?: boolean }) {
             </button>
           ))}
         </div>
-        <p className="font-mono text-[12px] tracking-[0.1em] text-ink-500 uppercase">
+        <p className="inline-flex items-center gap-1.5 font-mono text-[12px] tracking-[0.1em] text-ink-500 uppercase">
+          {yearly ? <GiftIcon className="h-4 w-4" /> : null}
           {yearly ? "Yearly: two months free on Pro and Premium" : "Monthly · cancel whenever"}
         </p>
       </div>
@@ -146,7 +148,10 @@ export function PricingCards({ compact = false }: { compact?: boolean }) {
               {/* A plan is a top-level section of this page, so it is an h2: an
                   h1 → h3 jump skipped a level and made the outline read wrong to
                   a screen reader. */}
-              <h2 className="font-display text-[18px] font-semibold tracking-[-0.01em] text-ink-50">{plan.name}</h2>
+              <h2 className="flex items-center gap-1.5 font-display text-[18px] font-semibold tracking-[-0.01em] text-ink-50">
+                {plan.name}
+                {plan.id === "free" ? <GiftIcon className="h-[18px] w-[18px]" /> : null}
+              </h2>
               <p className="mt-1.5 min-h-[36px] text-[14px] leading-relaxed text-ink-500">{plan.tagline}</p>
 
               <div className="mt-4 flex items-end gap-1.5">

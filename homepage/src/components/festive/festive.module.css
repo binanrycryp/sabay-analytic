@@ -1,0 +1,152 @@
+/* Seasonal ornaments — garland, sleigh, pines.
+   Every animation here stops under prefers-reduced-motion and print drops the
+   animated pieces. Colours flip with the theme tokens, except the brand hat,
+   which keeps its own fixed Christmas red. */
+
+/* ── fairy lights ─────────────────────────────────────────────────────── */
+
+.garland {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 50px;
+  color: rgba(226, 232, 240, 0.3); /* the wire */
+  pointer-events: none;
+  user-select: none;
+}
+
+:global(html[data-theme="light"]) .garland {
+  color: rgba(22, 23, 15, 0.36);
+}
+
+.garlandWire {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.garlandWire path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  vector-effect: non-scaling-stroke;
+}
+
+.bulb {
+  position: absolute;
+  width: 7px;
+  height: 9px;
+  margin-left: -3.5px;
+  border-radius: 50% 50% 46% 46% / 42% 42% 58% 58%;
+  background: var(--bulb);
+  box-shadow: 0 0 10px 1.5px color-mix(in srgb, var(--bulb) 55%, transparent);
+  animation: twinkle 3.4s ease-in-out infinite alternate;
+}
+
+.bulb::before {
+  content: "";
+  position: absolute;
+  top: -3px;
+  left: 50%;
+  width: 3px;
+  height: 3px;
+  margin-left: -1.5px;
+  border-radius: 1px;
+  background: color-mix(in srgb, currentColor 90%, transparent);
+}
+
+@keyframes twinkle {
+  0% {
+    opacity: 0.68;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+/* ── Santa's sleigh ───────────────────────────────────────────────────── */
+
+.sleigh {
+  position: absolute;
+  top: 8%;
+  left: 0;
+  z-index: 2;
+  width: clamp(190px, 23vw, 300px);
+  color: var(--text-1);
+  opacity: 0.5;
+  pointer-events: none;
+  user-select: none;
+  animation: sleigh-fly 64s linear infinite;
+  will-change: transform;
+}
+
+:global(html[data-theme="light"]) .sleigh {
+  opacity: 0.4;
+}
+
+.sleigh svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  animation: sleigh-bob 3.6s ease-in-out infinite alternate;
+}
+
+@keyframes sleigh-fly {
+  0% {
+    transform: translateX(-290px);
+  }
+  78%,
+  100% {
+    transform: translateX(calc(100vw + 290px));
+  }
+}
+
+@keyframes sleigh-bob {
+  from {
+    transform: translateY(-3px) rotate(-1.1deg);
+  }
+  to {
+    transform: translateY(3px) rotate(1.1deg);
+  }
+}
+
+/* ── snowy pine horizon ───────────────────────────────────────────────── */
+
+.pines {
+  --pine: #1d453c;
+  --pine-2: #17382f;
+  --snow-cap: rgba(240, 245, 252, 0.88);
+  --pine-ground: rgba(228, 238, 248, 0.4);
+  pointer-events: none;
+  user-select: none;
+}
+
+:global(html[data-theme="light"]) .pines {
+  --pine: #55836f;
+  --pine-2: #46745f;
+  --snow-cap: rgba(255, 255, 255, 0.96);
+  --pine-ground: rgba(255, 255, 255, 0.72);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bulb {
+    animation: none;
+    opacity: 0.92;
+  }
+
+  .sleigh {
+    display: none;
+  }
+}
+
+@media print {
+  .garland,
+  .sleigh,
+  .pines {
+    display: none;
+  }
+}
