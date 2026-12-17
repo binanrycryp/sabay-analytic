@@ -11,8 +11,9 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ChevronDown, ChevronUp, Sparkles, Zap } from "lucide-react";
+import { ChevronDown, ChevronUp, Loader2, Sparkles, Zap } from "lucide-react";
 import { OrderTicket } from "@/components/app/terminal/order-ticket";
+import styles from "@/components/app/terminal/analysis-dock.module.css";
 import { ReasoningPanel } from "@/components/app/terminal/reasoning-panel";
 import { DecisionHistory } from "@/components/app/terminal/decision-history";
 import { SixAgentsPanel } from "@/components/app/terminal/six-agents-panel";
@@ -47,6 +48,40 @@ function until(ts: number, now: number) {
   const hours = Math.floor(minutes / 60);
   if (hours < 24) return `in ${hours}h ${minutes % 60}m`;
   return `in ${Math.floor(hours / 24)}d ${hours % 24}h`;
+}
+
+/** The dock's one primary action: gold ramp, lit top edge, clear idle / busy / limit states. */
+function AnalyzeButton({
+  busy,
+  blocked,
+  onClick,
+  wide = false,
+}: {
+  busy: boolean;
+  blocked: boolean;
+  onClick: () => void;
+  wide?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={busy || blocked}
+      aria-busy={busy}
+      data-busy={busy ? "true" : undefined}
+      title={
+        blocked ? "Daily signal limit reached on your plan" : busy ? "Reading the chart…" : "Read this chart"
+      }
+      className={cn(styles.analyze, wide && styles.wide)}
+    >
+      {busy ? (
+        <Loader2 aria-hidden className={cn(styles.spinner, "h-3.5 w-3.5")} />
+      ) : (
+        <Zap aria-hidden className="h-3.5 w-3.5" fill="currentColor" strokeWidth={1.75} />
+      )}
+      {busy ? "Scanning" : blocked ? "Limit" : "Analyze"}
+    </button>
+  );
 }
 
 export function AnalysisDock({
@@ -150,7 +185,7 @@ export function AnalysisDock({
   return (
     <section className="shrink-0 border-t border-[#f2f5f9]/[0.10] bg-[#141a26]">
       {/* plan bar: always visible, never covers the chart */}
-      <div className="flex items-center gap-2 px-3 py-2">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 px-3 py-2">
         {plan ? (
           <>
             <span
@@ -226,47 +261,37 @@ export function AnalysisDock({
           </span>
         ) : null}
 
-        <div className={cn("flex shrink-0 items-center gap-1.5", modelVerdict ? "" : "ml-auto")}>
-          <button
-            type="button"
-            onClick={() => setTicket((value) => !value)}
-            aria-pressed={ticket}
-            title="Order ticket — buy or sell at a limit price"
-            className={cn(
-              "rounded-md border px-2 py-1 font-mono text-[12px] tracking-[0.06em] transition-colors",
-              ticket
-                ? "border-[#f0b90b]/45 bg-[#f0b90b]/10 text-[#f0b90b]"
-                : "border-[#f2f5f9]/[0.12] text-[#c2c9d2] hover:bg-[#f2f5f9]/[0.04]",
-            )}
-          >
-            Trade
-          </button>
-          <button
-            type="button"
-            onClick={onBestSetup}
-            disabled={busy || blocked}
-            title={blocked ? "Daily signal limit reached on your plan" : "Scan three timeframes and keep the best"}
-            className="rounded-md border border-[#f2f5f9]/[0.12] px-2 py-1 font-mono text-[12px] tracking-[0.06em] text-[#c2c9d2] transition-colors hover:bg-[#f2f5f9]/[0.04] disabled:opacity-50"
-          >
-            Best setup
-          </button>
-          <button
-            type="button"
-            onClick={onAnalyze}
-            disabled={busy || blocked}
-            title={blocked ? "Daily signal limit reached on your plan" : "Read this chart"}
-            className="flex items-center gap-1.5 rounded-md bg-gradient-to-b from-[#f3e2be] to-[#cfa964] px-2.5 py-1 font-mono text-[12px] font-semibold tracking-[0.04em] text-[#1a1d23] disabled:opacity-60"
-          >
-            <Zap className="h-3 w-3" />
-            {busy ? "Scanning" : blocked ? "Limit" : "Analyze"}
-          </button>
+        <div className={cn(styles.actions, modelVerdict ? "shrink-0" : "ml-auto shrink-0")}>
+          <div className={styles.tools} role="group" aria-label="Chart tools">
+            <button
+              type="button"
+              onClick={() => setTicket((value) => !value)}
+              aria-pressed={ticket}
+              title="Order ticket — buy or sell at a limit price"
+              className={styles.tool}
+            >
+              Trade
+            </button>
+            <span aria-hidden className={styles.divider} />
+            <button
+              type="button"
+              onClick={onBestSetup}
+              disabled={busy || blocked}
+              title={blocked ? "Daily signal limit reached on your plan" : "Scan three timeframes and keep the best"}
+              className={styles.tool}
+            >
+              Best setup
+            </button>
+          </div>
+          <AnalyzeButton busy={busy} blocked={blocked} onClick={onAnalyze} />
           <button
             type="button"
             onClick={() => onOpen(!open)}
             aria-label={open ? "Hide the read" : "Show the read"}
-            className="grid h-[26px] w-[26px] place-items-center rounded-md border border-[#f2f5f9]/[0.12] text-[#8d99a6] transition-colors hover:text-[#f2f5f9]"
+            aria-expanded={open}
+            className={styles.iconBtn}
           >
-            {open ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronUp className="h-3.5 w-3.5" />}
+            {open ? <ChevronDown className="h-4 w-4" /> : <ChevronUp className="h-4 w-4" />}
           </button>
         </div>
       </div>
@@ -336,22 +361,16 @@ export function AnalysisDock({
 
 {tab === "Scan" ? (
         <div className="space-y-2 p-2.5">
-          <div className="flex gap-1.5">
-            <button
-              type="button"
-              onClick={onAnalyze}
-              disabled={busy || blocked}
-              className="flex flex-1 items-center justify-center gap-1.5 rounded-md border border-[#f2f5f9]/[0.12] bg-[#f2f5f9]/[0.04] py-1.5 font-mono text-[12px] tracking-[0.08em] text-[#d5dbd1] uppercase transition-colors hover:bg-[#f2f5f9]/[0.07] disabled:opacity-50"
-            >
-              {blocked ? "Limit" : "Analyze"}
-            </button>
+          <div className="flex gap-2">
+            <AnalyzeButton busy={busy} blocked={blocked} onClick={onAnalyze} wide />
             <button
               type="button"
               onClick={onBestSetup}
               disabled={busy || blocked}
-              className="flex flex-1 items-center justify-center gap-1.5 rounded-md bg-[var(--ink-solid)] py-1.5 font-mono text-[12px] tracking-[0.08em] text-[var(--ink-solid-on)] uppercase transition-colors hover:bg-[#141a26] disabled:opacity-50"
+              title={blocked ? "Daily signal limit reached on your plan" : "Scan three timeframes and keep the best"}
+              className={cn(styles.secondary, styles.wide)}
             >
-              <Zap className="h-3 w-3" />
+              <Zap aria-hidden className="h-3.5 w-3.5" />
               Best setup
             </button>
           </div>
