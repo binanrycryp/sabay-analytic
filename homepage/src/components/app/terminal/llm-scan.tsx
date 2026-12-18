@@ -46,6 +46,12 @@ const DESKS: { key: DeskKey; label: string; blurb: string; icon: typeof Brain }[
   { key: "news", label: "News analyst", blurb: "high-impact releases ahead", icon: Newspaper },
 ];
 
+/** Board order: Technical | Fundamentals, Sentiment | News, then the Signal. */
+const BOARD_DESKS = [
+  ...DESKS.filter((desk) => desk.key !== "signal"),
+  ...DESKS.filter((desk) => desk.key === "signal"),
+];
+
 const REAL_AGENTS: { key: string; label: string; note: string; icon: typeof Brain }[] = [
   { key: "technical", label: "Technical analyst", note: "22 strategies · structure · ICT/SMC", icon: LineChart },
   { key: "fundamental", label: "Fundamental analyst", note: "calendar · macro regime", icon: Globe2 },
@@ -160,6 +166,10 @@ export function LlmReasoning({
   // Off by default: the six-agent panel takes 12-30 s on free-tier models, the
   // single synthesis takes ~2 s. The trader chooses which wait to pay for.
   const [deep] = useState(false);
+  // The six agents answer in one server call, so while that call is in flight
+  // the highlight walks across the six desks on a beat. Real reports replace it
+  // the moment they land; nothing is marked answered before it is.
+  const [wave, setWave] = useState(0);
   const timers = useRef<number[]>([]);
   const askedFor = useRef("");
   const liveKey = useRef("");
@@ -196,6 +206,15 @@ export function LlmReasoning({
   // so a slow model looks slow and a missing agent looks missing.
   const running = agentsBusy;
   const stepIndex = agents ? REAL_AGENTS.length + 1 : reasoning ? 1 : 0;
+
+  useEffect(() => {
+    if (!running || agents) {
+      setWave(0);
+      return;
+    }
+    const timer = window.setInterval(() => setWave((value) => value + 1), 1150);
+    return () => window.clearInterval(timer);
+  }, [running, agents]);
 
   // Changing chart cancels whatever the rail was doing: no stale animation, no
   // stale verdict, no answer from another instrument landing here late.
@@ -332,6 +351,20 @@ export function LlmReasoning({
   // deterministic fallback. The header pill and the progress bar must say so —
   // a green "ready" over a failed synthesis read as "everything is fine".
   const scanFailed = settled && Boolean(verdict) && !ai?.available;
+  // The highlight walks the six desks once, then holds while the single call
+  // finishes; the bar keeps moving so a slow model never looks frozen.
+  const waveActive = Math.min(wave, REAL_AGENTS.length - 1);
+  const waveHold = running && !agents && wave >= REAL_AGENTS.length;
+  const barPercent =
+    settled || scanFailed
+      ? 100
+      : running
+        ? Math.round(14 + (Math.min(wave + 1, REAL_AGENTS.length) / REAL_AGENTS.length) * 78)
+        : asking
+          ? 96
+          : reasoning
+            ? 100
+            : 0;
   // The verdict leads the panel once the scan has settled: the model's side when
   // it answered, otherwise the engine's. One card, no hunting through desk rows.
   const rawSide = ai?.available ? ai.side : (decision?.direction ?? null);
@@ -381,7 +414,10 @@ export function LlmReasoning({
       ...agentLine("technical"),
       ...(strategyNames.length ? strategyNames : []),
       ...(reasoning
-        ? reasoning.technical.slice(0, 2).map((item) => `${item.label}: ${item.value}`)
+        ? [
+            ...reasoning.technical.slice(0, 3).map((item) => `${item.label}: ${item.value}`),
+            ...reasoning.ict.summary.slice(0, 1).map((item) => `${item.label}: ${item.value}`),
+          ]
         : agents
           ? []
           : ["waiting for bars"]),
@@ -476,7 +512,7 @@ export function LlmReasoning({
             scanFailed ? "bg-[#f6465d]" : "bg-gradient-to-r from-[#f0b90b] via-[#f0b90b] to-[#C9A96B]",
           )}
           style={{
-            width: `${(Math.min(stepIndex, REAL_AGENTS.length + 1) / (REAL_AGENTS.length + 1)) * 100}%`,
+            width: `${barPercent}%`,
           }}
         >
           {(running || asking) && !scanFailed ? <span aria-hidden className={s.progressSheen} /> : null}
@@ -512,7 +548,13 @@ export function LlmReasoning({
               LLMs are analyzing
             </p>
             <p className="mt-1 font-mono text-[11px] leading-relaxed text-[#8d99a6]">
-              {agents ? "six agents answered · writing the verdict" : `running the six agents on ${symbol} ${timeframe}`}
+              {agents
+                ? "six agents answered · writing the verdict"
+                : running
+                  ? `running the six agents on ${symbol} ${timeframe}`
+                  : asking
+                    ? "writing the verdict from the desk reads"
+                    : `running the six agents on ${symbol} ${timeframe}`}
             </p>
             <p
               className="mt-2.5 inline-flex items-center gap-1.5 rounded-full border border-[#f0b90b]/25 bg-[#f0b90b]/[0.07] px-2.5 py-[3px] font-mono text-[10px] tracking-[0.12em] text-[#fbd34d] uppercase"
@@ -521,8 +563,22 @@ export function LlmReasoning({
               <span className={s.pulseDot}>
                 <span className="block h-1.5 w-1.5 rounded-full bg-current" />
               </span>
-              step {Math.max(1, Math.min(REAL_AGENTS.length, stepIndex))}/{REAL_AGENTS.length} ·{" "}
-              {agents ? "synthesizing" : "reading the chart"}
+              step{" "}
+              {agents
+                ? REAL_AGENTS.length
+                : running
+                  ? Math.min(wave + 1, REAL_AGENTS.length)
+                  : REAL_AGENTS.length}
+              /{REAL_AGENTS.length} ·{" "}
+              {agents
+                ? "synthesizing"
+                : running
+                  ? waveHold
+                    ? "combining the desks"
+                    : "reading the chart"
+                  : asking
+                    ? "writing the verdict"
+                    : "reading the chart"}
             </p>
           </div>
 
@@ -531,9 +587,10 @@ export function LlmReasoning({
               const report = agents
                 ? agents[step.key as "technical" | "fundamental" | "sentiment" | "news" | "risk" | "final"]?.agent
                 : null;
-              const active = running && index === Math.max(0, stepIndex - 1) && !agents;
+              const active = !agents && running && !waveHold && index === waveActive;
+              const passed = !agents && running && (waveHold || index < wave);
               const ok = report?.status === "ok";
-              const state = report ? (ok ? "done" : "failed") : active ? "active" : "queued";
+              const state = report ? (ok ? "done" : "failed") : active ? "active" : passed ? "passed" : "queued";
               const Icon = step.icon;
               return (
                 <li key={step.key} data-agent={step.key} data-state={state} className={s.scanCard}>
@@ -544,6 +601,10 @@ export function LlmReasoning({
                         <span className={s.scanBadge} data-bad={ok ? undefined : "true"}>
                           {ok ? <Check className="h-2.5 w-2.5" /> : "!"}
                         </span>
+                      ) : passed ? (
+                        <span className={s.scanBadge} data-passed="true">
+                          <Check className="h-2.5 w-2.5" />
+                        </span>
                       ) : null}
                     </span>
                     {report ? (
@@ -552,6 +613,8 @@ export function LlmReasoning({
                       </span>
                     ) : active ? (
                       <span className={s.scanWorking}>working</span>
+                    ) : passed ? (
+                      <span className={s.scanPassed}>scanned</span>
                     ) : (
                       <span className={s.scanQueued}>queued</span>
                     )}
@@ -565,6 +628,15 @@ export function LlmReasoning({
               );
             })}
           </ul>
+
+          {waveHold ? (
+            <p className={cn(s.scanHold, "mx-auto mt-3 flex w-fit items-center gap-1.5")}>
+              <span className={s.pulseDot}>
+                <span className="block h-1.5 w-1.5 rounded-full bg-current" />
+              </span>
+              answers are coming in · combining the six desks
+            </p>
+          ) : null}
         </div>
       ) : (
       <div className="shrink-0 px-3.5 pt-3 pb-4">
@@ -682,7 +754,7 @@ export function LlmReasoning({
             ) : null}
           </div>
         ) : null}        <div className={cn(s.deskGrid, "mt-2.5")}>
-          {DESKS.map((desk) => {
+          {BOARD_DESKS.map((desk) => {
             const dir = deskDirections[desk.key];
             const Icon = desk.icon;
             const lines = settled ? deskLines[desk.key] : [];
@@ -697,9 +769,7 @@ export function LlmReasoning({
                   <span className={s.logo} aria-hidden>
                     <Icon className="h-[17px] w-[17px]" strokeWidth={2.1} />
                   </span>
-                  <span className={s.deskChip}>
-                    {dir ? dir.toLowerCase() : "—"}
-                  </span>
+                  {dir ? <span className={s.deskChip}>{dir.toLowerCase()}</span> : null}
                 </div>
                 {/* Each box is signed by its desk: the coloured mark, the name,
                     then the reasoning the desk wrote on this chart. */}
@@ -718,6 +788,7 @@ export function LlmReasoning({
                 ) : (
                   <p className={s.deskBlurb}>{desk.blurb}</p>
                 )}
+                {lines.length ? <p className={s.deskFoot}>{desk.blurb}</p> : null}
               </article>
             );
           })}

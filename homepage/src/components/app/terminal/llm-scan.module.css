@@ -162,6 +162,26 @@
     border-color 220ms ease,
     box-shadow 220ms ease,
     opacity 220ms ease;
+  animation: cardIn 300ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.scanCard:nth-child(1) {
+  animation-delay: 0ms;
+}
+.scanCard:nth-child(2) {
+  animation-delay: 40ms;
+}
+.scanCard:nth-child(3) {
+  animation-delay: 80ms;
+}
+.scanCard:nth-child(4) {
+  animation-delay: 120ms;
+}
+.scanCard:nth-child(5) {
+  animation-delay: 160ms;
+}
+.scanCard:nth-child(6) {
+  animation-delay: 200ms;
 }
 
 .scanCard[data-agent="technical"] {
@@ -184,7 +204,7 @@
 }
 
 .scanCard[data-state="queued"] {
-  opacity: 0.78;
+  opacity: 0.62;
 }
 
 .scanCard[data-state="active"] {
@@ -193,6 +213,10 @@
     0 0 0 1px color-mix(in srgb, var(--hue) 24%, transparent),
     0 16px 30px -22px color-mix(in srgb, var(--hue) 85%, transparent);
   opacity: 1;
+}
+
+.scanCard[data-state="passed"] {
+  border-color: color-mix(in srgb, var(--hue) 40%, var(--d3-line-2));
 }
 
 .scanCard[data-state="done"] {
@@ -243,6 +267,37 @@
 
 .scanBadge[data-bad="true"] {
   background: var(--d3-coral);
+}
+
+.scanBadge[data-passed="true"] {
+  background: var(--d3-surface);
+  color: color-mix(in srgb, var(--hue) 82%, var(--d3-text));
+  border-color: color-mix(in srgb, var(--hue) 58%, transparent);
+}
+
+.scanPassed {
+  margin-left: auto;
+  border-radius: 999px;
+  padding: 2px 6px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: color-mix(in srgb, var(--hue) 70%, var(--d3-text));
+  background: color-mix(in srgb, var(--hue) 15%, transparent);
+}
+
+.scanHold {
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--d3-gold) 32%, transparent);
+  background: color-mix(in srgb, var(--d3-gold) 9%, transparent);
+  padding: 4px 10px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--d3-gold);
 }
 
 .scanPct,
@@ -352,6 +407,34 @@
     border-color 160ms ease,
     transform 160ms ease,
     box-shadow 160ms ease;
+  animation: cardIn 340ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.deskCard:nth-child(1) {
+  animation-delay: 0ms;
+}
+.deskCard:nth-child(2) {
+  animation-delay: 45ms;
+}
+.deskCard:nth-child(3) {
+  animation-delay: 90ms;
+}
+.deskCard:nth-child(4) {
+  animation-delay: 135ms;
+}
+.deskCard:nth-child(5) {
+  animation-delay: 180ms;
+}
+
+@keyframes cardIn {
+  from {
+    opacity: 0;
+    transform: translateY(7px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 .deskCard::before {
@@ -480,6 +563,19 @@
   color: var(--d3-text-3);
 }
 
+/* the desk's scope, pinned to the bottom so paired cards line up even when
+   one desk wrote fewer lines than its neighbour */
+.deskFoot {
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid rgba(var(--overlay-rgb), 0.07);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 9px;
+  line-height: 1.45;
+  letter-spacing: 0.04em;
+  color: var(--d3-text-3);
+}
+
 /* ── verdict ring ─────────────────────────────────────────────────────── */
 
 .ringArc {
@@ -489,6 +585,8 @@
 @media (prefers-reduced-motion: reduce) {
   .pulseDot,
   .progressSheen,
+  .scanCard,
+  .deskCard,
   .brainLive::after,
   .orbitRing,
   .orbitRing2,
