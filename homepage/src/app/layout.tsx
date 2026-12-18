@@ -3,6 +3,7 @@ import { Instrument_Sans, JetBrains_Mono, Kantumruy_Pro, Sora } from "next/font/
 import { ScrollReveal } from "@/components/motion/scroll-reveal";
 import { Snowfall } from "@/components/festive/snowfall";
 import { WinterFrost } from "@/components/festive/winter-frost";
+import { PwaRegister } from "@/components/pwa-register";
 import { THEME_SCRIPT } from "@/components/theme/theme-toggle";
 import "@/styles/globals.css";
 
@@ -45,6 +46,13 @@ export const metadata: Metadata = {
   description:
     "A structured workspace for forex, bitcoin, gold and energy. Licensed market data, fixed analysis rules and signals you can audit.",
   applicationName: "SABAY Analytics",
+  // Android/desktop installability comes from app/manifest.ts; this is the iOS
+  // side (home-screen icon, standalone window).
+  appleWebApp: {
+    capable: true,
+    title: "SABAY",
+    statusBarStyle: "black-translucent",
+  },
 };
 
 export const viewport: Viewport = {
@@ -148,6 +156,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             snow falling in front of the page (canvas, honours reduced motion). */}
         <WinterFrost />
         <Snowfall />
+        <PwaRegister />
         <ScrollReveal />
       </body>
     </html>
