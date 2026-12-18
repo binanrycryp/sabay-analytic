@@ -1,0 +1,245 @@
+/* Motion and small ornaments for the LLM reasoning rail — the working state,
+   the verdict ring and the desk cards. Everything here is decorative and stops
+   under prefers-reduced-motion. */
+
+/* ── live bits ────────────────────────────────────────────────────────── */
+
+.pulseDot {
+  animation: pulseDot 1.4s ease-in-out infinite;
+}
+
+@keyframes pulseDot {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.35;
+    transform: scale(0.7);
+  }
+}
+
+.progressSheen {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+  background-repeat: no-repeat;
+  background-size: 55% 100%;
+  animation: progressSheen 1.35s linear infinite;
+  pointer-events: none;
+}
+
+@keyframes progressSheen {
+  from {
+    background-position: -60% 0;
+  }
+  to {
+    background-position: 165% 0;
+  }
+}
+
+.brainLive {
+  box-shadow:
+    0 0 0 1px rgba(240, 185, 11, 0.26),
+    0 10px 22px -12px rgba(240, 185, 11, 0.75);
+}
+
+.brainLive::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 14px;
+  border: 1px solid rgba(240, 185, 11, 0.4);
+  animation: ringPulse 1.9s ease-out infinite;
+  pointer-events: none;
+}
+
+@keyframes ringPulse {
+  0% {
+    opacity: 0.75;
+    transform: scale(0.92);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.2);
+  }
+}
+
+/* ── the analyzing head ───────────────────────────────────────────────── */
+
+.orbit {
+  position: relative;
+}
+
+.orbitGlow {
+  position: absolute;
+  inset: 14px;
+  border-radius: 999px;
+  background: radial-gradient(circle, rgba(240, 185, 11, 0.3), transparent 70%);
+  filter: blur(6px);
+  pointer-events: none;
+}
+
+.orbitRing,
+.orbitRing2 {
+  position: absolute;
+  border-radius: 999px;
+  pointer-events: none;
+}
+
+.orbitRing {
+  inset: 0;
+  border: 1px dashed rgba(240, 185, 11, 0.44);
+  animation: orbit 9s linear infinite;
+}
+
+.orbitRing::after {
+  content: "";
+  position: absolute;
+  top: -3px;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  margin-left: -3px;
+  border-radius: 999px;
+  background: #ffd75e;
+  box-shadow: 0 0 12px rgba(240, 185, 11, 0.9);
+}
+
+.orbitRing2 {
+  inset: 11px;
+  border: 1px solid rgba(242, 245, 249, 0.07);
+  border-top-color: rgba(240, 185, 11, 0.55);
+  animation: orbit 3.4s cubic-bezier(0.5, 0.1, 0.5, 0.9) infinite;
+}
+
+@keyframes orbit {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ── the six-agent stepper ────────────────────────────────────────────── */
+
+.steps {
+  position: relative;
+}
+
+/* the hairline rail that ties the numbered nodes together */
+.steps::before {
+  content: "";
+  position: absolute;
+  top: 10px;
+  bottom: 14px;
+  left: 21px;
+  width: 1px;
+  background: linear-gradient(180deg, rgba(240, 185, 11, 0.38), rgba(242, 245, 249, 0.08) 62%, transparent);
+  pointer-events: none;
+}
+
+.node {
+  border: 1px solid rgba(242, 245, 249, 0.16);
+  background: #141a26;
+  color: #8d99a6;
+}
+
+.stepDone .node {
+  border-color: rgba(14, 203, 129, 0.5);
+  background: rgba(14, 203, 129, 0.14);
+  color: #25dca0;
+}
+
+.stepFailed .node {
+  border-color: rgba(246, 70, 93, 0.5);
+  background: rgba(246, 70, 93, 0.14);
+  color: #ff6b7d;
+}
+
+.stepActive .node {
+  border-color: #f0b90b;
+  background: rgba(240, 185, 11, 0.12);
+  box-shadow: 0 0 0 4px rgba(240, 185, 11, 0.1);
+}
+
+.nodeCore {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #f0b90b;
+  animation: pulseDot 1.1s ease-in-out infinite;
+}
+
+.stepActive .label {
+  color: #f2f5f9;
+}
+
+.stepDone .label,
+.stepFailed .label {
+  color: #e4e9ef;
+}
+
+.stepQueued .label {
+  color: #9aa6b5;
+}
+
+.skel {
+  height: 6px;
+  width: 100%;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    rgba(242, 245, 249, 0.05) 0%,
+    rgba(242, 245, 249, 0.17) 42%,
+    rgba(242, 245, 249, 0.05) 84%
+  );
+  background-size: 200% 100%;
+  animation: skel 1.25s linear infinite;
+}
+
+@keyframes skel {
+  from {
+    background-position: 160% 0;
+  }
+  to {
+    background-position: -60% 0;
+  }
+}
+
+/* ── verdict ring ─────────────────────────────────────────────────────── */
+
+.ringArc {
+  transition: stroke-dasharray 600ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* ── desk cards ───────────────────────────────────────────────────────── */
+
+.desk {
+  transition:
+    border-color 160ms ease,
+    transform 160ms ease;
+}
+
+.desk:hover {
+  transform: translateY(-1px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pulseDot,
+  .progressSheen,
+  .brainLive::after,
+  .orbitRing,
+  .orbitRing2,
+  .nodeCore,
+  .skel {
+    animation: none;
+  }
+
+  .ringArc {
+    transition: none;
+  }
+
+  .desk:hover {
+    transform: none;
+  }
+}

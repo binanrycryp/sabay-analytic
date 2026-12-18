@@ -7,6 +7,8 @@ import { cn } from "@/lib/utils";
 import { CountUp } from "@/components/marketing/count-up";
 import { TiltCard } from "@/components/marketing/tilt3d";
 import { GiftIcon } from "@/components/festive/gift";
+import { Holly } from "@/components/festive/holly";
+import snow from "./pricing-cards.module.css";
 
 /**
  * The public price list.
@@ -80,6 +82,20 @@ const ROWS = [
   { key: "desks", label: "Signals, news, backtest", get: (p: Plan) => p.desks },
 ] as const;
 
+/** A drift of snow sitting on the roof of a plan card. Decorative only. */
+function SnowCap({ className }: { className?: string }) {
+  return (
+    <span aria-hidden data-winter-item className={cn(snow.snowcap, "pointer-events-none absolute z-0", className)}>
+      <svg viewBox="0 0 240 12" preserveAspectRatio="none" focusable="false">
+        <path
+          d="M0 1 H240 V1.6 C232 6.4 222 5.4 212 4 C200 2.4 192 8.8 177 8.6 C162 8.4 156 3.4 141 3.6 C126 3.8 119 9.2 104 8.9 C89 8.6 83 3.8 68 4 C53 4.2 46 9.4 31 9 C19 8.6 9 5.6 0 4 Z"
+          fill="currentColor"
+        />
+      </svg>
+    </span>
+  );
+}
+
 export function PricingCards({ compact = false }: { compact?: boolean }) {
   const [yearly, setYearly] = useState(false);
 
@@ -132,15 +148,26 @@ export function PricingCards({ compact = false }: { compact?: boolean }) {
                   : "border-white/[0.09] hover:border-white/25",
               )}
             >
+              <SnowCap
+                className={
+                  plan.id === "pro"
+                    ? "-top-[4px] right-[170px] left-3 h-[13px]"
+                    : plan.id === "premium"
+                      ? "-top-[3px] right-[122px] left-4 h-[11px]"
+                      : "-top-[3px] right-4 left-4 h-[10px]"
+                }
+              />
+
               {plan.badge ? (
                 <span
                   className={cn(
-                    "absolute -top-2.5 right-4 rounded-full px-2 py-[3px] font-mono text-[12px] tracking-[0.14em] uppercase",
+                    "absolute -top-2.5 right-4 z-10 inline-flex items-center gap-1.5 rounded-full px-2 py-[3px] font-mono text-[12px] tracking-[0.14em] uppercase",
                     emphasis
                       ? "bg-gold-300 text-ink-950 shadow-[0_0_24px_-6px_rgba(240,185,11,0.8)]"
-                      : "border border-white/25 bg-transparent text-ink-200",
+                      : "border border-white/25 bg-white/[0.07] text-ink-100",
                   )}
                 >
+                  {emphasis ? <Holly className="h-3.5 w-3.5" /> : null}
                   {plan.badge}
                 </span>
               ) : null}
@@ -151,6 +178,7 @@ export function PricingCards({ compact = false }: { compact?: boolean }) {
               <h2 className="flex items-center gap-1.5 font-display text-[18px] font-semibold tracking-[-0.01em] text-ink-50">
                 {plan.name}
                 {plan.id === "free" ? <GiftIcon className="h-[18px] w-[18px]" /> : null}
+                {plan.id === "premium" ? <Holly className="h-4 w-4" /> : null}
               </h2>
               <p className="mt-1.5 min-h-[36px] text-[14px] leading-relaxed text-ink-500">{plan.tagline}</p>
 

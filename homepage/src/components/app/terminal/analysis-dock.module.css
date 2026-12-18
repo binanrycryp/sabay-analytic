@@ -163,10 +163,10 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  gap: 6px;
   height: 32px;
-  min-width: 98px;
-  padding: 0 14px 0 11px;
+  min-width: 100px;
+  padding: 0 13px 0 7px;
   border: 0;
   border-radius: 10px;
   isolation: isolate;
@@ -506,4 +506,81 @@
   .analyze:active:not(:disabled) {
     transform: none;
   }
+}
+
+/* ── the icon tile inside Analyze ─────────────────────────────────────── */
+/* The bolt rides in its own stamped chip so the primary reads as an app
+   control, not a flat rectangle. Same treatment when it becomes the spinner. */
+.analyze > svg:first-child {
+  box-sizing: border-box;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  padding: 3px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, rgba(120, 74, 0, 0.26), rgba(120, 74, 0, 0.12));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.08);
+}
+
+/* ── Best setup: the quiet gold sibling ───────────────────────────────── */
+/* Outline + gold ink + a trailing sparkle, so it is clearly the second
+   action next to the filled Analyze button instead of one more grey pill. */
+.iced.tool,
+.secondary.iced {
+  gap: 6px;
+  padding-right: 11px;
+  padding-left: 12px;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.iced.tool::after,
+.secondary.iced::after {
+  content: "";
+  flex: none;
+  width: 12px;
+  height: 12px;
+  background-color: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23000' d='M12 2.4l2.1 6.4 6.5 1.7-6.5 2.3-2.1 6.8-2.1-6.8L3.4 10.5l6.5-1.7z'/%3E%3Cpath fill='%23000' d='M19.4 15.2l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23000' d='M12 2.4l2.1 6.4 6.5 1.7-6.5 2.3-2.1 6.8-2.1-6.8L3.4 10.5l6.5-1.7z'/%3E%3Cpath fill='%23000' d='M19.4 15.2l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  pointer-events: none;
+}
+
+.iced.tool:hover:not(:disabled),
+.secondary.iced:hover:not(:disabled) {
+  color: var(--accent-strong);
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+}
+
+.iced.tool:active:not(:disabled),
+.secondary.iced:active:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+.secondary.iced {
+  border-color: color-mix(in srgb, var(--accent) 44%, transparent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+/* When Best setup is alone in the capsule it becomes its own outlined pill
+   rather than an empty grey tray. */
+.tools:has(> .iced:only-child) {
+  border-color: color-mix(in srgb, var(--accent) 44%, transparent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  box-shadow: 0 6px 16px -12px color-mix(in srgb, var(--accent) 65%, transparent);
+}
+
+.tools:has(> .iced:only-child) > .iced.tool {
+  border-radius: 9px;
+  padding-right: 12px;
+  padding-left: 13px;
+}
+
+:global(html[data-theme="light"]) .iced.tool:hover:not(:disabled),
+:global(html[data-theme="light"]) .secondary.iced:hover:not(:disabled) {
+  color: var(--accent-strong);
 }

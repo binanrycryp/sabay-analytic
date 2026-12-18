@@ -1,0 +1,274 @@
+/* The paywall surface — a small "vault" panel that reads like part of the desk.
+   Every colour is a token so the night and paper themes both hold. */
+
+.shell {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 22px;
+  border: 1px solid var(--d3-line-2);
+  background:
+    radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--d3-gold) 9%, transparent), transparent 60%),
+    linear-gradient(180deg, var(--d3-surface-2), var(--d3-surface));
+  box-shadow:
+    0 1px 0 rgba(var(--overlay-rgb), 0.06) inset,
+    0 40px 90px -60px rgba(0, 0, 0, 0.9);
+}
+
+/* hairline lattice that fades out toward the copy */
+.grid {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image:
+    linear-gradient(to right, rgba(var(--overlay-rgb), 0.055) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(var(--overlay-rgb), 0.055) 1px, transparent 1px);
+  background-size: 34px 34px;
+  mask-image: radial-gradient(120% 90% at 85% 0%, #000 10%, transparent 72%);
+  pointer-events: none;
+}
+
+.topLine {
+  position: absolute;
+  inset-inline: 14%;
+  top: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--d3-gold) 60%, transparent), transparent);
+  pointer-events: none;
+}
+
+/* ── plan ladder ──────────────────────────────────────────────────────── */
+
+.ladder {
+  display: grid;
+  gap: 6px;
+}
+
+.rung {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 10px;
+  border: 1px solid var(--d3-line);
+  background: rgba(var(--overlay-rgb), 0.02);
+  padding: 7px 9px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  color: var(--d3-text-3);
+}
+
+.rungNow {
+  border-color: color-mix(in srgb, var(--d3-gold) 38%, transparent);
+  background: color-mix(in srgb, var(--d3-gold) 8%, transparent);
+  color: var(--d3-text);
+}
+
+.rungUnlock {
+  border-color: color-mix(in srgb, var(--d3-text) 26%, transparent);
+  background: rgba(var(--overlay-rgb), 0.05);
+  color: var(--d3-text);
+}
+
+.rungDot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  opacity: 0.55;
+}
+
+.rungNow .rungDot,
+.rungUnlock .rungDot {
+  border-color: transparent;
+  background: var(--d3-gold);
+  opacity: 1;
+}
+
+.rungName {
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.rungPrice {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  color: var(--d3-text-2);
+}
+
+.rungTag {
+  border-radius: 999px;
+  padding: 1px 6px;
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.rungTagNow {
+  background: color-mix(in srgb, var(--d3-gold) 16%, transparent);
+  color: var(--d3-gold);
+}
+
+.rungTagUnlock {
+  background: rgba(var(--overlay-rgb), 0.1);
+  color: var(--d3-text-2);
+}
+
+/* ── emblem: a lock inside two slow rings ─────────────────────────────── */
+
+.emblem {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 96px;
+  height: 96px;
+  flex: none;
+}
+
+.emblemRing,
+.emblemRing2 {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  border: 1px dashed color-mix(in srgb, var(--d3-gold) 34%, transparent);
+  animation: orbit 26s linear infinite;
+}
+
+.emblemRing2 {
+  inset: 11px;
+  border-style: solid;
+  border-color: var(--d3-line);
+  animation: none;
+}
+
+.emblemCore {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  color: #191c22;
+  background: linear-gradient(180deg, #ffd75e, #f2b612 55%, #d29606);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.5) inset,
+    0 18px 36px -18px rgba(240, 185, 11, 0.7);
+}
+
+/* the little payload dot that rides the dashed ring */
+.emblemRing::after {
+  content: "";
+  position: absolute;
+  top: -3px;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  margin-left: -3px;
+  border-radius: 999px;
+  background: var(--d3-gold);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--d3-gold) 80%, transparent);
+}
+
+/* ── skeleton ─────────────────────────────────────────────────────────── */
+
+.skeleton {
+  overflow: hidden;
+  border-radius: 22px;
+  border: 1px solid var(--d3-line);
+  background: linear-gradient(180deg, var(--d3-surface-2), var(--d3-surface));
+  padding: 40px 32px;
+}
+
+.skelLine {
+  height: 12px;
+  border-radius: 999px;
+  background: rgba(var(--overlay-rgb), 0.07);
+  background-size: 200% 100%;
+  animation: skel 1.4s ease-in-out infinite;
+}
+
+@keyframes orbit {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes skel {
+  0% {
+    background-position: 130% 0;
+  }
+  100% {
+    background-position: -70% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .emblemRing,
+  .skelLine {
+    animation: none;
+  }
+}
+
+/* ── buttons ──────────────────────────────────────────────────────────── */
+
+.primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 12px;
+  padding: 10px 16px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #191c22;
+  background: linear-gradient(180deg, #ffd75e, #f2b612 55%, #d29606);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.45) inset,
+    0 16px 34px -18px rgba(240, 185, 11, 0.75);
+  transition:
+    transform 150ms ease,
+    filter 150ms ease;
+}
+
+.primary:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.05);
+}
+
+.ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 12px;
+  border: 1px solid var(--d3-line-2);
+  padding: 10px 16px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--d3-text-2);
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease,
+    color 150ms ease;
+}
+
+.ghost:hover {
+  border-color: color-mix(in srgb, var(--d3-text) 34%, transparent);
+  background: rgba(var(--overlay-rgb), 0.05);
+  color: var(--d3-text);
+}
+
+.primary:focus-visible,
+.ghost:focus-visible {
+  outline: 2px solid var(--d3-gold);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .primary,
+  .primary:hover {
+    transition: none;
+    transform: none;
+  }
+}

@@ -25,6 +25,7 @@ import {
   Users,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import s from "./llm-scan.module.css";
 import { fmtPrice } from "@/lib/market";
 import type { AiRead, EconEvent, Panel, Reasoning, SixAgentOutcome } from "@/lib/analysis-types";
 
@@ -561,188 +562,283 @@ export function LlmReasoning({
 
   return (
     <aside className="app-enter deck-scroll relative flex h-full min-h-0 w-[300px] shrink-0 flex-col overflow-y-auto border-l border-[#f2f5f9]/[0.10] bg-[#141a26] pb-1.5">
-      <header className="flex items-center gap-2 border-b border-[#f2f5f9]/[0.08] px-3 py-2.5">
-        <span className="grid h-6 w-6 shrink-0 place-items-center rounded-lg bg-[#f0b90b]/[0.12]">
-          <Brain className="h-3.5 w-3.5 text-[#f0b90b]" />
-        </span>
-        <h2 className="font-mono text-[11px] font-semibold tracking-[0.16em] text-[#ffd75e] uppercase">LLM reasoning</h2>
-        {running || asking || reasoning ? (
+      <header className="flex items-center gap-2.5 border-b border-[#f2f5f9]/[0.08] px-3 py-3">
         <span
           className={cn(
-            "ml-auto flex items-center gap-1.5 rounded-full border px-2 py-[2px] font-mono text-[10px] tracking-[0.10em] whitespace-nowrap uppercase",
-            running || asking
-              ? "border-[#f0b90b]/40 bg-[#f0b90b]/10 text-[#fbd34d]"
-              : scanFailed
-                ? "border-[#f6465d]/40 bg-[#f6465d]/10 text-[#ff6b7d]"
-                : settled
-                  ? "border-[#0ecb81]/30 bg-[#0ecb81]/10 text-[#0ecb81]"
-                  : "border-[#f2f5f9]/20 text-[#8d99a6]",
+            "relative grid h-8 w-8 shrink-0 place-items-center rounded-[10px] border border-[#f0b90b]/25 bg-gradient-to-b from-[#f0b90b]/[0.20] to-[#f0b90b]/[0.04] text-[#ffd75e]",
+            (running || asking) && s.brainLive,
           )}
         >
-          <span className="h-1.5 w-1.5 rounded-full bg-current" />
-          {running ? "agents running" : asking ? "writing verdict" : scanFailed ? "model failed" : "ready"}
+          <Brain className="h-[17px] w-[17px]" />
         </span>
+        <div className="min-w-0">
+          <h2 className="font-mono text-[11px] font-semibold tracking-[0.16em] text-[#ffd75e] uppercase">LLM reasoning</h2>
+          <p className="mt-0.5 truncate font-mono text-[9px] tracking-[0.14em] text-[#7c8794] uppercase">
+            {running || asking
+              ? "six desks · live"
+              : scanFailed
+                ? "model unavailable"
+                : settled
+                  ? "read settled"
+                  : "press analyze to start"}
+          </p>
+        </div>
+        {running || asking || reasoning ? (
+          <span
+            className={cn(
+              "ml-auto flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-[3px] font-mono text-[10px] tracking-[0.10em] whitespace-nowrap uppercase",
+              running || asking
+                ? "border-[#f0b90b]/40 bg-[#f0b90b]/10 text-[#fbd34d]"
+                : scanFailed
+                  ? "border-[#f6465d]/40 bg-[#f6465d]/10 text-[#ff6b7d]"
+                  : settled
+                    ? "border-[#0ecb81]/30 bg-[#0ecb81]/10 text-[#0ecb81]"
+                    : "border-[#f2f5f9]/20 text-[#8d99a6]",
+            )}
+          >
+            <span className={cn("h-1.5 w-1.5 rounded-full bg-current", (running || asking) && s.pulseDot)} />
+            {running ? "agents running" : asking ? "writing verdict" : scanFailed ? "model failed" : "ready"}
+          </span>
         ) : null}
       </header>
 
-      <div className="h-[3px] w-full overflow-hidden bg-[#f2f5f9]/[0.06]">
+      <div className="relative h-[3px] w-full overflow-hidden bg-[#f2f5f9]/[0.06]">
         <div
           className={cn(
-            "h-full",
-            scanFailed
-              ? "bg-[#f6465d]"
-              : "bg-gradient-to-r from-[#f0b90b] via-[#f0b90b] to-[#C9A96B]",
+            "relative h-full transition-[width] duration-500 ease-out",
+            scanFailed ? "bg-[#f6465d]" : "bg-gradient-to-r from-[#f0b90b] via-[#f0b90b] to-[#C9A96B]",
           )}
           style={{
             width: `${(Math.min(stepIndex, REAL_AGENTS.length + 1) / (REAL_AGENTS.length + 1)) * 100}%`,
           }}
-        />
+        >
+          {(running || asking) && !scanFailed ? <span aria-hidden className={s.progressSheen} /> : null}
+        </div>
       </div>
 
       <div className="flex items-center gap-1.5 border-b border-[#f2f5f9]/[0.07] px-3 py-2">
-        <span className="font-mono text-[10px] tracking-[0.14em] text-[#7c8794] uppercase">context</span>
-        <span className="rounded-md bg-[#f2f5f9]/[0.06] px-1.5 py-[1px] font-mono text-[11px] text-[#e4e9ef]">{symbol}</span>
-        <span className="rounded-md bg-[#f2f5f9]/[0.06] px-1.5 py-[1px] font-mono text-[11px] text-[#e4e9ef]">{timeframe}</span>
-        <span className="ml-auto font-mono text-[10px] tracking-[0.08em] text-[#7c8794] uppercase">{risk} risk</span>
+        <span className="font-mono text-[9px] tracking-[0.18em] text-[#7c8794] uppercase">context</span>
+        <span className="rounded-md border border-[#f2f5f9]/[0.09] bg-[#f2f5f9]/[0.05] px-1.5 py-[1px] font-mono text-[10px] tracking-[0.03em] text-[#e4e9ef]">
+          {symbol}
+        </span>
+        <span className="rounded-md border border-[#f2f5f9]/[0.09] bg-[#f2f5f9]/[0.05] px-1.5 py-[1px] font-mono text-[10px] tracking-[0.03em] text-[#e4e9ef]">
+          {timeframe}
+        </span>
+        <span className="ml-auto inline-flex items-center gap-1 rounded-full border border-[#f2f5f9]/[0.08] px-1.5 py-[1px] font-mono text-[9px] tracking-[0.12em] text-[#9aa6b5] uppercase">
+          <span className="h-1 w-1 rounded-full bg-current opacity-60" />
+          {risk} risk
+        </span>
       </div>
 
       {scanning ? (
-        <ol className="shrink-0 space-y-2 px-3 pt-3 pb-5">
-          {REAL_AGENTS.map((step, index) => {
-            const report = agents
-              ? agents[
-                  step.key as "technical" | "fundamental" | "sentiment" | "news" | "risk" | "final"
-                ]?.agent
-              : null;
-            const done = stepIndex > index + 1 || (agents !== null && index < REAL_AGENTS.length);
-            const active = running && index === Math.max(0, stepIndex - 1) && !agents;
-            void done;
-            const ok = report?.status === "ok";
-            return (
-              <li key={step.key} className="flex items-start gap-2">
-                <span
+        <div className="pt-4 pb-5">
+          <div className="flex flex-col items-center px-3 text-center">
+            <span className={cn(s.orbit, "grid h-[76px] w-[76px] place-items-center")} aria-hidden>
+              <span className={s.orbitGlow} />
+              <span className={s.orbitRing} />
+              <span className={s.orbitRing2} />
+              <span className="relative grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-b from-[#ffd75e] to-[#d29606] text-[#191c22] shadow-[0_12px_26px_-12px_rgba(240,185,11,0.85)]">
+                <Brain className="h-[18px] w-[18px]" />
+              </span>
+            </span>
+            <p className="mt-3 font-display text-[15px] font-bold tracking-[-0.01em] text-[#f2f5f9]">LLMs are analyzing</p>
+            <p className="mt-1 font-mono text-[11px] leading-relaxed text-[#8d99a6]">
+              {agents ? "six agents answered · writing the verdict" : `running the six agents on ${symbol} ${timeframe}`}
+            </p>
+            <p
+              className="mt-2.5 inline-flex items-center gap-1.5 rounded-full border border-[#f0b90b]/25 bg-[#f0b90b]/[0.07] px-2.5 py-[3px] font-mono text-[10px] tracking-[0.12em] text-[#fbd34d] uppercase"
+              aria-live="polite"
+            >
+              <span className={s.pulseDot}>
+                <span className="block h-1.5 w-1.5 rounded-full bg-current" />
+              </span>
+              step {Math.max(1, Math.min(REAL_AGENTS.length, stepIndex))}/{REAL_AGENTS.length} ·{" "}
+              {agents ? "synthesizing" : "reading the chart"}
+            </p>
+          </div>
+
+          <ol className={cn(s.steps, "mt-5 px-3")}>
+            {REAL_AGENTS.map((step, index) => {
+              const report = agents
+                ? agents[step.key as "technical" | "fundamental" | "sentiment" | "news" | "risk" | "final"]?.agent
+                : null;
+              const active = running && index === Math.max(0, stepIndex - 1) && !agents;
+              const ok = report?.status === "ok";
+              const state = report ? (ok ? "done" : "failed") : active ? "active" : "queued";
+              return (
+                <li
+                  key={step.key}
                   className={cn(
-                    "mt-[1px] grid h-4 w-4 shrink-0 place-items-center rounded-[5px] border text-[11px]",
-                    ok
-                      ? "border-[#0ecb81]/45 bg-[#0ecb81]/10 text-[#0ecb81]"
-                      : report
-                        ? "border-[#A8363F]/45 bg-[#A8363F]/10 text-[#A8363F]"
-                        : active
-                          ? "border-[#f0b90b] bg-[#FDF5E4] text-[#f0b90b] shadow-[0_0_0_3px_rgba(154,116,41,0.12)]"
-                          : "border-[#f2f5f9]/[0.14] text-[#a6ad9f]",
+                    "flex gap-2.5 pb-3 last:pb-0",
+                    state === "done"
+                      ? s.stepDone
+                      : state === "failed"
+                        ? s.stepFailed
+                        : state === "active"
+                          ? s.stepActive
+                          : s.stepQueued,
                   )}
                 >
-                  {report ? (
-                    ok ? <Check className="h-2.5 w-2.5" /> : <span className="text-[11px]">!</span>
-                  ) : (
-                    <span className="tabular-nums">{index + 1}</span>
-                  )}
-                </span>
-                <span className="min-w-0 flex-1">
                   <span
                     className={cn(
-                      "block font-mono text-[12px] tracking-[0.02em]",
-                      report ? "text-[#f2f5f9]" : active ? "text-[#f2f5f9]" : "text-[#9aa6b5]",
+                      s.node,
+                      "relative z-[1] mt-[1px] grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full font-mono text-[10px]",
                     )}
                   >
-                    {step.label}
-                    {settled && report ? (
-                      <span className="ml-1 text-[#8d99a6]">
-                        · {report.status === "ok" ? `${Math.round(report.confidence * 100)}%` : report.status}
-                      </span>
-                    ) : null}
+                    {report ? (
+                      ok ? (
+                        <Check className="h-2.5 w-2.5" />
+                      ) : (
+                        <span>!</span>
+                      )
+                    ) : active ? (
+                      <span className={s.nodeCore} />
+                    ) : (
+                      <span className="tabular-nums">{index + 1}</span>
+                    )}
                   </span>
-                  <span className="block font-mono text-[11px] text-[#9aa6b5]">
-                    {settled && report?.summary ? report.summary.slice(0, 110) : step.note}
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-baseline gap-2">
+                      <span className={cn(s.label, "font-mono text-[12px] tracking-[0.02em]")}>{step.label}</span>
+                      {report ? (
+                        <span
+                          className={cn(
+                            "ml-auto shrink-0 rounded-full px-1.5 py-[1px] font-mono text-[10px] tabular-nums",
+                            ok ? "bg-[#0ecb81]/12 text-[#25dca0]" : "bg-[#f6465d]/12 text-[#ff6b7d]",
+                          )}
+                        >
+                          {ok ? `${Math.round(report.confidence * 100)}%` : report.status}
+                        </span>
+                      ) : active ? (
+                        <span className="ml-auto shrink-0 font-mono text-[9px] tracking-[0.14em] text-[#fbd34d] uppercase">
+                          working
+                        </span>
+                      ) : (
+                        <span className="ml-auto shrink-0 font-mono text-[9px] tracking-[0.14em] text-[#667484] uppercase">
+                          queued
+                        </span>
+                      )}
+                    </span>
+                    <span className="mt-0.5 block font-mono text-[11px] leading-relaxed text-[#9aa6b5]">
+                      {settled && report?.summary ? report.summary.slice(0, 110) : step.note}
+                    </span>
+                    {active ? <span aria-hidden className={cn(s.skel, "mt-1.5 block")} /> : null}
                   </span>
-                  {active ? (
-                    <span className="mt-1 block font-mono text-[11px] tracking-[0.1em] text-[#9aa6b5] uppercase">working…</span>
-                  ) : null}
-                </span>
-              </li>
-            );
-          })}
-          <li className="flex items-center gap-1.5 pl-6 pt-1 font-mono text-[11px] tracking-[0.1em] text-[#9aa6b5] uppercase">
-            <span className="h-1 w-1 rounded-full bg-[#f0b90b]" />
-            {agents ? "six agents answered" : `running the six agents on ${symbol} ${timeframe}`}
-          </li>
-        </ol>
+                </li>
+              );
+            })}
+          </ol>
+        </div>
       ) : (
       <div className="shrink-0 px-3 pt-2.5 pb-4">
         {settled && verdictSide ? (
-          <div className="relative overflow-hidden rounded-2xl border border-[#f2f5f9]/[0.09] bg-gradient-to-b from-[#151816] to-[#1e242e] p-3.5">
-            <div aria-hidden className="pointer-events-none absolute inset-x-5 top-0 h-px bg-gradient-to-r from-transparent via-[#f0b90b]/50 to-transparent" />
+          <div
+            className={cn(
+              "relative overflow-hidden rounded-2xl border bg-gradient-to-b p-3.5",
+              verdictIsBuy
+                ? "border-[#0ecb81]/25 from-[#131c19] to-[#1a2129]"
+                : verdictIsSell
+                  ? "border-[#f6465d]/25 from-[#1d1618] to-[#1a2129]"
+                  : "border-[#f2f5f9]/[0.10] from-[#191d22] to-[#1c222c]",
+            )}
+          >
             <div
               aria-hidden
               className={cn(
-                "pointer-events-none absolute -top-10 -right-10 h-28 w-28 rounded-full blur-3xl",
-                verdictIsBuy ? "bg-[#0ecb81]/[0.14]" : verdictIsSell ? "bg-[#f6465d]/[0.14]" : "bg-[#f0b90b]/[0.10]",
+                "pointer-events-none absolute inset-x-5 top-0 h-px bg-gradient-to-r",
+                verdictIsBuy
+                  ? "from-transparent via-[#0ecb81]/70 to-transparent"
+                  : verdictIsSell
+                    ? "from-transparent via-[#f6465d]/70 to-transparent"
+                    : "from-transparent via-[#f0b90b]/40 to-transparent",
               )}
             />
-            <div className="relative flex items-center gap-2.5">
-              <span
-                className={cn(
-                  "grid h-9 w-9 shrink-0 place-items-center rounded-xl",
-                  verdictIsBuy
-                    ? "bg-[#0ecb81]/[0.14] text-[#25dca0]"
-                    : verdictIsSell
-                      ? "bg-[#f6465d]/[0.14] text-[#ff6b7d]"
-                      : "bg-[#f2f5f9]/[0.07] text-[#ccd3db]",
-                )}
-              >
-                {verdictIsBuy ? <TrendingUp className="h-4 w-4" /> : verdictIsSell ? <TrendingDown className="h-4 w-4" /> : <Minus className="h-4 w-4" />}
+            <div
+              aria-hidden
+              className={cn(
+                "pointer-events-none absolute -top-12 -right-10 h-32 w-32 rounded-full blur-3xl",
+                verdictIsBuy ? "bg-[#0ecb81]/[0.16]" : verdictIsSell ? "bg-[#f6465d]/[0.16]" : "bg-[#f0b90b]/[0.10]",
+              )}
+            />
+            <div className="relative flex items-center gap-3">
+              <span className="relative grid h-[52px] w-[52px] shrink-0 place-items-center">
+                <svg viewBox="0 0 44 44" aria-hidden className="absolute inset-0 h-full w-full -rotate-90">
+                  <circle cx="22" cy="22" r="19" fill="none" stroke="rgba(242,245,249,0.09)" strokeWidth="3" />
+                  {verdictConfidence != null ? (
+                    <circle
+                      cx="22"
+                      cy="22"
+                      r="19"
+                      fill="none"
+                      strokeWidth="3"
+                      strokeLinecap="round"
+                      stroke={verdictIsBuy ? "#0ecb81" : verdictIsSell ? "#f6465d" : "#98a3b0"}
+                      strokeDasharray={`${Math.max(3, Math.min(100, Math.round(verdictConfidence * 100))) * 1.194} 119.4`}
+                      className={s.ringArc}
+                    />
+                  ) : null}
+                </svg>
+                <span
+                  className={cn(
+                    "grid h-8 w-8 place-items-center rounded-full",
+                    verdictIsBuy
+                      ? "bg-[#0ecb81]/[0.16] text-[#25dca0]"
+                      : verdictIsSell
+                        ? "bg-[#f6465d]/[0.16] text-[#ff6b7d]"
+                        : "bg-[#f2f5f9]/[0.08] text-[#ccd3db]",
+                  )}
+                >
+                  {verdictIsBuy ? (
+                    <TrendingUp className="h-4 w-4" />
+                  ) : verdictIsSell ? (
+                    <TrendingDown className="h-4 w-4" />
+                  ) : (
+                    <Minus className="h-4 w-4" />
+                  )}
+                </span>
               </span>
               <div className="min-w-0">
+                <p className="font-mono text-[9px] tracking-[0.18em] text-[#7c8794] uppercase">
+                  {ai?.available ? "model read" : "engine read"}
+                </p>
                 <p
                   className={cn(
-                    "font-display text-[19px] font-extrabold leading-none tracking-[-0.02em]",
+                    "mt-1 font-display text-[22px] leading-none font-extrabold tracking-[-0.025em]",
                     verdictIsBuy ? "text-[#25dca0]" : verdictIsSell ? "text-[#ff6b7d]" : "text-[#e4e9ef]",
                   )}
                 >
                   {verdictSide}
                 </p>
-                <p className="mt-1 font-mono text-[9px] tracking-[0.16em] text-[#7c8794] uppercase">
-                  {ai?.available ? "model read" : "engine read"}
-                </p>
               </div>
               {verdictConfidence != null ? (
-                <span
-                  className={cn(
-                    "ml-auto rounded-full border px-2 py-[3px] font-mono text-[11px] tabular-nums",
-                    verdictIsBuy
-                      ? "border-[#0ecb81]/30 bg-[#0ecb81]/[0.08] text-[#25dca0]"
-                      : verdictIsSell
-                        ? "border-[#f6465d]/30 bg-[#f6465d]/[0.08] text-[#ff6b7d]"
-                        : "border-[#f2f5f9]/[0.12] bg-[#f2f5f9]/[0.05] text-[#ccd3db]",
-                  )}
-                >
-                  {Math.round(verdictConfidence * 100)}%
-                </span>
+                <div className="ml-auto text-right">
+                  <p
+                    className={cn(
+                      "font-display text-[22px] leading-none font-extrabold tabular-nums",
+                      verdictIsBuy ? "text-[#25dca0]" : verdictIsSell ? "text-[#ff6b7d]" : "text-[#e4e9ef]",
+                    )}
+                  >
+                    {Math.round(verdictConfidence * 100)}
+                    <span className="text-[12px] font-semibold">%</span>
+                  </p>
+                  <p className="mt-1 font-mono text-[9px] tracking-[0.14em] text-[#7c8794] uppercase">confidence</p>
+                </div>
               ) : null}
             </div>
-            {verdictConfidence != null ? (
-              <div className="relative mt-3 h-[5px] overflow-hidden rounded-full bg-[#f2f5f9]/[0.12]">
-                <div
-                  className={cn(
-                    "h-full rounded-full",
-                    verdictIsBuy ? "bg-[#0ecb81]" : verdictIsSell ? "bg-[#f6465d]" : "bg-[#98a3b0]",
-                  )}
-                  style={{ width: `${Math.max(4, Math.min(100, Math.round(verdictConfidence * 100)))}%` }}
-                />
-              </div>
-            ) : null}
             {decision && !ai?.available && !noTrade ? (
               // Levels only mean something when a card exists: on NO TRADE the
               // engine fills them with the current price, which read as a bug.
-              <div className="relative mt-3 grid grid-cols-3 gap-px overflow-hidden rounded-xl border border-[#f2f5f9]/[0.08] bg-[#f2f5f9]/[0.06]">
+              <div className="relative mt-3.5 grid grid-cols-3 gap-px overflow-hidden rounded-xl border border-[#f2f5f9]/[0.08] bg-[#f2f5f9]/[0.06]">
                 {([
                   ["entry", decision.entry],
                   ["stop", decision.stop],
                   ["tp1", decision.tp1],
                 ] as const).map(([label, value]) => (
-                  <div key={label} className="bg-[#1e242e] px-1.5 py-1.5 text-center">
+                  <div key={label} className="bg-[#1b212b] px-1.5 py-2 text-center">
                     <p className="font-mono text-[9px] tracking-[0.14em] text-[#7c8794] uppercase">{label}</p>
-                    <p className="mt-0.5 font-mono text-[11px] tabular-nums text-[#e4e9ef]">{value ? fmtPrice(value, digits) : "—"}</p>
+                    <p className="mt-1 font-mono text-[11px] tabular-nums text-[#e4e9ef]">
+                      {value ? fmtPrice(value, digits) : "—"}
+                    </p>
                   </div>
                 ))}
               </div>
@@ -751,32 +847,45 @@ export function LlmReasoning({
               <button
                 type="button"
                 onClick={retrySynthesis}
-                className="relative mt-3 w-full rounded-xl bg-[#f0b90b] px-2 py-2 font-mono text-[11px] font-semibold tracking-[0.12em] text-[#12161d] uppercase transition-colors hover:bg-[#ffe066]"
+                className="relative mt-3.5 w-full rounded-xl bg-[#f0b90b] px-2 py-2 font-mono text-[11px] font-semibold tracking-[0.12em] text-[#12161d] uppercase transition-colors hover:bg-[#ffe066]"
               >
                 retry synthesis
               </button>
             ) : null}
           </div>
-        ) : null}
-        <div className="mt-2.5 space-y-2">
+        ) : null}        <div className="mt-2.5 space-y-2">
         {DESKS.map((desk) => {
           const dir = deskDirections[desk.key];
           const style = DIR_STYLES[dir ?? "NEUTRAL"];
           const Icon = desk.icon;
           const lines = settled ? deskLines[desk.key] : [];
           return (
-            <div key={desk.key} className={cn("rounded-xl border p-3", style.border, style.cardBg)}>
+            <div
+              key={desk.key}
+              className={cn(s.desk, "relative overflow-hidden rounded-xl border p-3", style.border, style.cardBg)}
+            >
+              <span
+                aria-hidden
+                className={cn(
+                  "pointer-events-none absolute inset-x-4 top-0 h-px",
+                  dir === "BULLISH"
+                    ? "bg-gradient-to-r from-transparent via-[#0ecb81]/50 to-transparent"
+                    : dir === "BEARISH"
+                      ? "bg-gradient-to-r from-transparent via-[#f6465d]/50 to-transparent"
+                      : "bg-gradient-to-r from-transparent via-[#f2f5f9]/15 to-transparent",
+                )}
+              />
               <div className="flex items-center gap-2">
-                <span className={cn("grid h-7 w-7 shrink-0 place-items-center rounded-lg", style.icon)}>
+                <span className={cn("grid h-7 w-7 shrink-0 place-items-center rounded-[9px]", style.icon)}>
                   <Icon className="h-3.5 w-3.5" />
                 </span>
-                <h3 className={cn("font-mono text-[11px] font-semibold tracking-[0.10em] uppercase", style.label)}>
+                <h3 className={cn("min-w-0 truncate font-mono text-[11px] font-semibold tracking-[0.10em] uppercase", style.label)}>
                   {desk.label}
                 </h3>
                 {dir ? (
                   <span
                     className={cn(
-                      "ml-auto flex items-center gap-1 rounded-full px-1.5 py-[1px] font-mono text-[10px] tracking-[0.08em] uppercase",
+                      "ml-auto flex shrink-0 items-center gap-1 rounded-full px-1.5 py-[2px] font-mono text-[9px] tracking-[0.08em] uppercase",
                       style.chip,
                     )}
                   >
@@ -784,25 +893,24 @@ export function LlmReasoning({
                     {dir.toLowerCase()}
                   </span>
                 ) : (
-                  <span className="ml-auto font-mono text-[10px] tracking-[0.10em] text-[#7c8794] uppercase">—</span>
+                  <span className="ml-auto shrink-0 font-mono text-[10px] tracking-[0.10em] text-[#7c8794] uppercase">—</span>
                 )}
               </div>
               {lines.length ? (
                 <ul className="mt-2 space-y-1">
                   {lines.map((line) => (
                     <li key={line} className="flex gap-1.5 font-mono text-[11px] leading-relaxed text-[#aeb8c4]">
-                      <span className="text-[#667484]">›</span>
+                      <span className="mt-[1px] shrink-0 text-[#667484]">›</span>
                       <span className="line-clamp-2 min-w-0">{line}</span>
                     </li>
                   ))}
                 </ul>
               ) : (
-                <p className="mt-1 font-mono text-[11px] text-[#8d99a6]">{desk.blurb}</p>
+                <p className="mt-1.5 font-mono text-[11px] leading-relaxed text-[#8d99a6]">{desk.blurb}</p>
               )}
             </div>
           );
-        })}
-        </div>
+        })}        </div>
 
         {settled && reasoning ? (
           <div className="mt-3 rounded-2xl border border-[#f0b90b]/[0.16] bg-gradient-to-b from-[#14120d] to-[#1e242e] p-3">

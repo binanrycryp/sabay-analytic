@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PricingCards } from "@/components/marketing/pricing-cards";
+import { Holly } from "@/components/festive/holly";
+import { OrnamentRule } from "@/components/festive/ornaments";
 
 export const metadata: Metadata = {
   title: "Pricing",
@@ -30,7 +32,10 @@ const ANSWERS = [
 export default function PricingPage() {
   return (
     <div className="mx-auto max-w-7xl px-5 py-16 sm:px-8">
-      <p className="font-mono text-[12px] tracking-[0.2em] text-white/45 uppercase">Plans</p>
+      <p className="inline-flex items-center gap-2 font-mono text-[12px] tracking-[0.2em] text-white/45 uppercase">
+        <Holly className="h-3.5 w-3.5" />
+        Plans
+      </p>
       <h1 className="mt-3 font-display text-3xl font-bold text-white sm:text-4xl">
         Same engine on every plan.
       </h1>
@@ -39,7 +44,9 @@ export default function PricingPage() {
         check, and a paid plan does not make a signal more likely to win.
       </p>
 
-      <div className="mt-12">
+      <OrnamentRule className="mt-10" />
+
+      <div className="mt-8">
         <PricingCards />
       </div>
 

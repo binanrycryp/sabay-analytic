@@ -9,11 +9,12 @@
  */
 
 import Link from "next/link";
-import { ArrowUpRight, Check, Lock, Sparkles } from "lucide-react";
+import { ArrowUpRight, Check, Lock, LogIn, Sparkles } from "lucide-react";
 
 import { usePlan } from "@/lib/use-plan";
 import type { PlanFeature } from "@/lib/desk-api";
 import { cn } from "@/lib/utils";
+import s from "./plan-lock.module.css";
 
 const COPY: Record<PlanFeature, { title: string; blurb: string; gains: string[] }> = {
   terminal: {
@@ -43,67 +44,152 @@ const COPY: Record<PlanFeature, { title: string; blurb: string; gains: string[] 
   },
 };
 
+/** The cheapest plan that opens each gated surface (see backend FEATURE_PLANS). */
+const UNLOCK: Record<PlanFeature, "pro" | null> = {
+  terminal: null,
+  chart_analyzer: "pro",
+  signals: "pro",
+  news: "pro",
+  backtest: "pro",
+};
+
+const LADDER = [
+  { id: "free", name: "Free", price: "$0" },
+  { id: "plus", name: "Plus", price: "$15" },
+  { id: "pro", name: "Pro", price: "$25" },
+  { id: "premium", name: "Premium", price: "$50" },
+] as const;
+
 const HEADLINE =
-  "mt-4 font-display text-[28px] leading-tight font-extrabold tracking-[-0.02em] text-[#f2f5f9] sm:text-[32px]";
+  "mt-4 font-display text-[27px] leading-[1.08] font-extrabold tracking-[-0.025em] text-[var(--d3-text)] sm:text-[33px]";
+
+/** Two slow rings around a gold lock — the same "sealed" idea in both lock screens. */
+function Emblem({ icon: Icon }: { icon: typeof Lock }) {
+  return (
+    <div className={s.emblem} aria-hidden>
+      <span className={s.emblemRing} />
+      <span className={s.emblemRing2} />
+      <span className={s.emblemCore}>
+        <Icon className="h-[22px] w-[22px]" strokeWidth={2.1} />
+      </span>
+    </div>
+  );
+}
+
+function Shell({ children, className }: { children: React.ReactNode; className?: string }) {
+  return (
+    <section className={cn(s.shell, className)}>
+      <div aria-hidden className={s.grid} />
+      <div aria-hidden className={s.topLine} />
+      {children}
+    </section>
+  );
+}
 
 export function LockedSurface({ feature, compact = false }: { feature: PlanFeature; compact?: boolean }) {
   const { planId } = usePlan();
   const copy = COPY[feature];
-  const planName = planId ? planId[0].toUpperCase() + planId.slice(1) : "Free";
+  const current = planId ?? "free";
+  const currentName = LADDER.find((plan) => plan.id === current)?.name ?? "Free";
+  const unlock = UNLOCK[feature];
 
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-[#f2f5f9]/[0.14] bg-[#131922]">
-      <div
-        aria-hidden
-        className="pointer-events-none absolute -top-24 -right-16 h-56 w-56 rounded-full bg-gradient-to-br from-gold-400/25 to-transparent blur-2xl"
-      />
-      <div className={cn("relative", compact ? "p-6" : "px-6 py-10 sm:px-10")}>
-        <span className="inline-flex items-center gap-2 rounded-full border border-[#f2f5f9]/[0.12] bg-[#141a26] px-3 py-1 font-mono text-[12px] tracking-[0.14em] text-[#fbd34d] uppercase">
-          <Lock className="h-3 w-3" />
-          {planName} plan
-        </span>
+    <Shell>
+      <div className={cn("relative", compact ? "p-6" : "px-6 py-9 sm:px-10 sm:py-11")}>
+        <div className={cn("grid gap-9", !compact && "lg:grid-cols-[minmax(0,1fr)_236px] lg:items-start")}>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="inline-flex items-center gap-2 rounded-full border border-[var(--d3-line-2)] bg-[var(--d3-gold-soft)] px-3 py-1 font-mono text-[11px] tracking-[0.16em] text-[var(--d3-gold)] uppercase">
+                <Lock className="h-3 w-3" aria-hidden />
+                {currentName} plan
+              </span>
+              <span className="font-mono text-[11px] tracking-[0.16em] text-[var(--d3-text-3)] uppercase">locked surface</span>
+            </div>
 
-        {/* Gated, the page has no other heading, so this one *is* the page title:
-            an h2 left the locked page with no visible h1 at all. Inside a page
-            that already has its own h1 (compact) it stays a section heading. */}
-        {compact ? (
-          <h2 className={HEADLINE}>{copy.title} is not in your plan.</h2>
-        ) : (
-          <h1 className={HEADLINE}>{copy.title} is not in your plan.</h1>
-        )}
-        <p className="mt-2 max-w-[52ch] text-[15px] leading-relaxed text-[#9aa6b5]">{copy.blurb}</p>
+            {/* Gated, the page has no other heading, so this one *is* the page title:
+                an h2 left the locked page with no visible h1 at all. Inside a page
+                that already has its own h1 (compact) it stays a section heading. */}
+            {compact ? (
+              <h2 className={HEADLINE}>{copy.title} is not in your plan.</h2>
+            ) : (
+              <h1 className={HEADLINE}>{copy.title} is not in your plan.</h1>
+            )}
+            <p className="mt-3 max-w-[54ch] text-[15px] leading-relaxed text-[var(--d3-text-2)]">{copy.blurb}</p>
 
-        <ul className="mt-5 grid gap-2 sm:grid-cols-3">
-          {copy.gains.map((gain) => (
-            <li key={gain} className="flex items-start gap-2 rounded-xl border border-[#f2f5f9]/[0.08] bg-[#141a26] px-3 py-2.5">
-              <Check className="mt-[2px] h-3.5 w-3.5 shrink-0 text-[#0ecb81]" />
-              <span className="text-[13px] leading-snug text-[#c3cabf]">{gain}</span>
-            </li>
-          ))}
-        </ul>
+            {copy.gains.length ? (
+              <ul className="mt-6 grid gap-2 sm:grid-cols-3">
+                {copy.gains.map((gain, index) => (
+                  <li
+                    key={gain}
+                    className="rounded-xl border border-[var(--d3-line)] bg-[var(--d3-surface-2)] px-3 py-3 transition-colors hover:border-[var(--d3-line-2)]"
+                  >
+                    <span className="flex items-center gap-1.5 font-mono text-[10px] tracking-[0.16em] text-[var(--d3-gold)] uppercase">
+                      <Check className="h-3 w-3" aria-hidden />
+                      0{index + 1}
+                    </span>
+                    <span className="mt-1.5 block text-[13px] leading-snug text-[var(--d3-text)]">{gain}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
 
-        <div className="mt-6 flex flex-wrap items-center gap-2.5">
-          <Link
-            href="/subscription"
-            className="inline-flex items-center gap-2 rounded-xl bg-[var(--ink-solid)] px-4 py-2.5 text-[14px] font-semibold text-[var(--ink-solid-on)] transition-transform hover:-translate-y-[1px]"
-          >
-            <Sparkles className="h-3.5 w-3.5" />
-            See plans — Pro $25 / Premium $50
-          </Link>
-          <Link
-            href="/terminal"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#f2f5f9]/[0.14] px-4 py-2.5 text-[14px] font-semibold text-[#c3cabf] transition-colors hover:bg-[#f2f5f9]/[0.04]"
-          >
-            Back to the terminal
-            <ArrowUpRight className="h-3.5 w-3.5" />
-          </Link>
+            <div className="mt-7 flex flex-wrap items-center gap-2.5">
+              <Link href="/subscription" className={s.primary}>
+                <Sparkles className="h-3.5 w-3.5" aria-hidden />
+                {unlock === "pro" ? "Unlock with Pro — $25/mo" : "See plans"}
+              </Link>
+              <Link href="/terminal" className={s.ghost}>
+                Back to the terminal
+                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden />
+              </Link>
+            </div>
+
+            <p className="mt-5 font-mono text-[11px] leading-relaxed tracking-[0.06em] text-[var(--d3-text-3)] uppercase">
+              Terminal included on every plan · Free 3 signals/day · Plus 10/day · Pro 25/day + desks · Premium unlimited
+            </p>
+          </div>
+
+          {!compact && unlock ? (
+            <aside className="flex flex-col gap-4 rounded-2xl border border-[var(--d3-line)] bg-[var(--d3-surface)] p-4">
+              <div className="flex flex-col items-center gap-2 text-center">
+                <Emblem icon={Lock} />
+                <p className="font-mono text-[10px] tracking-[0.18em] text-[var(--d3-text-3)] uppercase">opens with</p>
+                <p className="font-display text-[18px] leading-none font-extrabold tracking-[-0.02em] text-[var(--d3-text)]">
+                  Pro <span className="text-[13px] font-semibold text-[var(--d3-gold)]">$25</span>
+                  <span className="text-[11px] font-normal text-[var(--d3-text-3)]">/mo</span>
+                </p>
+              </div>
+
+              <ol className={s.ladder}>
+                {LADDER.map((plan) => {
+                  const isCurrent = plan.id === current;
+                  const isUnlock = plan.id === unlock;
+                  return (
+                    <li
+                      key={plan.id}
+                      className={cn(s.rung, isCurrent ? s.rungNow : isUnlock ? s.rungUnlock : undefined)}
+                    >
+                      <span className={s.rungDot} aria-hidden />
+                      <span className={s.rungName}>{plan.name}</span>
+                      <span className={s.rungPrice}>{plan.price}</span>
+                      {isCurrent ? (
+                        <span className={cn(s.rungTag, s.rungTagNow)}>current</span>
+                      ) : isUnlock ? (
+                        <span className={cn(s.rungTag, s.rungTagUnlock)}>unlocks</span>
+                      ) : null}
+                    </li>
+                  );
+                })}
+              </ol>
+
+              <p className="font-mono text-[10px] leading-relaxed tracking-[0.05em] text-[var(--d3-text-3)] uppercase">
+                Same engines, same risk checks — a plan only opens the desk.
+              </p>
+            </aside>
+          ) : null}
         </div>
-
-        <p className="mt-4 font-mono text-[12px] leading-relaxed tracking-[0.04em] text-[#8d99a6] uppercase">
-          Terminal included on every plan · Free 3 signals/day · Plus 10/day · Pro 25/day + desks · Premium unlimited
-        </p>
       </div>
-    </div>
+    </Shell>
   );
 }
 
@@ -111,21 +197,35 @@ export function LockedSurface({ feature, compact = false }: { feature: PlanFeatu
 function SignInPrompt({ feature }: { feature: PlanFeature }) {
   const copy = COPY[feature];
   return (
-    <div className="rounded-2xl border border-[#f2f5f9]/[0.14] bg-[#131922] px-6 py-10 sm:px-10">
-      <span className="inline-flex items-center gap-2 rounded-full border border-[#f2f5f9]/[0.12] bg-[#141a26] px-3 py-1 font-mono text-[12px] tracking-[0.14em] text-[#fbd34d] uppercase">
-        <Lock className="h-3 w-3" /> signed out
-      </span>
-      <h1 className={HEADLINE}>Sign in to open the {copy.title.toLowerCase()}.</h1>
-      <p className="mt-2 max-w-[52ch] text-[15px] leading-relaxed text-[#9aa6b5]">
-        {copy.blurb} Your plan, your usage and your own signals live behind the login.
-      </p>
-      <Link
-        href="/login"
-        className="mt-6 inline-flex items-center gap-2 rounded-xl bg-[var(--ink-solid)] px-4 py-2.5 text-[14px] font-semibold text-[var(--ink-solid-on)]"
-      >
-        <ArrowUpRight className="h-3.5 w-3.5" /> Sign in
-      </Link>
-    </div>
+    <Shell>
+      <div className="relative px-6 py-9 sm:px-10 sm:py-11">
+        <div className="flex flex-col gap-7 md:flex-row md:items-center md:justify-between">
+          <div className="min-w-0">
+            <span className="inline-flex items-center gap-2 rounded-full border border-[var(--d3-line-2)] bg-[var(--d3-gold-soft)] px-3 py-1 font-mono text-[11px] tracking-[0.16em] text-[var(--d3-gold)] uppercase">
+              <Lock className="h-3 w-3" aria-hidden />
+              signed out
+            </span>
+            <h1 className={HEADLINE}>Sign in to open the {copy.title.toLowerCase()}.</h1>
+            <p className="mt-3 max-w-[54ch] text-[15px] leading-relaxed text-[var(--d3-text-2)]">
+              {copy.blurb} Your plan, your usage and your own signals live behind the login.
+            </p>
+            <div className="mt-6 flex flex-wrap items-center gap-2.5">
+              <Link href="/login" className={s.primary}>
+                <LogIn className="h-3.5 w-3.5" aria-hidden />
+                Sign in
+              </Link>
+              <Link href="/register" className={s.ghost}>
+                Create a free account
+                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden />
+              </Link>
+            </div>
+          </div>
+          <div className="hidden shrink-0 md:block">
+            <Emblem icon={LogIn} />
+          </div>
+        </div>
+      </div>
+    </Shell>
   );
 }
 
@@ -134,9 +234,21 @@ export function PlanGate({ feature, children }: { feature: PlanFeature; children
 
   if (loading) {
     return (
-      <div className="space-y-3">
-        <div className="h-8 w-48 animate-pulse rounded-lg bg-[#f2f5f9]/[0.06]" />
-        <div className="h-40 animate-pulse rounded-2xl border border-[#f2f5f9]/[0.08] bg-[#141a26]" />
+      <div role="status" aria-label="Checking your plan" className={s.skeleton}>
+        <div className={s.skelLine} style={{ width: 118, height: 22 }} />
+        <div className="mt-5 space-y-2.5">
+          <div className={s.skelLine} style={{ width: "44%", height: 26 }} />
+          <div className={s.skelLine} style={{ width: "62%" }} />
+        </div>
+        <div className="mt-7 grid gap-2 sm:grid-cols-3">
+          {[0, 1, 2].map((index) => (
+            <div key={index} className="h-16 rounded-xl border border-[var(--d3-line)] bg-[var(--d3-surface-2)]" />
+          ))}
+        </div>
+        <div className="mt-7 flex flex-wrap gap-2.5">
+          <div className={s.skelLine} style={{ width: 178, height: 40, borderRadius: 12 }} />
+          <div className={s.skelLine} style={{ width: 148, height: 40, borderRadius: 12 }} />
+        </div>
       </div>
     );
   }
