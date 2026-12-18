@@ -18,16 +18,14 @@ import {
   Minus,
   Newspaper,
   Radar,
-  Sparkles,
   Target,
   TrendingDown,
   TrendingUp,
-  Users,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import s from "./llm-scan.module.css";
 import { fmtPrice } from "@/lib/market";
-import type { AiRead, EconEvent, Panel, Reasoning, SixAgentOutcome } from "@/lib/analysis-types";
+import type { AiRead, EconEvent, Reasoning, SixAgentOutcome } from "@/lib/analysis-types";
 
 export type SentimentDesk = {
   fear_greed: { available: boolean; value: number | null; label: string; stale: boolean };
@@ -95,7 +93,7 @@ const STAGE_MS = 900;
 function friendlyModelError(message: string): { text: string; detail: string | null } {
   if (/unexpected token|is not valid json|internal server|socket hang up|failed to fetch|networkerror/i.test(message)) {
     return {
-      text: "The model service did not return a valid answer. It usually recovers on a retry.",
+      text: "The model service did not return a valid answer. Run Analyze again to try once more.",
       detail: message,
     };
   }
@@ -109,78 +107,6 @@ type Verdict = {
   /** Raw technical detail of a failure — shown on hover, never wrapped in the card. */
   detail?: string | null;
 };
-
-const ROLE_LABEL: Record<string, string> = {
-  chart_analyst: "chart",
-  technical_analyst: "technical",
-  ict_analyst: "ICT",
-  structure_analyst: "structure",
-  macro_analyst: "macro",
-  news_analyst: "news",
-  fundamental_analyst: "fundamental",
-  sentiment_analyst: "sentiment",
-  risk_analyst: "risk",
-  critic: "critic",
-  decision_maker: "decision",
-};
-
-/** The five analysts, the final decision and the risk gate's verdict. */
-function PanelBlock({ panel, elapsed }: { panel: Panel; elapsed: number }) {
-  const findings = panel.specialists ?? [];
-  const answered = findings.filter((finding) => finding.status === "ok").length;
-  const bull = findings.filter((finding) => finding.direction === "bullish").length;
-  const bear = findings.filter((finding) => finding.direction === "bearish").length;
-  const flat = findings.filter((finding) => finding.direction === "neutral").length;
-  return (
-    <div className="space-y-1 border-t border-[#f2f5f9]/[0.09] pt-1.5">
-      <p className="flex items-center gap-1.5 whitespace-nowrap font-mono text-[11px] tracking-[0.10em] text-[#8d99a6] uppercase">
-        <Users className="h-2.5 w-2.5 shrink-0" /> 9 desks
-        <span className="text-[#9aa6b5]">{answered}/{findings.length}</span>
-        <span className="ml-auto normal-case tracking-normal text-[#9aa6b5]">
-          {bull}▲ {bear}▼ {flat}– · {Math.round(elapsed / 100) / 10}s
-        </span>
-      </p>
-      <ul className="space-y-[2px]">
-        {findings.map((finding) => (
-          <li key={finding.role} className="flex gap-1.5 font-mono text-[11px] leading-relaxed">
-            <span className="w-[58px] shrink-0 text-[#9aa6b5]">{ROLE_LABEL[finding.role] ?? finding.role}</span>
-            <span
-              className={cn(
-                "w-[40px] shrink-0 uppercase",
-                finding.direction === "bullish"
-                  ? "text-[#0ecb81]"
-                  : finding.direction === "bearish"
-                    ? "text-[#f6465d]"
-                    : "text-[#9aa6b5]",
-              )}
-            >
-              {finding.direction === "unknown" ? "—" : finding.direction.slice(0, 4)}
-            </span>
-            <span className="shrink-0 tabular-nums text-[#8d99a6]">
-              {finding.status === "ok" ? `${Math.round(finding.confidence * 100)}%` : finding.status}
-            </span>
-            <span className="min-w-0 text-[#9aa6b5]">
-              {finding.summary.length > 88 ? `${finding.summary.slice(0, 88)}…` : finding.summary}
-            </span>
-          </li>
-        ))}
-      </ul>
-      {panel.critique?.summary ? (
-        <p className="font-mono text-[11px] leading-relaxed text-[#f5c542]">
-          critic: {panel.critique.summary.slice(0, 150)}
-        </p>
-      ) : null}
-      {panel.decision ? (
-        <p className="font-mono text-[11px] leading-relaxed text-[#8d99a6]">
-          gate: {panel.decision.status}
-          {panel.decision.issues.length
-            ? ` · ${panel.decision.issues.map((issue) => issue.code).join(", ")}`
-            : ` · ${panel.decision.evidence_checked.length} refs checked`}
-        </p>
-      ) : null}
-    </div>
-  );
-}
 
 function until(ts: number, now: number) {
   const minutes = Math.round((ts - now) / 60_000);
@@ -260,7 +186,7 @@ export function LlmReasoning({
   const [asking, setAsking] = useState(false);
   // Off by default: the six-agent panel takes 12-30 s on free-tier models, the
   // single synthesis takes ~2 s. The trader chooses which wait to pay for.
-  const [deep, setDeep] = useState(false);
+  const [deep] = useState(false);
   const timers = useRef<number[]>([]);
   const askedFor = useRef("");
   const liveKey = useRef("");
@@ -286,31 +212,6 @@ export function LlmReasoning({
         : null,
     );
   }, [ai, asking, settledForRead, onRead]);
-
-  // The five-way answer, spelled out. A fallback read has no decision of its own,
-  // so it reports the coarse side rather than inventing a limit.
-  const aiDecision = ai?.available ? ai.decision : undefined;
-  const aiReadSide: "BUY" | "SELL" | "LIMIT" | "NONE" | null = aiDecision
-    ? aiDecision === "BUY" || aiDecision === "SELL"
-      ? aiDecision
-      : aiDecision === "NO_SETUP"
-        ? "NONE"
-        : "LIMIT"
-    : ai?.available
-      ? ai.side === "BUY"
-        ? "BUY"
-        : ai.side === "SELL"
-          ? "SELL"
-          : "NONE"
-      : null;
-  const aiReadLabel =
-    aiDecision === "BUY_LIMIT"
-      ? "BUY LIMIT"
-      : aiDecision === "SELL_LIMIT"
-        ? "SELL LIMIT"
-        : aiDecision === "NO_SETUP"
-          ? "NO SETUP"
-          : aiDecision ?? (aiReadSide === "BUY" ? "BUY" : aiReadSide === "SELL" ? "SELL" : "NO SETUP");
 
   const clearTimers = useCallback(() => {
     timers.current.forEach((id) => window.clearTimeout(id));
@@ -436,13 +337,6 @@ export function LlmReasoning({
     askedFor.current = key;
     void askTheModel(reasoning);
   }, [reasoning, symbol, timeframe, risk, deep, askTheModel]);
-
-  // Retry the synthesis after a failure without waiting for a new full scan:
-  // the ask-for key is cleared so the effect below fires again.
-  const retrySynthesis = useCallback(() => {
-    askedFor.current = "";
-    if (reasoning) void askTheModel(reasoning);
-  }, [reasoning, askTheModel]);
 
   const scanning = running || asking;
   // Nothing the model has written is shown while it is still working. A reasoning
@@ -843,15 +737,6 @@ export function LlmReasoning({
                 ))}
               </div>
             ) : null}
-            {scanFailed ? (
-              <button
-                type="button"
-                onClick={retrySynthesis}
-                className="relative mt-3.5 w-full rounded-xl bg-[#f0b90b] px-2 py-2 font-mono text-[11px] font-semibold tracking-[0.12em] text-[#12161d] uppercase transition-colors hover:bg-[#ffe066]"
-              >
-                retry synthesis
-              </button>
-            ) : null}
           </div>
         ) : null}        <div className="mt-2.5 space-y-2">
         {DESKS.map((desk) => {
@@ -912,176 +797,6 @@ export function LlmReasoning({
           );
         })}        </div>
 
-        {settled && reasoning ? (
-          <div className="mt-3 rounded-2xl border border-[#f0b90b]/[0.16] bg-gradient-to-b from-[#14120d] to-[#1e242e] p-3">
-            <div className="flex items-center gap-1.5">
-              <p className="flex items-center gap-1.5 font-mono text-[10px] font-semibold tracking-[0.16em] text-[#fbd34d] uppercase">
-                <Sparkles className="h-3 w-3 text-[#f0b90b]" /> model synthesis
-              </p>
-              <button
-                type="button"
-                aria-pressed={deep}
-                onClick={() => setDeep((value) => !value)}
-                className={cn(
-                  "ml-auto rounded-full border px-1.5 py-[1px] font-mono text-[12px] tracking-[0.08em] uppercase transition",
-                  deep
-                    ? "border-[#fbd34d]/40 bg-[#fbd34d]/10 text-[#6E5019]"
-                    : "border-[#f2f5f9]/[0.14] text-[#9aa6b5] hover:text-[#c2c9d2]",
-                )}
-                title="Run the six-agent panel instead of one synthesis call. Slower, and every agent's report is shown."
-              >
-                {deep ? "panel · 6 agents" : "single model"}
-              </button>
-            </div>
-            <p className="mt-2 min-h-[40px] text-[12.5px] leading-[1.65] text-[#d3d8ce]">
-              {asking ? (
-                <span className="text-[#8d99a6]">writing the synthesis…</span>
-              ) : (
-                verdict?.text ?? "…"
-              )}
-            </p>
-            {verdict ? (
-              <p
-                className={cn(
-                  "mt-1 font-mono text-[11px]",
-                  verdict.engine === "llm"
-                    ? "text-[#3ddba4]"
-                    : verdict.meta === "request failed"
-                      ? "text-[#ff6b7d]"
-                      : "text-[#f5c542]",
-                )}
-                title={verdict.detail ?? undefined}
-              >
-                {verdict.meta}
-                {verdict.engine === "fallback" && reasoning && !asking ? (
-                  <button
-                    type="button"
-                    onClick={retrySynthesis}
-                    className="ml-2 rounded border border-[#f2f5f9]/20 px-1 py-[1px] font-mono text-[10px] tracking-[0.08em] text-[#ccd3db] uppercase transition-colors hover:border-[#f0b90b]/40 hover:text-[#fbd34d]"
-                  >
-                    retry
-                  </button>
-                ) : null}
-              </p>
-            ) : null}
-
-            {ai?.available ? (
-              <div className="mt-2 space-y-1.5 border-t border-[#f2f5f9]/[0.09] pt-2">
-                <div className="flex items-center gap-1.5">
-                  {/* The desk publishes five answers. BUY and SELL take the price,
-                      the LIMIT pair rest at a level, and NO SETUP is a result. */}
-                  <span
-                    className={cn(
-                      "font-display text-[14px] font-extrabold",
-                      aiReadSide === "BUY"
-                        ? "text-[#0ecb81]"
-                        : aiReadSide === "SELL"
-                          ? "text-[#f6465d]"
-                          : aiReadSide
-                            ? "text-[#f0b90b]"
-                            : "text-[#8d99a6]",
-                    )}
-                  >
-                    {aiReadLabel}
-                  </span>
-                  {aiReadSide ? (
-                    <span
-                      className={cn(
-                        "rounded border px-1 py-[1px] font-mono text-[10px] tracking-[0.08em] uppercase",
-                        ai.order_type === "LIMIT"
-                          ? "border-[#f0b90b]/40 text-[#fbd34d]"
-                          : ai.order_type === "MARKET"
-                            ? "border-[#f2f5f9]/[0.16] text-[#aab2a6]"
-                            : "border-[#f2f5f9]/[0.12] text-[#8d99a6]",
-                      )}
-                    >
-                      {ai.order_type === "LIMIT" ? "limit" : ai.order_type === "MARKET" ? "market" : "no card"}
-                    </span>
-                  ) : null}
-                  <span className="font-mono text-[11px] text-[#8d99a6]">
-                    model {Math.round(ai.confidence * 100)}% · {ai.context.news.count} headlines ·{" "}
-                    {ai.context.engines_run} engines
-                  </span>
-                </div>
-
-                {ai.levels ? (
-                  <div className="space-y-[2px]">
-                    <p className="font-mono text-[11px] tabular-nums text-[#aab2a6]">
-                      {ai.levels.order_type === "LIMIT" ? "limit" : "entry"}{" "}
-                      {fmtPrice(ai.levels.entry, digits)} · stop {fmtPrice(ai.levels.stop, digits)} · tp1{" "}
-                      {fmtPrice(ai.levels.tp1, digits)} · tp2 {fmtPrice(ai.levels.tp2, digits)}
-                      <span className="text-[#8d99a6]"> ({ai.levels.rr}:1)</span>
-                    </p>
-                    {ai.levels.order_type === "LIMIT" ? (
-                      <p className="font-mono text-[11px] text-[#f0b90b]">
-                        pending order — the models asked to rest at this level, the desk checked it
-                      </p>
-                    ) : null}
-                    {ai.levels.entry_validation?.length ? (
-                      <p className="font-mono text-[11px] leading-relaxed text-[#f5c542]">
-                        {ai.levels.entry_validation[0]}
-                      </p>
-                    ) : null}
-                  </div>
-                ) : ai.no_setup_reason || ai.awaiting?.length ? (
-                  /* NO SETUP is an answer, so it gets a body: why there is no card
-                     and what the desk is waiting for before it would publish one. */
-                  <div className="space-y-[2px] rounded-lg border border-[#f2f5f9]/[0.10] bg-[#f2f5f9]/[0.03] px-2 py-1.5">
-                    {ai.no_setup_reason ? (
-                      <p className="font-mono text-[11px] leading-relaxed text-[#ccd3db]">{ai.no_setup_reason}</p>
-                    ) : null}
-                    {ai.awaiting?.length ? (
-                      <p className="font-mono text-[11px] leading-relaxed text-[#8d99a6]">
-                        waiting for: {ai.awaiting.slice(0, 3).join(" · ")}
-                      </p>
-                    ) : null}
-                  </div>
-                ) : null}
-
-                {ai.context.news.items.length ? (
-                  <div>
-                    <p className="font-mono text-[11px] tracking-[0.12em] text-[#8d99a6] uppercase">headlines the model read</p>
-                    <ul className="mt-0.5 space-y-[1px]">
-                      {ai.context.news.items.slice(0, 3).map((item) => (
-                        <li key={item.title} className="font-mono text-[11px] leading-relaxed text-[#8d99a6]">
-                          › {item.title.length > 78 ? `${item.title.slice(0, 78)}…` : item.title}{" "}
-                          <span className="text-[#9aa6b5]">[{item.source}, {item.age_minutes}m]</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                ) : (
-                  <p className="font-mono text-[11px] text-[#f5c542]">no headlines were available for this read</p>
-                )}
-
-                {ai.macro_read ? (
-                  <p className="font-mono text-[11px] leading-relaxed text-[#8d99a6]">
-                    <span className="text-[#8d99a6]">macro:</span> {ai.macro_read}
-                  </p>
-                ) : null}
-
-                {ai.risks.length ? (
-                  <ul className="space-y-[1px]">
-                    {ai.risks.slice(0, 2).map((risk) => (
-                      <li key={risk} className="font-mono text-[11px] leading-relaxed text-[#f5c542]">
-                        ! {risk}
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-
-                {ai.panel ? <PanelBlock panel={ai.panel} elapsed={ai.elapsed_ms} /> : null}
-
-                {ai.gate ? (
-                  <p className="font-mono text-[11px] leading-relaxed text-[#f5c542]">gate: {ai.gate}</p>
-                ) : null}
-                {ai.error ? (
-                  <p className="font-mono text-[11px] leading-relaxed text-[#8a6f6f]">model: {ai.error}</p>
-                ) : null}
-              </div>
-            ) : null}
-          </div>
-        ) : null}
       </div>
       )}
 
