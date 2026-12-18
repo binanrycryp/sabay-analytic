@@ -486,6 +486,12 @@
 /* Light paper: the same vivid gold with ink text — the contrast holds
    (6.6-11.9:1) and the button keeps its warmth against the cream page. */
 
+/* The footer's Snow switch off: the controls shed their frost and icicles. */
+:global(html[data-winter="off"]) .iced::before,
+:global(html[data-winter="off"]) .icicles {
+  display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .analyze::after,
   .analyze .icicle:nth-child(6)::after {

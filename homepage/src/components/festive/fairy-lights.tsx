@@ -41,7 +41,7 @@ export function FairyLights({
   belowHeader?: boolean;
 }) {
   return (
-    <div aria-hidden className={cn(s.garland, belowHeader && s.belowHeader, className)}>
+    <div aria-hidden data-winter-item className={cn(s.garland, belowHeader && s.belowHeader, className)}>
       <svg
         className={s.garlandWire}
         viewBox="0 0 1200 50"

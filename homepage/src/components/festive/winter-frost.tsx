@@ -30,7 +30,7 @@ const DRIFT =
 
 export function WinterFrost() {
   return (
-    <div aria-hidden data-winter="frost" className={styles.frost}>
+    <div aria-hidden data-winter="frost" data-winter-item className={styles.frost}>
       <svg className={styles.cap} aria-hidden focusable="false">
         <defs>
           {/* the back drift is the same path, shifted sideways and drawn first */}

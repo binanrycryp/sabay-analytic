@@ -3,6 +3,7 @@ import { Logo } from "@/components/brand/logo";
 import { FooterCta } from "@/components/marketing/footer-cta";
 import { Holly } from "@/components/festive/holly";
 import { PineHorizon } from "@/components/festive/pine-horizon";
+import { WinterToggle } from "@/components/festive/winter-toggle";
 
 const columns = [
   {
@@ -80,9 +81,12 @@ export function SiteFooter() {
               Happy holidays from the desk
             </span>
           </p>
-          <p className="text-[13px] text-ink-600">
-            Analysis only. We do not execute orders or manage funds.
-          </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="text-[13px] text-ink-600">
+              Analysis only. We do not execute orders or manage funds.
+            </p>
+            <WinterToggle className="text-ink-500" />
+          </div>
         </div>
       </div>
     </footer>

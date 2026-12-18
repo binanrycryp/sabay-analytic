@@ -9,7 +9,7 @@ import s from "@/components/festive/festive.module.css";
  */
 export function SantaSleigh() {
   return (
-    <div aria-hidden className={s.sleigh}>
+    <div aria-hidden data-winter-item className={s.sleigh}>
       <svg
         viewBox="0 0 300 84"
         focusable="false"

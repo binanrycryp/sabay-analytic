@@ -6641,3 +6641,12 @@ body {
     transform: none;
   }
 }
+
+/* ── seasonal layer opt-out ────────────────────────────────────────────────
+   The footer's Snow switch writes data-winter="off" on <html> (and the paint
+   script in layout.tsx repeats it before first paint). Every decorative piece
+   of the winter layer carries data-winter-item; the snow canvas also stops
+   drawing itself in JavaScript. Text greetings are not marked and stay. */
+html[data-winter="off"] [data-winter-item] {
+  display: none !important;
+}

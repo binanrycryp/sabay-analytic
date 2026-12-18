@@ -56,6 +56,7 @@ export function LogoMark({
       {hat ? (
         <span
           aria-hidden
+          data-winter-item
           className="pointer-events-none absolute top-[-27%] left-1/2 w-[76%] origin-bottom -translate-x-1/2 -rotate-[6deg] select-none"
         >
           <SantaHat className="block h-auto w-full" />

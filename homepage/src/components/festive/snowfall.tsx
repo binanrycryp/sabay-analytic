@@ -75,6 +75,9 @@ export function Snowfall() {
     let raf = 0;
     let last = 0;
     let sprite = makeSprite(DARK_RGB);
+    // The Snow switch writes data-winter="off" on <html>; while it is set the
+    // canvas neither paints nor schedules frames, and clears what it left.
+    let winterOff = document.documentElement.dataset.winter === "off";
 
     const pickPalette = () => {
       const light = document.documentElement.dataset.theme === "light";
@@ -131,7 +134,7 @@ export function Snowfall() {
         }
         paint(t);
       }
-      if (!reduced && !document.hidden) raf = requestAnimationFrame(frame);
+      if (!reduced && !document.hidden && !winterOff) raf = requestAnimationFrame(frame);
     }
 
     const stop = () => {
@@ -140,6 +143,11 @@ export function Snowfall() {
     };
 
     const start = () => {
+      winterOff = document.documentElement.dataset.winter === "off";
+      if (winterOff) {
+        ctx.clearRect(0, 0, width, height);
+        return;
+      }
       if (reduced) {
         paint(0);
         return;
@@ -186,10 +194,17 @@ export function Snowfall() {
       start();
     };
 
-    // Repaint the still scatter when the theme switch changes the palette.
+    // Repaint when the theme switch changes the palette; stop or resume when
+    // the Snow switch toggles data-winter.
     const observer = new MutationObserver(() => {
       pickPalette();
-      if (reduced) paint(0);
+      winterOff = document.documentElement.dataset.winter === "off";
+      if (winterOff) {
+        stop();
+        ctx.clearRect(0, 0, width, height);
+      } else {
+        start();
+      }
     });
 
     pickPalette();
@@ -199,7 +214,10 @@ export function Snowfall() {
     window.addEventListener("resize", onResize);
     document.addEventListener("visibilitychange", onVisibility);
     motion.addEventListener("change", onMotionChange);
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-theme", "data-winter"],
+    });
 
     return () => {
       stop();
@@ -216,6 +234,7 @@ export function Snowfall() {
       ref={canvasRef}
       aria-hidden
       data-winter="snow"
+      data-winter-item
       className="pointer-events-none fixed inset-0 z-[53] block h-full w-full print:hidden"
     />
   );

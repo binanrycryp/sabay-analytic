@@ -4,6 +4,7 @@ import { AuthForm } from "@/components/auth/auth-form";
 import { AuthVisual } from "@/components/auth/auth-visual";
 import { Holly } from "@/components/festive/holly";
 import { SantaHat } from "@/components/festive/santa-hat";
+import { WinterToggle } from "@/components/festive/winter-toggle";
 
 const FOOTER_LINKS = [
   { label: "Features", href: "/features" },
@@ -68,6 +69,7 @@ export function AuthScreen({
                 />
                 <span
                   aria-hidden
+                  data-winter-item
                   className="pointer-events-none absolute top-[-27%] left-1/2 w-[76%] origin-bottom -translate-x-1/2 -rotate-[6deg]"
                 >
                   <SantaHat className="block h-auto w-full" />
@@ -171,6 +173,7 @@ function AuthFooter() {
               {link.label}
             </Link>
           ))}
+          <WinterToggle className="text-[#98a3b0]" />
         </nav>
       </div>
     </footer>

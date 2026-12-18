@@ -73,6 +73,68 @@
   }
 }
 
+/* ── Snow switch (footer) ─────────────────────────────────────────────── */
+
+.snowToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 6%, transparent);
+  font-family: inherit;
+  font-size: 11px;
+  line-height: 1.2;
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease;
+}
+
+.snowToggle:hover {
+  border-color: color-mix(in srgb, currentColor 55%, transparent);
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+
+.snowToggle:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.snowTrack {
+  position: relative;
+  width: 22px;
+  height: 12px;
+  margin-left: 2px;
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 68%, transparent);
+  transition: background-color 160ms ease;
+}
+
+.snowTrackOff {
+  background: color-mix(in srgb, currentColor 22%, transparent);
+}
+
+.snowKnob {
+  position: absolute;
+  top: 2px;
+  left: 12px;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--surface-0);
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.28);
+  transition: left 160ms ease;
+}
+
+.snowKnobOff {
+  left: 2px;
+}
+
 /* ── Santa's sleigh ───────────────────────────────────────────────────── */
 
 .sleigh {

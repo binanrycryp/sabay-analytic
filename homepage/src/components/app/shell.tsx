@@ -29,6 +29,7 @@ import { Logo } from "@/components/brand/logo";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { AccountMenu } from "@/components/app/account-menu";
 import { Holly } from "@/components/festive/holly";
+import { WinterToggle } from "@/components/festive/winter-toggle";
 import { signOut } from "@/lib/sign-out";
 import { SYMBOLS } from "@/lib/desk-constants";
 import { deskApi, type Me } from "@/lib/desk-api";
@@ -331,6 +332,7 @@ export function DeskShell({
                 Happy holidays
                 <span aria-hidden>·</span>
                 Desk v2 · {livePlan}
+                <WinterToggle className="ml-1.5 text-[#9aa6b5]" />
               </span>
             </div>
           </footer>

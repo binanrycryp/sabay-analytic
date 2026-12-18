@@ -40,6 +40,7 @@ export function PineHorizon({ className }: { className?: string }) {
       viewBox="0 0 1600 110"
       preserveAspectRatio="xMidYMax slice"
       aria-hidden
+      data-winter-item
       focusable="false"
       className={cn(s.pines, className)}
     >

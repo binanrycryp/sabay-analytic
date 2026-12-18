@@ -51,6 +51,7 @@ export function OrnamentRule({ className }: { className?: string }) {
       <span className="absolute inset-x-5 top-0 h-px bg-[var(--line-1)] sm:inset-x-8" />
       <svg
         viewBox="0 0 132 44"
+        data-winter-item
         focusable="false"
         className="absolute top-0 left-1/2 h-[44px] w-[132px] -translate-x-1/2 text-[var(--text-5)]"
       >
@@ -71,6 +72,7 @@ export function Baubles({ className }: { className?: string }) {
     <svg
       viewBox="0 0 192 52"
       aria-hidden
+      data-winter-item
       focusable="false"
       className={cn("text-[var(--text-5)]", className)}
     >
