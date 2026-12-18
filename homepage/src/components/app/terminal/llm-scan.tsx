@@ -18,6 +18,8 @@ import {
   Minus,
   Newspaper,
   Radar,
+  ShieldCheck,
+  Sparkles,
   Target,
   TrendingDown,
   TrendingUp,
@@ -44,42 +46,13 @@ const DESKS: { key: DeskKey; label: string; blurb: string; icon: typeof Brain }[
   { key: "news", label: "News analyst", blurb: "high-impact releases ahead", icon: Newspaper },
 ];
 
-/**
- * Per-direction card styling. A desk is a box tinted by its own stance — jade
- * for bullish, rose for bearish, warm graphite for neutral — so the five desks
- * read as five opinions, not five identical rows.
- */
-const DIR_STYLES = {
-  BULLISH: {
-    border: "border-[#0ecb81]/25",
-    cardBg: "bg-[#0ecb81]/[0.06]",
-    chip: "bg-[#0ecb81]/[0.14] text-[#25dca0]",
-    icon: "bg-[#0ecb81]/[0.12] text-[#25dca0]",
-    label: "text-[#b5e6d3]",
-  },
-  BEARISH: {
-    border: "border-[#f6465d]/25",
-    cardBg: "bg-[#f6465d]/[0.06]",
-    chip: "bg-[#f6465d]/[0.14] text-[#ff6b7d]",
-    icon: "bg-[#f6465d]/[0.12] text-[#ff6b7d]",
-    label: "text-[#f6c3c8]",
-  },
-  NEUTRAL: {
-    border: "border-[#f2f5f9]/[0.09]",
-    cardBg: "bg-[#111413]",
-    chip: "bg-[#f2f5f9]/[0.07] text-[#a6b1bd]",
-    icon: "bg-[#f2f5f9]/[0.07] text-[#a6b1bd]",
-    label: "text-[#ccd3db]",
-  },
-} as const;
-
-const REAL_AGENTS = [
-  { key: "technical", label: "Technical analyst", note: "22 strategies · structure · ICT/SMC" },
-  { key: "fundamental", label: "Fundamental analyst", note: "calendar · macro regime" },
-  { key: "sentiment", label: "Sentiment analyst", note: "fear & greed · participation proxies" },
-  { key: "news", label: "News analyst", note: "headlines · scheduled releases" },
-  { key: "risk", label: "Risk analyst", note: "entry · stop · TP1/TP2 · R:R" },
-  { key: "final", label: "Final decision", note: "one of BUY / SELL / NO_SETUP" },
+const REAL_AGENTS: { key: string; label: string; note: string; icon: typeof Brain }[] = [
+  { key: "technical", label: "Technical analyst", note: "22 strategies · structure · ICT/SMC", icon: LineChart },
+  { key: "fundamental", label: "Fundamental analyst", note: "calendar · macro regime", icon: Globe2 },
+  { key: "sentiment", label: "Sentiment analyst", note: "fear & greed · participation proxies", icon: Radar },
+  { key: "news", label: "News analyst", note: "headlines · scheduled releases", icon: Newspaper },
+  { key: "risk", label: "Risk analyst", note: "entry · stop · TP1/TP2 · R:R", icon: ShieldCheck },
+  { key: "final", label: "Final decision", note: "one of BUY / SELL / NO_SETUP", icon: Sparkles },
 ];
 
 const STAGE_MS = 900;
@@ -455,7 +428,7 @@ export function LlmReasoning({
   };
 
   return (
-    <aside className="app-enter deck-scroll relative flex h-full min-h-0 w-[300px] shrink-0 flex-col overflow-y-auto border-l border-[#f2f5f9]/[0.10] bg-[#141a26] pb-1.5">
+    <aside className="app-enter deck-scroll relative flex h-full min-h-0 w-[340px] shrink-0 flex-col overflow-y-auto border-l border-[#f2f5f9]/[0.10] xl:w-[392px] 2xl:w-[430px] bg-[#141a26] pb-1.5">
       <header className="flex items-center gap-2.5 border-b border-[#f2f5f9]/[0.08] px-3 py-3">
         <span
           className={cn(
@@ -526,8 +499,8 @@ export function LlmReasoning({
 
       {scanning ? (
         <div className="pt-4 pb-5">
-          <div className="flex flex-col items-center px-3 text-center">
-            <span className={cn(s.orbit, "grid h-[76px] w-[76px] place-items-center")} aria-hidden>
+          <div className="flex flex-col items-center px-3.5 text-center">
+            <span className={cn(s.orbit, "grid h-[78px] w-[78px] place-items-center")} aria-hidden>
               <span className={s.orbitGlow} />
               <span className={s.orbitRing} />
               <span className={s.orbitRing2} />
@@ -535,7 +508,9 @@ export function LlmReasoning({
                 <Brain className="h-[18px] w-[18px]" />
               </span>
             </span>
-            <p className="mt-3 font-display text-[15px] font-bold tracking-[-0.01em] text-[#f2f5f9]">LLMs are analyzing</p>
+            <p className="mt-3 font-display text-[16px] font-bold tracking-[-0.01em] text-[#f2f5f9]">
+              LLMs are analyzing
+            </p>
             <p className="mt-1 font-mono text-[11px] leading-relaxed text-[#8d99a6]">
               {agents ? "six agents answered · writing the verdict" : `running the six agents on ${symbol} ${timeframe}`}
             </p>
@@ -551,7 +526,7 @@ export function LlmReasoning({
             </p>
           </div>
 
-          <ol className={cn(s.steps, "mt-5 px-3")}>
+          <ul className={cn(s.scanGrid, "mt-5 px-3.5")}>
             {REAL_AGENTS.map((step, index) => {
               const report = agents
                 ? agents[step.key as "technical" | "fundamental" | "sentiment" | "news" | "risk" | "final"]?.agent
@@ -559,72 +534,40 @@ export function LlmReasoning({
               const active = running && index === Math.max(0, stepIndex - 1) && !agents;
               const ok = report?.status === "ok";
               const state = report ? (ok ? "done" : "failed") : active ? "active" : "queued";
+              const Icon = step.icon;
               return (
-                <li
-                  key={step.key}
-                  className={cn(
-                    "flex gap-2.5 pb-3 last:pb-0",
-                    state === "done"
-                      ? s.stepDone
-                      : state === "failed"
-                        ? s.stepFailed
-                        : state === "active"
-                          ? s.stepActive
-                          : s.stepQueued,
-                  )}
-                >
-                  <span
-                    className={cn(
-                      s.node,
-                      "relative z-[1] mt-[1px] grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full font-mono text-[10px]",
-                    )}
-                  >
-                    {report ? (
-                      ok ? (
-                        <Check className="h-2.5 w-2.5" />
-                      ) : (
-                        <span>!</span>
-                      )
-                    ) : active ? (
-                      <span className={s.nodeCore} />
-                    ) : (
-                      <span className="tabular-nums">{index + 1}</span>
-                    )}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="flex items-baseline gap-2">
-                      <span className={cn(s.label, "font-mono text-[12px] tracking-[0.02em]")}>{step.label}</span>
+                <li key={step.key} data-agent={step.key} data-state={state} className={s.scanCard}>
+                  <div className="flex items-center gap-2">
+                    <span className={s.scanLogo}>
+                      <Icon className="h-4 w-4" />
                       {report ? (
-                        <span
-                          className={cn(
-                            "ml-auto shrink-0 rounded-full px-1.5 py-[1px] font-mono text-[10px] tabular-nums",
-                            ok ? "bg-[#0ecb81]/12 text-[#25dca0]" : "bg-[#f6465d]/12 text-[#ff6b7d]",
-                          )}
-                        >
-                          {ok ? `${Math.round(report.confidence * 100)}%` : report.status}
+                        <span className={s.scanBadge} data-bad={ok ? undefined : "true"}>
+                          {ok ? <Check className="h-2.5 w-2.5" /> : "!"}
                         </span>
-                      ) : active ? (
-                        <span className="ml-auto shrink-0 font-mono text-[9px] tracking-[0.14em] text-[#fbd34d] uppercase">
-                          working
-                        </span>
-                      ) : (
-                        <span className="ml-auto shrink-0 font-mono text-[9px] tracking-[0.14em] text-[#667484] uppercase">
-                          queued
-                        </span>
-                      )}
+                      ) : null}
                     </span>
-                    <span className="mt-0.5 block font-mono text-[11px] leading-relaxed text-[#9aa6b5]">
-                      {settled && report?.summary ? report.summary.slice(0, 110) : step.note}
-                    </span>
-                    {active ? <span aria-hidden className={cn(s.skel, "mt-1.5 block")} /> : null}
-                  </span>
+                    {report ? (
+                      <span className={s.scanPct} data-bad={ok ? undefined : "true"}>
+                        {ok ? `${Math.round(report.confidence * 100)}%` : report.status}
+                      </span>
+                    ) : active ? (
+                      <span className={s.scanWorking}>working</span>
+                    ) : (
+                      <span className={s.scanQueued}>queued</span>
+                    )}
+                  </div>
+                  <p className={s.scanTitle}>{step.label}</p>
+                  <p className={s.scanNote}>
+                    {settled && report?.summary ? report.summary.slice(0, 110) : step.note}
+                  </p>
+                  {active ? <span aria-hidden className={cn(s.skel, "mt-2 block")} /> : null}
                 </li>
               );
             })}
-          </ol>
+          </ul>
         </div>
       ) : (
-      <div className="shrink-0 px-3 pt-2.5 pb-4">
+      <div className="shrink-0 px-3.5 pt-3 pb-4">
         {settled && verdictSide ? (
           <div
             className={cn(
@@ -655,7 +598,7 @@ export function LlmReasoning({
               )}
             />
             <div className="relative flex items-center gap-3">
-              <span className="relative grid h-[52px] w-[52px] shrink-0 place-items-center">
+              <span className="relative grid h-[58px] w-[58px] shrink-0 place-items-center">
                 <svg viewBox="0 0 44 44" aria-hidden className="absolute inset-0 h-full w-full -rotate-90">
                   <circle cx="22" cy="22" r="19" fill="none" stroke="rgba(242,245,249,0.09)" strokeWidth="3" />
                   {verdictConfidence != null ? (
@@ -697,7 +640,7 @@ export function LlmReasoning({
                 </p>
                 <p
                   className={cn(
-                    "mt-1 font-display text-[22px] leading-none font-extrabold tracking-[-0.025em]",
+                    "mt-1 font-display text-[24px] leading-none font-extrabold tracking-[-0.025em]",
                     verdictIsBuy ? "text-[#25dca0]" : verdictIsSell ? "text-[#ff6b7d]" : "text-[#e4e9ef]",
                   )}
                 >
@@ -708,7 +651,7 @@ export function LlmReasoning({
                 <div className="ml-auto text-right">
                   <p
                     className={cn(
-                      "font-display text-[22px] leading-none font-extrabold tabular-nums",
+                      "font-display text-[24px] leading-none font-extrabold tabular-nums",
                       verdictIsBuy ? "text-[#25dca0]" : verdictIsSell ? "text-[#ff6b7d]" : "text-[#e4e9ef]",
                     )}
                   >
@@ -738,70 +681,52 @@ export function LlmReasoning({
               </div>
             ) : null}
           </div>
-        ) : null}        <div className="mt-2.5 space-y-2">
-        {DESKS.map((desk) => {
-          const dir = deskDirections[desk.key];
-          const style = DIR_STYLES[dir ?? "NEUTRAL"];
-          const Icon = desk.icon;
-          const lines = settled ? deskLines[desk.key] : [];
-          return (
-            <div
-              key={desk.key}
-              className={cn(s.desk, "relative overflow-hidden rounded-xl border p-3", style.border, style.cardBg)}
-            >
-              <span
-                aria-hidden
-                className={cn(
-                  "pointer-events-none absolute inset-x-4 top-0 h-px",
-                  dir === "BULLISH"
-                    ? "bg-gradient-to-r from-transparent via-[#0ecb81]/50 to-transparent"
-                    : dir === "BEARISH"
-                      ? "bg-gradient-to-r from-transparent via-[#f6465d]/50 to-transparent"
-                      : "bg-gradient-to-r from-transparent via-[#f2f5f9]/15 to-transparent",
-                )}
-              />
-              <div className="flex items-center gap-2">
-                <span className={cn("grid h-7 w-7 shrink-0 place-items-center rounded-[9px]", style.icon)}>
-                  <Icon className="h-3.5 w-3.5" />
-                </span>
-                <h3 className={cn("min-w-0 truncate font-mono text-[11px] font-semibold tracking-[0.10em] uppercase", style.label)}>
-                  {desk.label}
-                </h3>
-                {dir ? (
-                  <span
-                    className={cn(
-                      "ml-auto flex shrink-0 items-center gap-1 rounded-full px-1.5 py-[2px] font-mono text-[9px] tracking-[0.08em] uppercase",
-                      style.chip,
-                    )}
-                  >
-                    <span className="h-1 w-1 rounded-full bg-current" />
-                    {dir.toLowerCase()}
+        ) : null}        <div className={cn(s.deskGrid, "mt-2.5")}>
+          {DESKS.map((desk) => {
+            const dir = deskDirections[desk.key];
+            const Icon = desk.icon;
+            const lines = settled ? deskLines[desk.key] : [];
+            return (
+              <article
+                key={desk.key}
+                data-desk={desk.key}
+                data-dir={dir ?? "NEUTRAL"}
+                className={cn(s.deskCard, desk.key === "signal" && s.deskWide)}
+              >
+                <div className={s.deskHead}>
+                  <span className={s.logo} aria-hidden>
+                    <Icon className="h-[17px] w-[17px]" strokeWidth={2.1} />
                   </span>
+                  <span className={s.deskChip}>
+                    {dir ? dir.toLowerCase() : "—"}
+                  </span>
+                </div>
+                {/* Each box is signed by its desk: the coloured mark, the name,
+                    then the reasoning the desk wrote on this chart. */}
+                <h3 className={s.deskTitle}>{desk.label}</h3>
+                {lines.length ? (
+                  <ul className={s.deskLines}>
+                    {lines.map((line) => (
+                      <li key={line}>
+                        <span className={s.deskBullet} aria-hidden>
+                          ›
+                        </span>
+                        <span>{line}</span>
+                      </li>
+                    ))}
+                  </ul>
                 ) : (
-                  <span className="ml-auto shrink-0 font-mono text-[10px] tracking-[0.10em] text-[#7c8794] uppercase">—</span>
+                  <p className={s.deskBlurb}>{desk.blurb}</p>
                 )}
-              </div>
-              {lines.length ? (
-                <ul className="mt-2 space-y-1">
-                  {lines.map((line) => (
-                    <li key={line} className="flex gap-1.5 font-mono text-[11px] leading-relaxed text-[#aeb8c4]">
-                      <span className="mt-[1px] shrink-0 text-[#667484]">›</span>
-                      <span className="line-clamp-2 min-w-0">{line}</span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="mt-1.5 font-mono text-[11px] leading-relaxed text-[#8d99a6]">{desk.blurb}</p>
-              )}
-            </div>
-          );
-        })}        </div>
-
+              </article>
+            );
+          })}
+        </div>
       </div>
       )}
 
       {!reasoning && !running && !asking ? (
-        <div className="relative mx-3 mb-3 shrink-0 overflow-hidden rounded-2xl border border-[#f2f5f9]/[0.09] bg-gradient-to-b from-[#2b3440] to-[#1e242e] p-3.5">
+        <div className="relative mx-3.5 mb-3 shrink-0 overflow-hidden rounded-2xl border border-[#f2f5f9]/[0.09] bg-gradient-to-b from-[#2b3440] to-[#1e242e] p-3.5">
           <div aria-hidden className="pointer-events-none absolute inset-x-5 top-0 h-px bg-gradient-to-r from-transparent via-[#f0b90b]/40 to-transparent" />
           {/* A token, not a hex: this card sits in the desk shell, which has a light
               theme, and a near-white literal measured 1.2:1 there. */}
@@ -818,7 +743,7 @@ export function LlmReasoning({
       <div className="pointer-events-none absolute inset-x-0 bottom-0 h-7 bg-gradient-to-t from-[#141a26] to-transparent" />
 
       {reasoning || memory ? (
-        <footer className="mt-auto shrink-0 border-t border-[#f2f5f9]/[0.09] px-3 pt-2 pb-2.5">
+        <footer className="mt-auto shrink-0 border-t border-[#f2f5f9]/[0.09] px-3.5 pt-2 pb-2.5">
           {/* Self-learning, stated plainly: the same numbers the model is handed.
               Demo rows are named and excluded — they never teach. */}
           {memory ? (
