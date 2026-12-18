@@ -20,6 +20,12 @@
   color: rgba(22, 23, 15, 0.36);
 }
 
+/* Pages without a hero hang the garland from the header's lower edge (the
+   marketing layout's 64px top padding). */
+.belowHeader {
+  top: 4rem;
+}
+
 .garlandWire {
   position: absolute;
   inset: 0;

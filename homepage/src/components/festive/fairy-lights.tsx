@@ -32,9 +32,16 @@ const BULBS: ReadonlyArray<readonly [number, number, number]> = [
   [1150, 18.2, 1],
 ];
 
-export function FairyLights({ className }: { className?: string }) {
+export function FairyLights({
+  className,
+  belowHeader = false,
+}: {
+  className?: string;
+  /** Hang from the fixed header's lower edge instead of the top of the parent. */
+  belowHeader?: boolean;
+}) {
   return (
-    <div aria-hidden className={cn(s.garland, className)}>
+    <div aria-hidden className={cn(s.garland, belowHeader && s.belowHeader, className)}>
       <svg
         className={s.garlandWire}
         viewBox="0 0 1200 50"

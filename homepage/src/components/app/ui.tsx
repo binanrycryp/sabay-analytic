@@ -43,7 +43,7 @@ export function PageHead({
   sub,
   right,
 }: {
-  eyebrow: string;
+  eyebrow: ReactNode;
   title: string;
   sub?: string;
   right?: ReactNode;

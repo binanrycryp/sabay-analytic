@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Logo } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
+import { PineHorizon } from "@/components/festive/pine-horizon";
 
 export default function NotFound() {
   return (
@@ -38,6 +39,8 @@ export default function NotFound() {
           </div>
         </div>
       </main>
+
+      <PineHorizon className="pointer-events-none absolute inset-x-0 bottom-0 h-[64px] w-full sm:h-[96px]" />
     </div>
   );
 }

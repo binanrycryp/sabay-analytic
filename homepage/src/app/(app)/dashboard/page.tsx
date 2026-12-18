@@ -34,6 +34,7 @@ import { Async } from "@/components/app/async";
 import { NowBand } from "@/components/app/overview/now-band";
 import { Empty, Meter, PageHead, Panel, SectionTitle } from "@/components/app/ui";
 import { PairMark } from "@/components/brand/pair";
+import { Holly } from "@/components/festive/holly";
 import { deskApi, type Card, type TrackRecord } from "@/lib/desk-api";
 import { fmtChange, fmtPrice, useLiveMarket, type LiveQuote } from "@/lib/market";
 import { useApi } from "@/lib/use-api";
@@ -669,7 +670,16 @@ export default function DashboardPage() {
   return (
     <div className="space-y-5">
       <PageHead
-        eyebrow={when?.date ?? "Overview"}
+        eyebrow={
+          when ? (
+            <span className="inline-flex items-center gap-1.5">
+              {when.date}
+              <Holly className="h-3.5 w-3.5" />
+            </span>
+          ) : (
+            "Overview"
+          )
+        }
         title={when && name ? `${when.greeting}, ${name}.` : "Your desk"}
         sub="Live prices, the newest cards and the honest record. Every number on this page comes from the desk API — nothing is pre-filled."
         right={

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowRight, ShieldCheck } from "lucide-react";
 import { CountUp } from "@/components/marketing/count-up";
 import { Kinetic } from "@/components/marketing/kinetic";
+import { Baubles } from "@/components/festive/ornaments";
 
 /**
  * Closing band.
@@ -26,6 +27,8 @@ export function CtaBand() {
             aria-hidden
             className="pointer-events-none absolute inset-x-10 top-0 h-px bg-[linear-gradient(90deg,transparent,rgba(240,185,11,0.5),transparent)]"
           />
+          {/* ornaments hung from the panel's top edge, over the empty corner */}
+          <Baubles className="pointer-events-none absolute top-0 right-6 hidden h-auto w-[168px] sm:block sm:right-10 sm:w-[196px]" />
 
           <div className="relative grid gap-10 p-7 sm:p-12 lg:grid-cols-[1.2fr_0.8fr] lg:gap-16 lg:p-14">
             <div>

@@ -10,6 +10,7 @@ import { CtaBand } from "@/components/marketing/cta-band";
 import { QuoteTicker } from "@/components/marketing/quote-ticker";
 import { LandingChrome } from "@/components/marketing/landing-chrome";
 import { SectionHead } from "@/components/marketing/section-head";
+import { OrnamentRule } from "@/components/festive/ornaments";
 
 export const metadata: Metadata = {
   title: "Market analysis you can check",
@@ -80,6 +81,9 @@ export default function HomePage() {
           </div>
         </div>
       </section>
+
+      {/* the seasonal chapter break between the limits and the plans */}
+      <OrnamentRule className="my-10" />
 
       <section
         id="pricing"

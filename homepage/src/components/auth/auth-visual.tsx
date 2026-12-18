@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { ArrowUpRight, Check } from "lucide-react";
 import { LogoMark, Wordmark } from "@/components/brand/logo";
+import { FairyLights } from "@/components/festive/fairy-lights";
+import { PineHorizon } from "@/components/festive/pine-horizon";
 
 /**
  * The left half of the auth screen.
@@ -11,7 +13,7 @@ import { LogoMark, Wordmark } from "@/components/brand/logo";
  */
 export function AuthVisual() {
   return (
-    <aside className="relative hidden overflow-hidden border-r border-white/[0.07] bg-[#12161d] lg:flex lg:flex-col lg:justify-between lg:px-12 lg:py-10 xl:px-16 xl:py-12">
+    <aside className="relative hidden overflow-hidden border-r border-white/[0.07] bg-[#12161d] lg:flex lg:flex-col lg:justify-between lg:px-12 lg:pt-16 lg:pb-24 xl:px-16 xl:pt-16 xl:pb-28">
       {/* faint structural rules + one warm bloom, kept quiet under the type */}
       <div
         aria-hidden
@@ -30,6 +32,9 @@ export function AuthVisual() {
         aria-hidden
         className="pointer-events-none absolute -bottom-56 -left-24 h-[34rem] w-[34rem] rounded-full bg-[radial-gradient(circle,rgba(90,217,178,0.10),transparent_66%)]"
       />
+
+      {/* the season: lights strung along the top, a fir line at the foot */}
+      <FairyLights className="z-[2]" />
 
       <div className="relative flex items-center gap-3">
         <LogoMark size={36} glow={false} />
@@ -90,6 +95,8 @@ export function AuthVisual() {
           ))}
         </div>
       </div>
+
+      <PineHorizon className="pointer-events-none absolute inset-x-0 bottom-0 h-[64px] w-full xl:h-[84px]" />
     </aside>
   );
 }
