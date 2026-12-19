@@ -52,6 +52,7 @@ export function WinterToggle({ className }: { className?: string }) {
     <button
       type="button"
       onClick={toggle}
+      aria-label="Snow effects"
       aria-pressed={!off}
       title={off ? "Turn the falling snow back on" : "Turn the snow, lights and ornaments off"}
       className={cn(s.snowToggle, className)}

@@ -370,7 +370,8 @@
 /* One drop slowly forms at the tip of the longest icicle on the primary
    button, lets go and falls away. Transform and opacity only, so it costs
    nothing to paint; removed under prefers-reduced-motion. */
-.analyze .icicle:nth-child(6)::after {
+.analyze .icicle:nth-child(6)::after,
+.tool .icicle:nth-child(6)::after {
   content: "";
   position: absolute;
   top: calc(100% - 2px);
@@ -384,6 +385,12 @@
   transform-origin: 50% 0;
   animation: icicle-drip 5.2s cubic-bezier(0.4, 0, 0.6, 1) 1.4s infinite;
   pointer-events: none;
+}
+
+/* Best setup is the quiet sibling: its icicle lets go much more slowly. */
+.tool .icicle:nth-child(6)::after {
+  animation-duration: 9.5s;
+  animation-delay: 2.6s;
 }
 
 @keyframes icicle-drip {

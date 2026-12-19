@@ -10,6 +10,9 @@ import { deskApi } from "@/lib/desk-api";
 import { clearPlanCache, usePlan } from "@/lib/use-plan";
 import { useApi } from "@/lib/use-api";
 import { cn } from "@/lib/utils";
+import { Baubles } from "@/components/festive/ornaments";
+import { GiftIcon } from "@/components/festive/gift";
+import s from "./subscription.module.css";
 
 const FEATURE_ROWS: { key: string; label: string; value: (plan: PlanRow) => string }[] = [
   {
@@ -96,6 +99,33 @@ export default function SubscriptionPage() {
         }
       />
 
+      {/* the season's one offer: yearly takes two months off, no code needed */}
+      <section className={s.gift} aria-label="Yearly billing offer">
+        <Baubles className="pointer-events-none absolute top-0 right-6 hidden h-auto w-[148px] sm:block" />
+        <div className="relative flex flex-wrap items-center gap-3 px-4 py-3.5 sm:px-5">
+          <span data-winter-item className={s.giftIcon}>
+            <GiftIcon className="h-[22px] w-[22px]" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="font-mono text-[10.5px] tracking-[0.16em] text-[var(--accent-ink)] uppercase">
+              Seasonal offer
+            </p>
+            <p className="mt-0.5 text-[14px] leading-snug font-medium text-[var(--text-1)]">
+              Yearly billing takes 17% off — two months on us, on any paid plan.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setCycle("yearly")}
+            disabled={cycle === "yearly"}
+            className={s.giftBtn}
+          >
+            <Sparkles className="h-3.5 w-3.5" aria-hidden />
+            {cycle === "yearly" ? "Yearly selected" : "Switch to yearly"}
+          </button>
+        </div>
+      </section>
+
       {today ? (
         <Panel className="p-4">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -164,6 +194,7 @@ export default function SubscriptionPage() {
                   type="button"
                   onClick={() => row.price > 0 && setSelected(row.id)}
                   className={cn(
+                    s.card,
                     "group relative flex flex-col rounded-2xl border p-4 text-left transition-all",
                     active
                       ? "border-[#f0b90b]/45 bg-[#141a26] shadow-[0_18px_40px_-32px_rgba(22,23,15,0.5)]"

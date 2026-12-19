@@ -1,0 +1,80 @@
+/* Plan cards on /subscription: the same snow lip the desk panels wear, so the
+   billing page joins the season without changing its vault look. Scoped to
+   winter being on — the Snow switch removes it with everything else. */
+
+.card {
+  position: relative;
+  overflow: hidden;
+}
+
+:global(html:not([data-winter="off"])) .card::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 7px;
+  pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='64'%20height='8'%20viewBox='0%200%2064%208'%3E%3Cpath%20d='M0%200%20H64%20V3.1%20C61%203.1%2061%204.6%2058%204.6%20C55%204.6%2055%203.4%2052%203.4%20C49%203.4%2049%205.6%2046%205.6%20C43%205.6%2043%204.2%2040%204.2%20C37%204.2%2037%202.8%2034%202.8%20C31%202.8%2031%205%2028%205%20C25%205%2025%203.6%2022%203.6%20C19%203.6%2019%202.4%2016%202.4%20C13%202.4%2013%204.4%2010%204.4%20C7%204.4%207%203%204%203%20C2%203%202%201.8%200%201.8%20Z'%20fill='%23e9f3ff'%20fill-opacity='.92'/%3E%3C/svg%3E") repeat-x left top / 64px 8px;
+  opacity: 0.55;
+  filter: drop-shadow(0 1px 1px rgba(130, 172, 220, 0.26));
+}
+
+:global(html[data-theme="light"]:not([data-winter="off"])) .card::before {
+  opacity: 0.9;
+  filter: drop-shadow(0 1px 2px rgba(80, 118, 162, 0.3));
+}
+
+/* the seasonal banner: one soft gold wash with the baubles hanging from its edge */
+.gift {
+  position: relative;
+  overflow: hidden;
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, transparent);
+  background:
+    linear-gradient(110deg, color-mix(in srgb, var(--accent) 11%, transparent), transparent 58%),
+    color-mix(in srgb, var(--accent) 4%, var(--surface-2));
+}
+
+.gift::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--accent) 55%, transparent), transparent);
+  pointer-events: none;
+}
+
+.giftIcon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex: none;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, #d6343f 34%, transparent);
+  background: color-mix(in srgb, #d6343f 12%, transparent);
+}
+
+.giftBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 36px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 34%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  padding: 0 0.9rem;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent-ink);
+  transition: background 160ms ease, border-color 160ms ease;
+}
+
+.giftBtn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+.giftBtn:disabled {
+  opacity: 0.7;
+  cursor: default;
+}

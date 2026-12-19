@@ -309,3 +309,12 @@
   outline-offset: 2px;
   border-radius: 6px;
 }
+
+/* Some desk screens still paint a status word with an inline bright-green
+   literal (settings' verified "Yes"). On paper that is 1.78:1, so the token
+   wins there; the night theme keeps the literal untouched. */
+html[data-theme="light"] .deck-ground p[style*="25dca0"],
+html[data-theme="light"] .deck-ground p[style*="37, 220, 160"] {
+  color: var(--bull) !important;
+}
+

@@ -73,9 +73,9 @@ export function SiteFooter() {
 
       <PineHorizon className="absolute inset-x-0 bottom-0 h-[64px] w-full sm:h-[96px]" />
 
-      <div className="relative mx-auto max-w-6xl px-5 pt-16 pb-28 sm:px-8 sm:pt-18 sm:pb-32">
-        <div className="grid gap-12 sm:grid-cols-2 lg:grid-cols-[1.35fr_repeat(3,0.75fr)] lg:gap-10">
-          <div className="max-w-sm">
+      <div className="relative mx-auto max-w-6xl px-5 pt-14 pb-20 sm:px-8 sm:pt-18 sm:pb-32">
+        <div className="grid grid-cols-2 gap-x-5 gap-y-9 sm:grid-cols-2 sm:gap-12 lg:grid-cols-[1.35fr_repeat(3,0.75fr)] lg:gap-10">
+          <div className="col-span-2 max-w-sm lg:col-span-1">
             <Logo withWordmark size={34} />
             <p className="mt-5 text-[14px] leading-relaxed text-ink-400">
               A structured market-analysis workspace for forex, bitcoin, gold and energy.
@@ -121,7 +121,7 @@ export function SiteFooter() {
           ))}
         </div>
 
-        <div className="mt-14 flex flex-col gap-3 border-t border-white/[0.07] pt-6 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-10 flex flex-col gap-3 border-t border-white/[0.07] pt-6 sm:mt-14 sm:flex-row sm:items-center sm:justify-between">
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-ink-600">
             <span>© {new Date().getFullYear()} SABAY Analytics. All rights reserved.</span>
             <span aria-hidden className="text-ink-600">
