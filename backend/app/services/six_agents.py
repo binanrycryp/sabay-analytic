@@ -25,6 +25,8 @@ from __future__ import annotations
 import asyncio
 import json
 import time
+from collections.abc import Callable
+from contextlib import suppress
 from datetime import UTC, datetime
 from typing import Any, Literal
 
@@ -1750,14 +1752,47 @@ async def final_agent(
 # ------------------------------------------------------------- orchestration
 
 
-async def _guarded(name: str, fn: Any, timeout: float) -> tuple[str, Any]:
+def _progress_agent(key: str, value: Any) -> dict[str, Any]:
+    """The status block a progress listener can show the moment one agent lands."""
+    report = value[0] if (key == "technical" and isinstance(value, tuple) and value) else value
+    agent = getattr(report, "agent", None)
+    if isinstance(agent, AgentStatus):
+        return agent.model_dump()
+    error = value[1] if (key == "technical" and isinstance(value, tuple) and len(value) > 1) else value
+    names = {
+        "technical": "Technical Analyst",
+        "fundamental": "Fundamental Analyst",
+        "sentiment": "Sentiment Analyst",
+        "news": "News Analyst",
+        "risk": "Risk Analyst",
+        "final": "Final Decision",
+    }
+    return AgentStatus(
+        agent=key,
+        name=names.get(key, key.title()),
+        status="error",
+        summary=f"The {key} agent could not run.",
+        error=f"{type(error).__name__}: {error}"[:180],
+    ).model_dump()
+
+
+async def _guarded(
+    name: str,
+    fn: Any,
+    timeout: float,
+    on_done: Callable[[str, Any], None] | None = None,
+) -> tuple[str, Any]:
     """Run one agent with a timeout; a failure is returned, never swallowed."""
     try:
-        return name, await asyncio.wait_for(asyncio.to_thread(fn), timeout=timeout)
+        result: Any = await asyncio.wait_for(asyncio.to_thread(fn), timeout=timeout)
     except TimeoutError:
-        return name, TimeoutError(f"{name} agent exceeded {timeout:.0f}s")
+        result = TimeoutError(f"{name} agent exceeded {timeout:.0f}s")
     except Exception as exc:  # reported as that agent's failure
-        return name, exc
+        result = exc
+    if on_done is not None:
+        with suppress(Exception):  # a broken listener must never break the read
+            on_done(name, result)
+    return name, result
 
 
 async def analyze_six(
@@ -1773,6 +1808,7 @@ async def analyze_six(
     market_entry_only: bool = False,
     strategy_context: dict[str, Any] | None = None,
     memory: str | None = None,
+    on_event: Callable[[str, dict[str, Any]], None] | None = None,
 ) -> SixAgentOutcome:
     """Run the five analysts, then risk, then the final decision.
 
@@ -1787,11 +1823,16 @@ async def analyze_six(
     if bars is not None:
         notes.append(f"Technical series: {len(bars)} candles transcribed from the uploaded image.")
 
+    def _emit(key: str, value: Any) -> None:
+        if on_event is None:
+            return
+        on_event("agent", {"key": key, "agent": _progress_agent(key, value)})
+
     results = await asyncio.gather(
-        _guarded("technical", lambda: technical_agent(symbol, timeframe, bars), timeout),
-        _guarded("fundamental", lambda: fundamental_agent(symbol), timeout),
-        _guarded("sentiment", lambda: sentiment_agent(symbol), timeout),
-        _guarded("news", lambda: news_agent(symbol), timeout),
+        _guarded("technical", lambda: technical_agent(symbol, timeframe, bars), timeout, on_done=_emit),
+        _guarded("fundamental", lambda: fundamental_agent(symbol), timeout, on_done=_emit),
+        _guarded("sentiment", lambda: sentiment_agent(symbol), timeout, on_done=_emit),
+        _guarded("news", lambda: news_agent(symbol), timeout, on_done=_emit),
     )
     gathered = dict(results)
 
@@ -1882,6 +1923,7 @@ async def analyze_six(
         contract=contract,
         data_status=data_status,
     )
+    _emit("risk", risk_report)
     plan = _plan_from_card(card, symbol, timeframe)
     final = await final_agent(
         symbol=symbol,
@@ -1903,6 +1945,7 @@ async def analyze_six(
     final.market_data_at = (
         datetime.fromtimestamp(int(received) / 1000, tz=UTC).isoformat() if isinstance(received, int) else received
     )
+    _emit("final", final)
 
     if status != "unavailable" and any(
         agent.agent.status != "ok" for agent in (fundamental, sentiment_report, news_report, risk_report, final)

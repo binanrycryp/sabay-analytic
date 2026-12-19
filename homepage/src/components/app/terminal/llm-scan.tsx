@@ -27,7 +27,7 @@ import {
 import { cn } from "@/lib/utils";
 import s from "./llm-scan.module.css";
 import { fmtPrice } from "@/lib/market";
-import type { AiRead, EconEvent, Reasoning, SixAgentOutcome } from "@/lib/analysis-types";
+import type { AgentReport, AiRead, EconEvent, Reasoning, SixAgentOutcome } from "@/lib/analysis-types";
 
 export type SentimentDesk = {
   fear_greed: { available: boolean; value: number | null; label: string; stale: boolean };
@@ -41,6 +41,15 @@ type DeskKey = "signal" | "technical" | "fundamentals" | "sentiment" | "news";
 /** Keeps data pairs together: a separator or a price ratio never dangles. */
 function tidyLine(line: string) {
   return line.replace(/ \/ /g, "\u00a0/\u00a0").replace(/ · /g, ", ");
+}
+
+/** A report line cut at a word boundary, never mid-word. */
+function shortSummary(text: string, max = 150) {
+  const clean = text.replace(/\s+/g, " ").trim();
+  if (clean.length <= max) return clean;
+  const cut = clean.slice(0, max);
+  const at = cut.lastIndexOf(" ");
+  return `${(at > max * 0.55 ? cut.slice(0, at) : cut).replace(/[,.;:]+$/, "")}…`;
 }
 
 const DESKS: { key: DeskKey; label: string; short: string; blurb: string; icon: typeof Brain }[] = [
@@ -123,6 +132,7 @@ export function LlmReasoning({
   reasoning,
   agents,
   agentsBusy,
+  agentProgress,
   analyzing,
   scanToken,
   risk,
@@ -140,6 +150,8 @@ export function LlmReasoning({
   reasoning: Reasoning | null;
   agents: SixAgentOutcome | null;
   agentsBusy: boolean;
+  /** Reports the server has already sent for this scan (one per agent). */
+  agentProgress?: Partial<Record<"technical" | "fundamental" | "sentiment" | "news" | "risk" | "final", AgentReport>> | null;
   analyzing: boolean;
   scanToken: number;
   risk: string;
@@ -171,10 +183,6 @@ export function LlmReasoning({
   // Off by default: the six-agent panel takes 12-30 s on free-tier models, the
   // single synthesis takes ~2 s. The trader chooses which wait to pay for.
   const [deep] = useState(false);
-  // The six agents answer in one server call, so while that call is in flight
-  // the highlight walks across the six desks on a beat. Real reports replace it
-  // the moment they land; nothing is marked answered before it is.
-  const [wave, setWave] = useState(0);
   const timers = useRef<number[]>([]);
   const askedFor = useRef("");
   const liveKey = useRef("");
@@ -211,15 +219,6 @@ export function LlmReasoning({
   // so a slow model looks slow and a missing agent looks missing.
   const running = agentsBusy;
   const stepIndex = agents ? REAL_AGENTS.length + 1 : reasoning ? 1 : 0;
-
-  useEffect(() => {
-    if (!running || agents) {
-      setWave(0);
-      return;
-    }
-    const timer = window.setInterval(() => setWave((value) => value + 1), 1150);
-    return () => window.clearInterval(timer);
-  }, [running, agents]);
 
   // Changing chart cancels whatever the rail was doing: no stale animation, no
   // stale verdict, no answer from another instrument landing here late.
@@ -356,15 +355,21 @@ export function LlmReasoning({
   // deterministic fallback. The header pill and the progress bar must say so —
   // a green "ready" over a failed synthesis read as "everything is fine".
   const scanFailed = settled && Boolean(verdict) && !ai?.available;
-  // The highlight walks the six desks once, then holds while the single call
-  // finishes; the bar keeps moving so a slow model never looks frozen.
-  const waveActive = Math.min(wave, REAL_AGENTS.length - 1);
-  const waveHold = running && !agents && wave >= REAL_AGENTS.length;
+  // Real progress: the server reports each agent the moment it lands, so the
+  // count and the bar follow reports that actually arrived — never a timer.
+  const liveAgents = agentProgress ?? {};
+  const analystKeys = ["technical", "fundamental", "sentiment", "news"] as const;
+  const reportsLanded = REAL_AGENTS.filter((step) => {
+    const key = step.key as "technical" | "fundamental" | "sentiment" | "news" | "risk" | "final";
+    return Boolean(liveAgents[key] ?? agents?.[key]?.agent);
+  }).length;
+  const analystsAnswered = analystKeys.every((key) => Boolean(liveAgents[key] ?? agents?.[key]?.agent));
+  const riskAnswered = Boolean(liveAgents.risk ?? agents?.risk?.agent);
   const barPercent =
     settled || scanFailed
       ? 100
       : running
-        ? Math.round(14 + (Math.min(wave + 1, REAL_AGENTS.length) / REAL_AGENTS.length) * 78)
+        ? Math.round(8 + (reportsLanded / REAL_AGENTS.length) * 88)
         : asking
           ? 96
           : reasoning
@@ -543,6 +548,41 @@ export function LlmReasoning({
 
       {scanning ? (
         <div className="pt-4 pb-5">
+          {reasoning?.decision ? (
+            <div className={cn(s.liveSignal, "mx-3.5 mb-4 flex items-center gap-2.5")}>
+              <span className={s.liveSignalLogo} aria-hidden>
+                <Target className="h-[15px] w-[15px]" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="font-mono text-[9px] tracking-[0.16em] text-[#9aa6b5] uppercase">
+                  signal · engine read {noTrade ? "" : "· live"}
+                </p>
+                <p className="mt-0.5 font-mono text-[11.5px] leading-snug text-[#f2f5f9]">
+                  <span
+                    className={
+                      reasoning.decision.direction === "BUY"
+                        ? "text-[#25dca0]"
+                        : reasoning.decision.direction === "SELL"
+                          ? "text-[#ff6b7d]"
+                          : "text-[#e4e9ef]"
+                    }
+                  >
+                    {reasoning.decision.direction === "BUY"
+                      ? "▲ BUY"
+                      : reasoning.decision.direction === "SELL"
+                        ? "▼ SELL"
+                        : "• NO TRADE"}
+                  </span>{" "}
+                  · {reasoning.decision.confidence}% confidence
+                </p>
+                <p className="mt-0.5 font-mono text-[10px] leading-snug text-[#9aa6b5]">
+                  {noTrade
+                    ? "no card · waiting for a clean setup"
+                    : `entry ${fmtPrice(reasoning.decision.entry, digits)} · stop ${fmtPrice(reasoning.decision.stop, digits)}`}
+                </p>
+              </div>
+            </div>
+          ) : null}
           <div className="flex flex-col items-center px-3.5 text-center">
             <span className={cn(s.orbit, "grid h-[78px] w-[78px] place-items-center")} aria-hidden>
               <span className={s.orbitGlow} />
@@ -559,88 +599,78 @@ export function LlmReasoning({
               {agents
                 ? "six agents answered · writing the verdict"
                 : running
-                  ? `running the six agents on ${symbol} ${timeframe}`
+                  ? `running the six desks on ${symbol} ${timeframe}`
                   : asking
                     ? "writing the verdict from the desk reads"
-                    : `running the six agents on ${symbol} ${timeframe}`}
+                    : `running the six desks on ${symbol} ${timeframe}`}
             </p>
             <p className={cn(s.scanChip, "mt-2.5 inline-flex items-center gap-1.5")} aria-live="polite">
               <span className={s.pulseDot}>
                 <span className={cn(s.scanChipDot, "block h-1.5 w-1.5 rounded-full")} />
               </span>
-              step{" "}
-              {agents
-                ? REAL_AGENTS.length
-                : running
-                  ? Math.min(wave + 1, REAL_AGENTS.length)
-                  : REAL_AGENTS.length}
-              /{REAL_AGENTS.length} ·{" "}
+              {reportsLanded} of {REAL_AGENTS.length} desks answered ·{" "}
               {agents
                 ? "synthesizing"
                 : running
-                  ? waveHold
-                    ? "combining the desks"
-                    : "reading the chart"
+                  ? analystsAnswered
+                    ? riskAnswered
+                      ? "final decision"
+                      : "risk check"
+                    : "live results"
                   : asking
                     ? "writing the verdict"
-                    : "reading the chart"}
+                    : "reading"}
             </p>
           </div>
 
           <ul className={cn(s.scanGrid, "mt-5 px-3.5")}>
-            {REAL_AGENTS.map((step, index) => {
-              const report = agents
-                ? agents[step.key as "technical" | "fundamental" | "sentiment" | "news" | "risk" | "final"]?.agent
-                : null;
-              const active = !agents && running && !waveHold && index === waveActive;
-              const passed = !agents && running && (waveHold || index < wave);
+            {REAL_AGENTS.map((step) => {
+              const key = step.key as "technical" | "fundamental" | "sentiment" | "news" | "risk" | "final";
+              const report = (liveAgents[key] ?? agents?.[key]?.agent) ?? null;
+              const analyst = key === "technical" || key === "fundamental" || key === "sentiment" || key === "news";
+              const active =
+                !report &&
+                running &&
+                (analyst || (key === "risk" && analystsAnswered) || (key === "final" && riskAnswered));
               const ok = report?.status === "ok";
-              const state = report ? (ok ? "done" : "failed") : active ? "active" : passed ? "passed" : "queued";
+              const state = report ? (ok ? "done" : "failed") : active ? "active" : "queued";
               const Icon = step.icon;
               return (
                 <li key={step.key} data-agent={step.key} data-state={state} className={s.scanCard}>
                   <div className="flex items-center gap-2">
                     <span className={s.scanLogo}>
                       <Icon className="h-4 w-4" />
-                      {report || passed ? (
-                        <span
-                          className={s.scanBadge}
-                          data-bad={report && !ok ? "true" : undefined}
-                        >
-                          {report && !ok ? "!" : <Check className="h-2.5 w-2.5" />}
+                      {report ? (
+                        <span className={s.scanBadge} data-bad={ok ? undefined : "true"}>
+                          {ok ? <Check className="h-2.5 w-2.5" /> : "!"}
                         </span>
                       ) : null}
                     </span>
                     {report ? (
-                      <span className={s.scanPct} data-bad={ok ? undefined : "true"}>
-                        {ok ? `${Math.round(report.confidence * 100)}%` : report.status}
+                      <span
+                        className={s.scanPct}
+                        data-dir={ok ? report.direction : undefined}
+                        data-bad={ok ? undefined : "true"}
+                      >
+                        {ok
+                          ? `${report.direction === "BULLISH" ? "▲" : report.direction === "BEARISH" ? "▼" : "•"} ${Math.round(report.confidence * 100)}%`
+                          : report.status}
                       </span>
                     ) : active ? (
                       <span className={s.scanWorking}>working</span>
-                    ) : passed ? (
-                      <span className={s.scanPassed}>scanned</span>
                     ) : (
                       <span className={s.scanQueued}>queued</span>
                     )}
                   </div>
                   <p className={s.scanTitle}>{step.short}</p>
                   <p className={s.scanNote}>
-                    {settled && report?.summary ? report.summary.slice(0, 110) : tidyLine(step.note)}
+                    {report?.summary ? shortSummary(report.summary) : tidyLine(step.note)}
                   </p>
                   {active ? <span aria-hidden className={cn(s.skel, "mt-2 block")} /> : null}
                 </li>
               );
             })}
           </ul>
-
-          {waveHold ? (
-            <p className={cn(s.scanHold, "mx-auto mt-3 flex w-fit items-center gap-1.5")}>
-              <span className={s.pulseDot}>
-                <span className={cn(s.scanChipDot, "block h-1.5 w-1.5 rounded-full")} />
-              </span>
-              answers are coming in · combining the six desks
-            </p>
-          ) : null}
         </div>
       ) : (
       <div className="shrink-0 px-3.5 pt-3 pb-4">

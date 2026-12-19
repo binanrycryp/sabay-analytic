@@ -36,7 +36,7 @@ import { LlmReasoning, type AiVerdict } from "@/components/app/terminal/llm-scan
 import { NoPositionCard, PositionCard } from "@/components/app/terminal/position-card";
 import { ScanPanel, type ScanStage } from "@/components/app/terminal/scan-panel";
 import { fmtChange, fmtPrice, useLiveMarket } from "@/lib/market";
-import type { AiRead, BestSetup, EconEvent, PlanUsage, Reasoning, SixAgentOutcome } from "@/lib/analysis-types";
+import type { AgentReport, AiRead, BestSetup, EconEvent, PlanUsage, Reasoning, SixAgentOutcome } from "@/lib/analysis-types";
 import { AUTO_PLAYBOOK, MODES, RISKS, SYMBOLS, TIMEFRAMES, type StrategyRow } from "@/lib/desk-constants";
 import { deskApi } from "@/lib/desk-api";
 import { cn } from "@/lib/utils";
@@ -150,6 +150,11 @@ export default function TerminalPage() {
   // and it must not delay the deterministic read.
   const [agents, setAgents] = useState<SixAgentOutcome | null>(null);
   const [agentsBusy, setAgentsBusy] = useState(false);
+  // Each agent lands on the server as its own report; the rail paints them as
+  // they arrive instead of waiting for the slowest one.
+  const [agentProgress, setAgentProgress] = useState<
+    Partial<Record<"technical" | "fundamental" | "sentiment" | "news" | "risk" | "final", AgentReport>>
+  >({});
   const [agentsError, setAgentsError] = useState<string | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
   // A scan is not finished when the engines answer — it is finished when the
@@ -433,16 +438,53 @@ export default function TerminalPage() {
     async (tf: string) => {
       setAgentsBusy(true);
       setAgentsError(null);
+      setAgentProgress({});
       try {
-        const response = await fetch("/api/desk/agents/analyze", {
+        const started = await fetch("/api/desk/agents/analyze/jobs", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           cache: "no-store",
           body: JSON.stringify({ symbol, timeframe: tf, risk: scan.risk, profile, style }),
         });
-        const body = await response.json();
-        if (!body?.ok) throw new Error(body?.error?.message ?? "six-agent analysis unavailable");
-        setAgents(body.data as SixAgentOutcome);
+        const startBody = await started.json();
+        if (!startBody?.ok) throw new Error(startBody?.error?.message ?? "six-agent analysis unavailable");
+        const jobId = String(startBody.data.job_id);
+        if (startBody.data.quota) setPlanUsage((prev) => (prev ? { ...prev, usage: startBody.data.quota } : prev));
+        // Each agent is reported by the server the moment it lands; every poll
+        // hands back the reports that arrived so far, so the rail shows real work
+        // instead of a timer pretending to be one.
+        const seen = new Set<string>();
+        for (let attempt = 0; attempt < 240; attempt += 1) {
+          await new Promise((resolve) => window.setTimeout(resolve, 700));
+          const polled = await fetch(`/api/desk/agents/analyze/jobs/${jobId}`, { cache: "no-store" });
+          const state = await polled.json();
+          if (!state?.ok) throw new Error(state?.error?.message ?? "six-agent analysis unavailable");
+          const events = (state.data.events ?? []) as { key?: string; agent?: AgentReport }[];
+          const fresh = events.filter((event) => {
+            if (!event.key || !event.agent) return false;
+            const stamp = `${event.key}:${event.agent.status}:${event.agent.elapsed_ms}`;
+            if (seen.has(stamp)) return false;
+            seen.add(stamp);
+            return true;
+          });
+          if (fresh.length) {
+            setAgentProgress((prev) => {
+              const next = { ...prev };
+              for (const event of fresh) {
+                if (event.key && event.agent) next[event.key as keyof typeof next] = event.agent;
+              }
+              return next;
+            });
+          }
+          if (state.data.status === "done") {
+            setAgents(state.data.data as SixAgentOutcome);
+            return;
+          }
+          if (state.data.status === "failed") {
+            throw new Error(state.data.error ?? "six-agent analysis unavailable");
+          }
+        }
+        throw new Error("the six-agent analysis took too long");
       } catch (cause) {
         setAgents(null);
         setAgentsError(cause instanceof Error ? cause.message : "Six-agent analysis unavailable");
@@ -1292,6 +1334,7 @@ export default function TerminalPage() {
           reasoning={reasoning}
           agents={agents}
           agentsBusy={agentsBusy}
+          agentProgress={agentProgress}
           onScanStateChange={setAiScanning}
           onRead={setAiVerdict}
           analyzing={analyzing}
