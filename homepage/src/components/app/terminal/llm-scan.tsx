@@ -38,12 +38,17 @@ export type SentimentDesk = {
 
 type DeskKey = "signal" | "technical" | "fundamentals" | "sentiment" | "news";
 
-const DESKS: { key: DeskKey; label: string; blurb: string; icon: typeof Brain }[] = [
-  { key: "signal", label: "Signal", blurb: "desk decision · confidence · levels", icon: Target },
-  { key: "technical", label: "Technical analyst", blurb: "trend · momentum · MACD · ATR · ICT", icon: LineChart },
-  { key: "fundamentals", label: "Fundamentals analyst", blurb: "regime · volatility · dollar backdrop", icon: Globe2 },
-  { key: "sentiment", label: "Sentiment analyst", blurb: "fear & greed · crypto flows", icon: Radar },
-  { key: "news", label: "News analyst", blurb: "high-impact releases ahead", icon: Newspaper },
+/** Keeps data pairs together: a separator or a price ratio never dangles. */
+function tidyLine(line: string) {
+  return line.replace(/ \/ /g, "\u00a0/\u00a0").replace(/ · /g, ", ");
+}
+
+const DESKS: { key: DeskKey; label: string; short: string; blurb: string; icon: typeof Brain }[] = [
+  { key: "signal", label: "Signal", short: "Signal", blurb: "desk decision · confidence · levels", icon: Target },
+  { key: "technical", label: "Technical analyst", short: "Technical", blurb: "trend · momentum · MACD · ATR · ICT", icon: LineChart },
+  { key: "fundamentals", label: "Fundamentals analyst", short: "Fundamentals", blurb: "regime · volatility · dollar backdrop", icon: Globe2 },
+  { key: "sentiment", label: "Sentiment analyst", short: "Sentiment", blurb: "fear & greed · crypto flows", icon: Radar },
+  { key: "news", label: "News analyst", short: "News", blurb: "high-impact releases ahead", icon: Newspaper },
 ];
 
 /** Board order: Technical | Fundamentals, Sentiment | News, then the Signal. */
@@ -52,13 +57,13 @@ const BOARD_DESKS = [
   ...DESKS.filter((desk) => desk.key === "signal"),
 ];
 
-const REAL_AGENTS: { key: string; label: string; note: string; icon: typeof Brain }[] = [
-  { key: "technical", label: "Technical analyst", note: "22 strategies · structure · ICT/SMC", icon: LineChart },
-  { key: "fundamental", label: "Fundamental analyst", note: "calendar · macro regime", icon: Globe2 },
-  { key: "sentiment", label: "Sentiment analyst", note: "fear & greed · participation proxies", icon: Radar },
-  { key: "news", label: "News analyst", note: "headlines · scheduled releases", icon: Newspaper },
-  { key: "risk", label: "Risk analyst", note: "entry · stop · TP1/TP2 · R:R", icon: ShieldCheck },
-  { key: "final", label: "Final decision", note: "one of BUY / SELL / NO_SETUP", icon: Sparkles },
+const REAL_AGENTS: { key: string; label: string; short: string; note: string; icon: typeof Brain }[] = [
+  { key: "technical", label: "Technical analyst", short: "Technical", note: "22 strategies · structure · ICT/SMC", icon: LineChart },
+  { key: "fundamental", label: "Fundamental analyst", short: "Fundamental", note: "calendar · macro regime", icon: Globe2 },
+  { key: "sentiment", label: "Sentiment analyst", short: "Sentiment", note: "fear & greed · participation proxies", icon: Radar },
+  { key: "news", label: "News analyst", short: "News", note: "headlines · scheduled releases", icon: Newspaper },
+  { key: "risk", label: "Risk analyst", short: "Risk", note: "entry · stop · TP1/TP2 · R:R", icon: ShieldCheck },
+  { key: "final", label: "Final decision", short: "Decision", note: "one of BUY / SELL / NO_SETUP", icon: Sparkles },
 ];
 
 const STAGE_MS = 900;
@@ -372,6 +377,8 @@ export function LlmReasoning({
   const verdictIsBuy = verdictSide === "BUY" || verdictSide === "LONG";
   const verdictIsSell = verdictSide === "SELL" || verdictSide === "SHORT";
   const verdictConfidence = ai?.available ? ai.confidence : decision ? decision.confidence / 100 : null;
+  // A 0-45% read is a warning, not a green light: colour follows conviction.
+  const weakVerdict = verdictConfidence != null && verdictConfidence < 0.45;
   // the calendar feed can repeat a release across countries; one line each
   const nextEvents = (now ? events.filter((event) => event.ts > now) : [])
     .sort((a, b) => a.ts - b.ts)
@@ -476,7 +483,7 @@ export function LlmReasoning({
         </span>
         <div className="min-w-0">
           <h2 className="font-mono text-[11px] font-semibold tracking-[0.16em] text-[#ffd75e] uppercase">LLM reasoning</h2>
-          <p className="mt-0.5 truncate font-mono text-[9px] tracking-[0.14em] text-[#7c8794] uppercase">
+          <p className="mt-0.5 truncate font-mono text-[9px] tracking-[0.14em] text-[#9aa6b5] uppercase">
             {running || asking
               ? "six desks · live"
               : scanFailed
@@ -505,9 +512,10 @@ export function LlmReasoning({
         ) : null}
       </header>
 
-      <div className="relative h-[3px] w-full overflow-hidden bg-[#f2f5f9]/[0.06]">
+      <div className={cn(s.track, "relative h-[4px] w-full overflow-hidden")}>
         <div
           className={cn(
+            s.trackFill,
             "relative h-full transition-[width] duration-500 ease-out",
             scanFailed ? "bg-[#f6465d]" : "bg-gradient-to-r from-[#f0b90b] via-[#f0b90b] to-[#C9A96B]",
           )}
@@ -520,14 +528,14 @@ export function LlmReasoning({
       </div>
 
       <div className="flex items-center gap-1.5 border-b border-[#f2f5f9]/[0.07] px-3 py-2">
-        <span className="font-mono text-[9px] tracking-[0.18em] text-[#7c8794] uppercase">context</span>
+        <span className="font-mono text-[9px] tracking-[0.18em] text-[#9aa6b5] uppercase">context</span>
         <span className="rounded-md border border-[#f2f5f9]/[0.09] bg-[#f2f5f9]/[0.05] px-1.5 py-[1px] font-mono text-[10px] tracking-[0.03em] text-[#e4e9ef]">
           {symbol}
         </span>
         <span className="rounded-md border border-[#f2f5f9]/[0.09] bg-[#f2f5f9]/[0.05] px-1.5 py-[1px] font-mono text-[10px] tracking-[0.03em] text-[#e4e9ef]">
           {timeframe}
         </span>
-        <span className="ml-auto inline-flex items-center gap-1 rounded-full border border-[#f2f5f9]/[0.08] px-1.5 py-[1px] font-mono text-[9px] tracking-[0.12em] text-[#9aa6b5] uppercase">
+        <span className="ml-auto inline-flex items-center gap-1 rounded-full border border-[#f2f5f9]/[0.14] px-2 py-[2px] font-mono text-[9px] tracking-[0.12em] text-[#c2c9d2] uppercase">
           <span className="h-1 w-1 rounded-full bg-current opacity-60" />
           {risk} risk
         </span>
@@ -547,7 +555,7 @@ export function LlmReasoning({
             <p className="mt-3 font-display text-[16px] font-bold tracking-[-0.01em] text-[#f2f5f9]">
               LLMs are analyzing
             </p>
-            <p className="mt-1 font-mono text-[11px] leading-relaxed text-[#8d99a6]">
+            <p className="mt-1 font-mono text-[11px] leading-relaxed text-[#9aa6b5]">
               {agents
                 ? "six agents answered · writing the verdict"
                 : running
@@ -556,12 +564,9 @@ export function LlmReasoning({
                     ? "writing the verdict from the desk reads"
                     : `running the six agents on ${symbol} ${timeframe}`}
             </p>
-            <p
-              className="mt-2.5 inline-flex items-center gap-1.5 rounded-full border border-[#f0b90b]/25 bg-[#f0b90b]/[0.07] px-2.5 py-[3px] font-mono text-[10px] tracking-[0.12em] text-[#fbd34d] uppercase"
-              aria-live="polite"
-            >
+            <p className={cn(s.scanChip, "mt-2.5 inline-flex items-center gap-1.5")} aria-live="polite">
               <span className={s.pulseDot}>
-                <span className="block h-1.5 w-1.5 rounded-full bg-current" />
+                <span className={cn(s.scanChipDot, "block h-1.5 w-1.5 rounded-full")} />
               </span>
               step{" "}
               {agents
@@ -597,13 +602,12 @@ export function LlmReasoning({
                   <div className="flex items-center gap-2">
                     <span className={s.scanLogo}>
                       <Icon className="h-4 w-4" />
-                      {report ? (
-                        <span className={s.scanBadge} data-bad={ok ? undefined : "true"}>
-                          {ok ? <Check className="h-2.5 w-2.5" /> : "!"}
-                        </span>
-                      ) : passed ? (
-                        <span className={s.scanBadge} data-passed="true">
-                          <Check className="h-2.5 w-2.5" />
+                      {report || passed ? (
+                        <span
+                          className={s.scanBadge}
+                          data-bad={report && !ok ? "true" : undefined}
+                        >
+                          {report && !ok ? "!" : <Check className="h-2.5 w-2.5" />}
                         </span>
                       ) : null}
                     </span>
@@ -619,9 +623,9 @@ export function LlmReasoning({
                       <span className={s.scanQueued}>queued</span>
                     )}
                   </div>
-                  <p className={s.scanTitle}>{step.label}</p>
+                  <p className={s.scanTitle}>{step.short}</p>
                   <p className={s.scanNote}>
-                    {settled && report?.summary ? report.summary.slice(0, 110) : step.note}
+                    {settled && report?.summary ? report.summary.slice(0, 110) : tidyLine(step.note)}
                   </p>
                   {active ? <span aria-hidden className={cn(s.skel, "mt-2 block")} /> : null}
                 </li>
@@ -632,7 +636,7 @@ export function LlmReasoning({
           {waveHold ? (
             <p className={cn(s.scanHold, "mx-auto mt-3 flex w-fit items-center gap-1.5")}>
               <span className={s.pulseDot}>
-                <span className="block h-1.5 w-1.5 rounded-full bg-current" />
+                <span className={cn(s.scanChipDot, "block h-1.5 w-1.5 rounded-full")} />
               </span>
               answers are coming in · combining the six desks
             </p>
@@ -644,29 +648,39 @@ export function LlmReasoning({
           <div
             className={cn(
               "relative overflow-hidden rounded-2xl border bg-gradient-to-b p-3.5",
-              verdictIsBuy
-                ? "border-[#0ecb81]/25 from-[#131c19] to-[#1a2129]"
-                : verdictIsSell
-                  ? "border-[#f6465d]/25 from-[#1d1618] to-[#1a2129]"
-                  : "border-[#f2f5f9]/[0.10] from-[#191d22] to-[#1c222c]",
+              weakVerdict
+                ? "border-[#f5c542]/25 from-[#1e1b10] to-[#1a2129]"
+                : verdictIsBuy
+                  ? "border-[#0ecb81]/25 from-[#131c19] to-[#1a2129]"
+                  : verdictIsSell
+                    ? "border-[#f6465d]/25 from-[#1d1618] to-[#1a2129]"
+                    : "border-[#f2f5f9]/[0.10] from-[#191d22] to-[#1c222c]",
             )}
           >
             <div
               aria-hidden
               className={cn(
                 "pointer-events-none absolute inset-x-5 top-0 h-px bg-gradient-to-r",
-                verdictIsBuy
-                  ? "from-transparent via-[#0ecb81]/70 to-transparent"
-                  : verdictIsSell
-                    ? "from-transparent via-[#f6465d]/70 to-transparent"
-                    : "from-transparent via-[#f0b90b]/40 to-transparent",
+                weakVerdict
+                  ? "from-transparent via-[#f5c542]/60 to-transparent"
+                  : verdictIsBuy
+                    ? "from-transparent via-[#0ecb81]/70 to-transparent"
+                    : verdictIsSell
+                      ? "from-transparent via-[#f6465d]/70 to-transparent"
+                      : "from-transparent via-[#f0b90b]/40 to-transparent",
               )}
             />
             <div
               aria-hidden
               className={cn(
                 "pointer-events-none absolute -top-12 -right-10 h-32 w-32 rounded-full blur-3xl",
-                verdictIsBuy ? "bg-[#0ecb81]/[0.16]" : verdictIsSell ? "bg-[#f6465d]/[0.16]" : "bg-[#f0b90b]/[0.10]",
+                weakVerdict
+                  ? "bg-[#f5c542]/[0.10]"
+                  : verdictIsBuy
+                    ? "bg-[#0ecb81]/[0.16]"
+                    : verdictIsSell
+                      ? "bg-[#f6465d]/[0.16]"
+                      : "bg-[#f0b90b]/[0.10]",
               )}
             />
             <div className="relative flex items-center gap-3">
@@ -681,7 +695,7 @@ export function LlmReasoning({
                       fill="none"
                       strokeWidth="3"
                       strokeLinecap="round"
-                      stroke={verdictIsBuy ? "#0ecb81" : verdictIsSell ? "#f6465d" : "#98a3b0"}
+                      stroke={weakVerdict ? "#f5c542" : verdictIsBuy ? "#0ecb81" : verdictIsSell ? "#f6465d" : "#98a3b0"}
                       strokeDasharray={`${Math.max(3, Math.min(100, Math.round(verdictConfidence * 100))) * 1.194} 119.4`}
                       className={s.ringArc}
                     />
@@ -690,11 +704,13 @@ export function LlmReasoning({
                 <span
                   className={cn(
                     "grid h-8 w-8 place-items-center rounded-full",
-                    verdictIsBuy
-                      ? "bg-[#0ecb81]/[0.16] text-[#25dca0]"
-                      : verdictIsSell
-                        ? "bg-[#f6465d]/[0.16] text-[#ff6b7d]"
-                        : "bg-[#f2f5f9]/[0.08] text-[#ccd3db]",
+                    weakVerdict
+                      ? "bg-[#f5c542]/[0.14] text-[#f5c542]"
+                      : verdictIsBuy
+                        ? "bg-[#0ecb81]/[0.16] text-[#25dca0]"
+                        : verdictIsSell
+                          ? "bg-[#f6465d]/[0.16] text-[#ff6b7d]"
+                          : "bg-[#f2f5f9]/[0.08] text-[#ccd3db]",
                   )}
                 >
                   {verdictIsBuy ? (
@@ -707,30 +723,38 @@ export function LlmReasoning({
                 </span>
               </span>
               <div className="min-w-0">
-                <p className="font-mono text-[9px] tracking-[0.18em] text-[#7c8794] uppercase">
+                <p className="font-mono text-[9px] tracking-[0.18em] text-[#9aa6b5] uppercase">
                   {ai?.available ? "model read" : "engine read"}
                 </p>
                 <p
                   className={cn(
                     "mt-1 font-display text-[24px] leading-none font-extrabold tracking-[-0.025em]",
-                    verdictIsBuy ? "text-[#25dca0]" : verdictIsSell ? "text-[#ff6b7d]" : "text-[#e4e9ef]",
+                    weakVerdict
+                      ? "text-[#f5c542]"
+                      : verdictIsBuy
+                        ? "text-[#25dca0]"
+                        : verdictIsSell
+                          ? "text-[#ff6b7d]"
+                          : "text-[#e4e9ef]",
                   )}
                 >
                   {verdictSide}
                 </p>
+                {weakVerdict ? (
+                  <span className="mt-1.5 inline-flex items-center rounded-full border border-[#f5c542]/35 bg-[#f5c542]/[0.08] px-1.5 py-[1px] font-mono text-[9px] tracking-[0.1em] text-[#f5c542] uppercase">
+                    low conviction
+                  </span>
+                ) : null}
               </div>
               {verdictConfidence != null ? (
                 <div className="ml-auto text-right">
                   <p
-                    className={cn(
-                      "font-display text-[24px] leading-none font-extrabold tabular-nums",
-                      verdictIsBuy ? "text-[#25dca0]" : verdictIsSell ? "text-[#ff6b7d]" : "text-[#e4e9ef]",
-                    )}
+                    className="font-display text-[24px] leading-none font-extrabold tabular-nums text-[#f2f5f9]"
                   >
                     {Math.round(verdictConfidence * 100)}
-                    <span className="text-[12px] font-semibold">%</span>
+                    <span className="ml-[1px] text-[13px] font-semibold">%</span>
                   </p>
-                  <p className="mt-1 font-mono text-[9px] tracking-[0.14em] text-[#7c8794] uppercase">confidence</p>
+                  <p className="mt-1 font-mono text-[9px] tracking-[0.14em] text-[#9aa6b5] uppercase">confidence</p>
                 </div>
               ) : null}
             </div>
@@ -753,7 +777,8 @@ export function LlmReasoning({
               </div>
             ) : null}
           </div>
-        ) : null}        <div className={cn(s.deskGrid, "mt-2.5")}>
+        ) : null}        {reasoning || agents ? (
+        <div className={cn(s.deskGrid, "mt-2.5")}>
           {BOARD_DESKS.map((desk) => {
             const dir = deskDirections[desk.key];
             const Icon = desk.icon;
@@ -767,46 +792,68 @@ export function LlmReasoning({
               >
                 <div className={s.deskHead}>
                   <span className={s.logo} aria-hidden>
-                    <Icon className="h-[17px] w-[17px]" strokeWidth={2.1} />
+                    <Icon className="h-[18px] w-[18px]" strokeWidth={2.1} />
                   </span>
-                  {dir ? <span className={s.deskChip}>{dir.toLowerCase()}</span> : null}
+                  {dir ? (
+                    <span className={s.deskChip}>
+                      <span className={s.deskArrow} aria-hidden>
+                        {dir === "BULLISH" ? "▲" : dir === "BEARISH" ? "▼" : "•"}
+                      </span>
+                      {dir === "NEUTRAL" ? "flat" : dir.toLowerCase()}
+                    </span>
+                  ) : null}
                 </div>
-                {/* Each box is signed by its desk: the coloured mark, the name,
-                    then the reasoning the desk wrote on this chart. */}
-                <h3 className={s.deskTitle}>{desk.label}</h3>
+                {/* Each box is signed by its desk: the coloured mark, the desk's
+                    name, then the reasoning it wrote on this chart. */}
+                <h3 className={s.deskTitle}>{desk.short}</h3>
                 {lines.length ? (
                   <ul className={s.deskLines}>
-                    {lines.map((line) => (
-                      <li key={line}>
+                    {lines.map((line, lineIndex) => (
+                      <li key={line} data-first={lineIndex === 0 ? "true" : undefined}>
                         <span className={s.deskBullet} aria-hidden>
                           ›
                         </span>
-                        <span>{line}</span>
+                        <span>{tidyLine(line)}</span>
                       </li>
                     ))}
                   </ul>
                 ) : (
-                  <p className={s.deskBlurb}>{desk.blurb}</p>
+                  <p className={s.deskBlurb}>no read from this desk</p>
                 )}
-                {lines.length ? <p className={s.deskFoot}>{desk.blurb}</p> : null}
               </article>
             );
           })}
         </div>
+        ) : null}
       </div>
       )}
 
       {!reasoning && !running && !asking ? (
-        <div className="relative mx-3.5 mb-3 shrink-0 overflow-hidden rounded-2xl border border-[#f2f5f9]/[0.09] bg-gradient-to-b from-[#2b3440] to-[#1e242e] p-3.5">
+        <div className="relative mx-3.5 mb-3 shrink-0 overflow-hidden rounded-2xl border border-[#f2f5f9]/[0.09] bg-gradient-to-b from-[#2b3440] to-[#1e242e] p-4">
           <div aria-hidden className="pointer-events-none absolute inset-x-5 top-0 h-px bg-gradient-to-r from-transparent via-[#f0b90b]/40 to-transparent" />
-          {/* A token, not a hex: this card sits in the desk shell, which has a light
-              theme, and a near-white literal measured 1.2:1 there. */}
-          <p className="font-mono text-[12px] tracking-[0.04em] text-[var(--text-1)]">No read on this chart yet.</p>
-          <p className="mt-1 font-mono text-[11px] leading-relaxed text-[#9aa6b5]">
-            Five desks — signal, technical, fundamentals, sentiment, news — then one verdict.
+          <p className="font-mono text-[10px] tracking-[0.18em] text-[var(--text-2)] uppercase">awaiting a read</p>
+          <p className="mt-1.5 font-display text-[17px] leading-tight font-bold tracking-[-0.01em] text-[var(--text-1)]">
+            No read on this chart yet.
           </p>
-          <p className="mt-2 font-mono text-[11px] tracking-[0.06em] text-[#8d99a6]">
-            Press <span className="text-[#f0b90b]">Analyze</span> or <span className="text-[#f0b90b]">Best setup</span> under the chart.
+          {/* Tokens, not hexes: this card sits in the desk shell, which has a
+              light theme, and a near-white literal measured 1.2:1 there. */}
+          <p className="mt-1.5 text-[13px] leading-relaxed text-[var(--text-2)]">
+            Five desks read the same closed candles — technical, fundamentals, sentiment, news — then one verdict
+            comes out with its levels attached.
+          </p>
+          <div className={cn(s.miniRow, "mt-3.5")} aria-hidden>
+            {DESKS.map((desk) => {
+              const Icon = desk.icon;
+              return (
+                <span key={desk.key} data-desk={desk.key} className={s.miniLogo}>
+                  <Icon className="h-[15px] w-[15px]" strokeWidth={2.2} />
+                </span>
+              );
+            })}
+          </div>
+          <p className="mt-3 font-mono text-[11px] tracking-[0.04em] text-[var(--text-3)]">
+            Press <span className="text-[#f0b90b]">Analyze</span> or <span className="text-[#f0b90b]">Best setup</span>{" "}
+            under the chart.
           </p>
         </div>
       ) : null}
@@ -819,7 +866,7 @@ export function LlmReasoning({
               Demo rows are named and excluded — they never teach. */}
           {memory ? (
             <p
-              className="mb-1 truncate font-mono text-[11px] text-[#7c8794]"
+              className="mb-1 truncate font-mono text-[11px] text-[#9aa6b5]"
               title={
                 memory.lessons.length
                   ? memory.lessons.map((lesson) => `• ${lesson.statement} [n=${lesson.sample_size}]`).join("\n")
@@ -832,7 +879,7 @@ export function LlmReasoning({
               {memory.demo.closed ? ` · ${memory.demo.closed} demo excluded` : ""}
             </p>
           ) : null}
-          <p className="truncate font-mono text-[11px] text-[#8d99a6]">
+          <p className="truncate font-mono text-[11px] text-[#9aa6b5]">
             {reasoning ? `${reasoning.sources.engine} · ${reasoning.bars} closed bars · no advice` : "no read on this chart yet"}
           </p>
         </footer>
