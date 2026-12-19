@@ -92,3 +92,101 @@
     display: none;
   }
 }
+
+/* ── icicles under the snow lip ──────────────────────────────────────── */
+
+.ice {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  display: block;
+  width: 100%;
+  height: 26px;
+  pointer-events: none;
+}
+
+.iceShape {
+  fill: rgba(var(--snow-back), 0.72);
+  filter: drop-shadow(0 1px 1px rgba(var(--snow-back), 0.25));
+}
+
+:global(html[data-theme="light"]) .iceShape {
+  fill: rgba(var(--snow-back), 0.62);
+}
+
+.cap {
+  z-index: 1;
+}
+
+/* ── snow settled on the bottom sill ─────────────────────────────────── */
+
+.sill {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 6px;
+  pointer-events: none;
+  filter: drop-shadow(0 -1px 1px rgba(var(--snow-back), 0.24));
+}
+
+.sillFront {
+  fill: rgba(var(--snow), 0.62);
+}
+
+.sillBack {
+  fill: rgba(var(--snow-back), 0.28);
+}
+
+:global(html[data-theme="light"]) .sillFront {
+  fill: rgba(255, 255, 255, 0.95);
+}
+
+:global(html[data-theme="light"]) .sillBack {
+  fill: rgba(var(--snow-back), 0.42);
+}
+
+/* ── a breath of aurora over the top corners ─────────────────────────── */
+
+.aurora {
+  position: absolute;
+  top: -140px;
+  right: -10%;
+  left: -10%;
+  height: 340px;
+  background:
+    radial-gradient(42% 62% at 24% 40%, rgba(112, 215, 155, 0.14), transparent 68%),
+    radial-gradient(38% 58% at 68% 34%, rgba(240, 185, 11, 0.12), transparent 70%),
+    radial-gradient(34% 54% at 86% 52%, rgba(160, 107, 255, 0.08), transparent 72%);
+  filter: blur(22px);
+  opacity: 0.8;
+  animation: auroraBreath 18s ease-in-out infinite alternate;
+}
+
+:global(html[data-theme="light"]) .aurora {
+  background:
+    radial-gradient(42% 62% at 24% 40%, rgba(47, 138, 88, 0.15), transparent 68%),
+    radial-gradient(38% 58% at 68% 34%, rgba(240, 185, 11, 0.18), transparent 70%),
+    radial-gradient(34% 54% at 86% 52%, rgba(160, 107, 255, 0.1), transparent 72%);
+}
+
+@keyframes auroraBreath {
+  from {
+    transform: translate3d(-16px, 0, 0) scale(1);
+    opacity: 0.62;
+  }
+  to {
+    transform: translate3d(18px, 10px, 0) scale(1.06);
+    opacity: 0.9;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aurora {
+    animation: none;
+  }
+}

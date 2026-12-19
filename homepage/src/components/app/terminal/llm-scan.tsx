@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import s from "./llm-scan.module.css";
+import { WinterGlobe } from "@/components/festive/winter-globe";
 import { fmtPrice } from "@/lib/market";
 import type { AgentReport, AiRead, EconEvent, Reasoning, SixAgentOutcome } from "@/lib/analysis-types";
 
@@ -884,6 +885,23 @@ export function LlmReasoning({
           <p className="mt-3 font-mono text-[11px] tracking-[0.04em] text-[var(--text-3)]">
             Press <span className="text-[#f0b90b]">Analyze</span> or <span className="text-[#f0b90b]">Best setup</span>{" "}
             under the chart.
+          </p>
+        </div>
+      ) : null}
+
+      {/* the winter quiet: shown only while no read is running, so it never
+          competes with the live board or a verdict */}
+      {!reasoning && !running && !asking ? (
+        <div
+          data-winter-item
+          className="flex min-h-[170px] flex-1 flex-col items-center justify-center px-5 pt-1 pb-3 text-center"
+        >
+          <WinterGlobe className="w-[188px] max-w-full" />
+          <p className="mt-1 font-mono text-[10px] tracking-[0.18em] text-[#8d99a6] uppercase">
+            Happy holidays from the desk
+          </p>
+          <p className="mt-1.5 max-w-[27ch] text-[12.5px] leading-relaxed text-[#9aa6b5]">
+            Snow on the sill, six desks standing by.
           </p>
         </div>
       ) : null}

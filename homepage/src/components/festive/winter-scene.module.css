@@ -1,0 +1,89 @@
+/* The desk's winter night, painted behind the app chrome: two slow aurora
+   ribbons over the top corners and a snowy fir line along the bottom. Sits
+   between the ground and the content (z-index 1, content is z-10), so it shows
+   through gutters, never under text. */
+
+.scene {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+
+.aurora {
+  position: absolute;
+  filter: blur(46px);
+  will-change: transform;
+}
+
+.auroraA {
+  top: -190px;
+  left: -120px;
+  width: 62vw;
+  height: 420px;
+  background:
+    radial-gradient(50% 60% at 40% 40%, rgba(112, 215, 155, 0.2), transparent 68%),
+    radial-gradient(46% 56% at 70% 55%, rgba(46, 124, 246, 0.13), transparent 70%);
+  animation: auroraDrift 26s ease-in-out infinite alternate;
+}
+
+.auroraB {
+  top: -200px;
+  right: -140px;
+  width: 58vw;
+  height: 400px;
+  background:
+    radial-gradient(50% 60% at 60% 40%, rgba(240, 185, 11, 0.16), transparent 68%),
+    radial-gradient(46% 56% at 30% 55%, rgba(160, 107, 255, 0.1), transparent 70%);
+  animation: auroraDrift 32s ease-in-out infinite alternate-reverse;
+}
+
+@keyframes auroraDrift {
+  from {
+    transform: translate3d(-18px, 0, 0) scale(1);
+  }
+  to {
+    transform: translate3d(22px, 14px, 0) scale(1.08);
+  }
+}
+
+.pines {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 130px;
+  opacity: 0.34;
+}
+
+:global(html[data-theme="light"]) .auroraA {
+  background:
+    radial-gradient(50% 60% at 40% 40%, rgba(47, 138, 88, 0.19), transparent 68%),
+    radial-gradient(46% 56% at 70% 55%, rgba(46, 124, 246, 0.11), transparent 70%);
+}
+
+:global(html[data-theme="light"]) .auroraB {
+  background:
+    radial-gradient(50% 60% at 60% 40%, rgba(240, 185, 11, 0.21), transparent 68%),
+    radial-gradient(46% 56% at 30% 55%, rgba(160, 107, 255, 0.1), transparent 70%);
+}
+
+:global(html[data-theme="light"]) .pines {
+  opacity: 0.6;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auroraA,
+  .auroraB {
+    animation: none;
+  }
+}
+
+@media print {
+  .scene {
+    display: none;
+  }
+}

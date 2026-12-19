@@ -28,9 +28,21 @@ const DRIFT =
   "C53.7,11.6 53.7,10.1 46,10.1 C38.3,10.1 38.3,10 30.7,10 " +
   "C23,10 23,10.4 15.3,10.4 C7.7,10.4 7.7,8.9 0,8.9 Z";
 
+/** A low snow bank sitting on the bottom edge, 64 x 9, tiles seamlessly. */
+const SILL =
+  "M0 9 V6 C3 6 3 4 6 4 C9 4 9 5.6 12 5.6 C15 5.6 15 2.8 18 2.8 " +
+  "C21 2.8 21 4.8 24 4.8 C27 4.8 27 6 30 6 C33 6 33 3.6 36 3.6 " +
+  "C39 3.6 39 5.2 42 5.2 C45 5.2 45 6.8 48 6.8 C51 6.8 51 5 54 5 " +
+  "C57 5 57 6.2 60 6.2 C62 6.2 62 6.8 64 6.8 V9 Z";
+
 export function WinterFrost() {
   return (
-    <div aria-hidden data-winter="frost" data-winter-item className={styles.frost}>
+    <div
+      aria-hidden
+      data-winter="frost"
+      data-winter-item
+      className={styles.frost}
+    >
       <svg className={styles.cap} aria-hidden focusable="false">
         <defs>
           {/* the back drift is the same path, shifted sideways and drawn first */}
@@ -43,13 +55,64 @@ export function WinterFrost() {
           >
             <path d={DRIFT} className={styles.capBack} />
           </pattern>
-          <pattern id="sabay-snow-front" width="460" height="26" patternUnits="userSpaceOnUse">
+          <pattern
+            id="sabay-snow-front"
+            width="460"
+            height="26"
+            patternUnits="userSpaceOnUse"
+          >
             <path d={DRIFT} className={styles.capFront} />
           </pattern>
         </defs>
         <rect width="100%" height="26" fill="url(#sabay-snow-back)" />
         <rect width="100%" height="26" fill="url(#sabay-snow-front)" />
       </svg>
+      {/* icicles hanging from the snow lip: a fixed pattern behind the drift */}
+      <svg className={styles.ice} aria-hidden focusable="false">
+        <defs>
+          <pattern
+            id="sabay-ice"
+            width="84"
+            height="26"
+            patternUnits="userSpaceOnUse"
+          >
+            <g className={styles.iceShape}>
+              <path d="M6 8 L9.6 8 L7.8 20 Z" />
+              <path d="M18 10 L20.4 10 L19.2 16 Z" />
+              <path d="M31 9 L35.2 9 L33 24 Z" />
+              <path d="M46 10 L48.6 10 L47.3 15.5 Z" />
+              <path d="M59 9 L62.4 9 L60.7 21 Z" />
+              <path d="M72 10 L74.8 10 L73.4 14.6 Z" />
+            </g>
+          </pattern>
+        </defs>
+        <rect width="100%" height="26" fill="url(#sabay-ice)" />
+      </svg>
+      {/* a slim drift on the bottom sill — low enough to clear every footer line */}
+      <svg className={styles.sill} aria-hidden focusable="false">
+        <defs>
+          <pattern
+            id="sabay-sill-back"
+            width="64"
+            height="9"
+            patternUnits="userSpaceOnUse"
+            patternTransform="translate(26 0)"
+          >
+            <path d={SILL} className={styles.sillBack} />
+          </pattern>
+          <pattern
+            id="sabay-sill-front"
+            width="64"
+            height="9"
+            patternUnits="userSpaceOnUse"
+          >
+            <path d={SILL} className={styles.sillFront} />
+          </pattern>
+        </defs>
+        <rect width="100%" height="9" fill="url(#sabay-sill-back)" />
+        <rect width="100%" height="9" fill="url(#sabay-sill-front)" />
+      </svg>
+      <div className={styles.aurora} />
       <div className={styles.mist} />
     </div>
   );

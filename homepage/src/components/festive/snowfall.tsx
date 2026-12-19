@@ -31,10 +31,13 @@ type Flake = {
   glow: number;
   alpha: number;
   drag: number;
+  /** 0 = snow, 1 = a warm gold spark (a small share of the flurry). */
+  kind: 0 | 1;
 };
 
 const DARK_RGB = "255,255,255";
 const LIGHT_RGB = "92,124,166";
+const GOLD_RGB = "255,209,102";
 
 /** A soft round flake sprite, built once per palette. */
 function makeSprite(rgb: string): HTMLCanvasElement {
@@ -75,6 +78,7 @@ export function Snowfall() {
     let raf = 0;
     let last = 0;
     let sprite = makeSprite(DARK_RGB);
+    const goldSprite = makeSprite(GOLD_RGB);
     // The Snow switch writes data-winter="off" on <html>; while it is set the
     // canvas neither paints nor schedules frames, and clears what it left.
     let winterOff = document.documentElement.dataset.winter === "off";
@@ -86,34 +90,57 @@ export function Snowfall() {
 
     /** Flake count by viewport area: ~70 on a 1440×900 screen, fewer on phones. */
     const targetCount = () => {
-      const byArea = Math.round((width * height) / 17000);
+      const byArea = Math.round((width * height) / 18500);
       return Math.max(26, Math.min(104, byArea));
     };
 
     const spawn = (initial: boolean): Flake => {
-      const near = Math.random() < 0.24;
-      const r = near ? 1.7 + Math.random() * 2.0 : 0.7 + Math.random() * 1.2;
+      const gold = Math.random() < 0.1;
+      const near = !gold && Math.random() < 0.18;
+      const r = gold
+        ? 0.6 + Math.random() * 0.7
+        : near
+          ? 1.7 + Math.random() * 2.0
+          : 0.7 + Math.random() * 1.2;
       return {
         x: Math.random() * (width + 120) - 60,
         y: initial ? Math.random() * height : -20 - Math.random() * 60,
         r,
-        vy: (near ? 30 : 12) + Math.random() * (near ? 36 : 22),
-        drift: (near ? 14 : 6) + Math.random() * 16,
+        vy:
+          (gold ? 16 : near ? 30 : 12) +
+          Math.random() * (gold ? 26 : near ? 36 : 22),
+        drift: (gold ? 8 : near ? 14 : 6) + Math.random() * 16,
         phase: Math.random() * Math.PI * 2,
         sway: 0.35 + Math.random() * 0.75,
-        glow: 0.001 + Math.random() * 0.0016,
-        alpha: near ? 0.5 + Math.random() * 0.42 : 0.26 + Math.random() * 0.42,
-        drag: near ? 1 : 0.45,
+        glow: gold
+          ? 0.0022 + Math.random() * 0.0026
+          : 0.001 + Math.random() * 0.0016,
+        alpha: gold
+          ? 0.55 + Math.random() * 0.35
+          : near
+            ? 0.42 + Math.random() * 0.36
+            : 0.24 + Math.random() * 0.38,
+        drag: gold ? 0.7 : near ? 1 : 0.45,
+        kind: gold ? 1 : 0,
       };
     };
 
     function paint(t: number) {
       ctx.clearRect(0, 0, width, height);
       for (const f of flakes) {
-        const twinkle = 0.8 + 0.2 * Math.sin(f.phase + t * f.glow);
-        const size = f.r * 4.6;
+        const twinkle =
+          f.kind === 1
+            ? 0.62 + 0.38 * Math.sin(f.phase + t * f.glow)
+            : 0.8 + 0.2 * Math.sin(f.phase + t * f.glow);
+        const size = f.r * (f.kind === 1 ? 6 : 4.6);
         ctx.globalAlpha = Math.max(0, Math.min(1, f.alpha * twinkle));
-        ctx.drawImage(sprite, f.x - size / 2, f.y - size / 2, size, size);
+        ctx.drawImage(
+          f.kind === 1 ? goldSprite : sprite,
+          f.x - size / 2,
+          f.y - size / 2,
+          size,
+          size,
+        );
       }
       ctx.globalAlpha = 1;
     }
@@ -127,14 +154,18 @@ export function Snowfall() {
         const wind = Math.sin(t * 0.00013) * 24 + Math.sin(t * 0.00031) * 8;
         for (const f of flakes) {
           f.y += f.vy * dt;
-          f.x += (Math.sin(f.phase + t * 0.0005 * f.sway) * f.drift + wind * f.drag) * dt;
+          f.x +=
+            (Math.sin(f.phase + t * 0.0005 * f.sway) * f.drift +
+              wind * f.drag) *
+            dt;
           if (f.y - f.r * 4 > height) Object.assign(f, spawn(false));
           else if (f.x < -40) f.x = width + 24;
           else if (f.x > width + 40) f.x = -24;
         }
         paint(t);
       }
-      if (!reduced && !document.hidden && !winterOff) raf = requestAnimationFrame(frame);
+      if (!reduced && !document.hidden && !winterOff)
+        raf = requestAnimationFrame(frame);
     }
 
     const stop = () => {

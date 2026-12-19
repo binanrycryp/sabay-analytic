@@ -3,6 +3,7 @@
 import { cn } from "@/lib/utils";
 import type { ReactNode } from "react";
 import { useState } from "react";
+import { Holly } from "@/components/festive/holly";
 
 /**
  * Page primitives — Desk v3.
@@ -66,6 +67,9 @@ export function PageHead({
           <span aria-hidden className="h-px w-6 bg-gradient-to-r from-[#f0b90b]/70 to-transparent" />
           {eyebrow}
           <span aria-hidden className="h-1 w-1 rotate-45 bg-current opacity-60" />
+          <span data-winter-item className="inline-flex">
+            <Holly className="h-3.5 w-3.5" />
+          </span>
         </p>
         <h1 className="d3-h1 mt-2 text-balance">{title}</h1>
         {sub ? <p className="d3-body mt-2.5 max-w-[68ch]">{sub}</p> : null}

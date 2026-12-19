@@ -1,0 +1,83 @@
+/* The snow globe on the terminal's idle rail. Every colour is a literal so it
+   reads identically on the night desk and on paper; motion stops under
+   reduced-motion and the whole piece disappears when Snow is toggled off
+   (the wrapper carries data-winter-item). */
+
+.globe {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.glow {
+  filter: blur(10px);
+  opacity: 0.75;
+}
+
+.flake {
+  animation: globeFall 7s linear infinite;
+}
+
+@keyframes globeFall {
+  0% {
+    transform: translateY(-14px);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.95;
+  }
+  86% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateY(118px);
+    opacity: 0;
+  }
+}
+
+.star {
+  animation: globeTwinkle 2.8s ease-in-out infinite alternate;
+  transform-origin: 100px 56px;
+}
+
+@keyframes globeTwinkle {
+  from {
+    opacity: 0.72;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+
+.rim {
+  animation: globeGlint 6s ease-in-out infinite alternate;
+}
+
+@keyframes globeGlint {
+  from {
+    opacity: 0.5;
+  }
+  to {
+    opacity: 0.95;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flake,
+  .star,
+  .rim {
+    animation: none;
+  }
+  .flake {
+    opacity: 0.85;
+  }
+}
+
+@media print {
+  .globe {
+    display: none;
+  }
+}
