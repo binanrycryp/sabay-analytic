@@ -53,15 +53,24 @@ export function PageHead({
   // made it read as if it belonged to the paragraph.
   return (
     <header className="app-enter relative flex flex-col gap-5 border-b border-[#f2f5f9]/[0.08] pb-5 lg:flex-row lg:items-start lg:justify-between">
-      <div className="min-w-0">
+      <span
+        aria-hidden
+        className="pointer-events-none absolute -top-4 right-0 hidden h-20 w-52 rounded-full bg-[radial-gradient(circle_at_100%_50%,rgba(240,185,11,0.12),transparent_70%)] blur-xl sm:block"
+      />
+      <span
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-[#f0b90b]/25 via-transparent to-transparent"
+      />
+      <div className="relative min-w-0">
         <p className="flex items-center gap-2.5 d3-label text-[#f0b90b]">
           <span aria-hidden className="h-px w-6 bg-gradient-to-r from-[#f0b90b]/70 to-transparent" />
           {eyebrow}
+          <span aria-hidden className="h-1 w-1 rotate-45 bg-current opacity-60" />
         </p>
-        <h1 className="d3-h1 mt-2">{title}</h1>
+        <h1 className="d3-h1 mt-2 text-balance">{title}</h1>
         {sub ? <p className="d3-body mt-2.5 max-w-[68ch]">{sub}</p> : null}
       </div>
-      {right ? <div className="flex shrink-0 flex-wrap items-center gap-2.5 lg:pt-6">{right}</div> : null}
+      {right ? <div className="relative flex shrink-0 flex-wrap items-center gap-2.5 lg:pt-6">{right}</div> : null}
     </header>
   );
 }
@@ -130,7 +139,11 @@ export function Stat({
   // height, so four tiles in a row keep their baselines even when one value is
   // a name with an email under it and the next is a single word.
   return (
-    <div className="d3-card-quiet flex min-h-[7.25rem] flex-col p-4">
+    <div className="d3-card-quiet group relative flex min-h-[7.25rem] flex-col overflow-hidden p-4">
+      <span
+        aria-hidden
+        className="pointer-events-none absolute inset-x-4 top-0 h-px bg-gradient-to-r from-transparent via-[#f0b90b]/45 to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100"
+      />
       <p className="d3-label text-[13px]">{label}</p>
       <p
         className="d3-num mt-2 text-[1.75rem]"
@@ -289,8 +302,14 @@ export function Sparkline({ points, tone = "gold", className }: { points: number
 
 export function Empty({ children }: { children: ReactNode }) {
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-dashed border-[#f2f5f9]/[0.14] bg-gradient-to-b from-[#f2f5f9]/[0.03] to-transparent px-5 py-10 text-center text-[15px] leading-relaxed text-[#8d99a6]">
+    <div className="relative overflow-hidden rounded-2xl border border-dashed border-[#f2f5f9]/[0.14] bg-gradient-to-b from-[#f2f5f9]/[0.03] to-transparent px-5 py-9 text-center text-[15px] leading-relaxed text-[#8d99a6]">
       <span aria-hidden className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-[#f0b90b]/30 to-transparent" />
+      <span
+        aria-hidden
+        className="mx-auto mb-3.5 grid h-10 w-10 place-items-center rounded-full border border-dashed border-[#f2f5f9]/[0.2] text-[#f0b90b]"
+      >
+        <span className="h-1.5 w-1.5 rounded-full bg-current shadow-[0_0_10px_rgba(240,185,11,0.7)]" />
+      </span>
       {children}
     </div>
   );

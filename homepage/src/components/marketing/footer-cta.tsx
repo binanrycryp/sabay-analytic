@@ -17,7 +17,7 @@ export function FooterCta() {
   return (
     <Link
       href={signedIn ? "/dashboard" : "/register"}
-      className="mt-6 inline-flex items-center gap-1.5 text-[14px] font-medium text-ink-100 transition-colors hover:text-gold-300"
+      className="mt-5 inline-flex min-h-6 items-center gap-1.5 text-[14px] font-medium text-ink-100 transition-colors hover:text-gold-300"
     >
       {signedIn ? "Open your workspace" : "Create a free account"}
       <span aria-hidden>→</span>

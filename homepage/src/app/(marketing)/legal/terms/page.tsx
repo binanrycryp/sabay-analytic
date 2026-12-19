@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { LegalArticle } from "@/components/marketing/legal-article";
 
 export const metadata: Metadata = {
   title: "Terms of use",
@@ -43,31 +43,12 @@ const CLAUSES = [
 
 export default function TermsPage() {
   return (
-    <div className="mx-auto max-w-3xl px-5 py-16 sm:px-8">
-      <p className="font-mono text-[12px] tracking-[0.2em] text-white/45 uppercase">Legal</p>
-      <h1 className="mt-3 font-display text-3xl font-bold text-white sm:text-4xl">Terms of use</h1>
-      <p className="mt-3 text-[14px] text-white/45">Last updated: this release.</p>
-
-      <div className="mt-10 space-y-8">
-        {CLAUSES.map((clause) => (
-          <section key={clause.title}>
-            <h2 className="text-[16px] font-semibold text-white/90">{clause.title}</h2>
-            <p className="mt-2 text-[15px] leading-relaxed text-white/65">{clause.body}</p>
-          </section>
-        ))}
-      </div>
-
-      <p className="mt-12 text-[14px] text-white/45">
-        See also{" "}
-        <Link href="/legal/risk" className="underline decoration-white/25 hover:text-white/70">
-          the risk disclosure
-        </Link>{" "}
-        and{" "}
-        <Link href="/legal/privacy" className="underline decoration-white/25 hover:text-white/70">
-          privacy
-        </Link>
-        .
-      </p>
-    </div>
+    <LegalArticle
+      index="01"
+      title="Terms of use"
+      lead="What the platform is, what it is not, and the terms of a subscription."
+      current="/legal/terms"
+      sections={CLAUSES}
+    />
   );
 }

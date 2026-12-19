@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="SABAY Analytics">
+  <defs>
+    <linearGradient id="tile" x1="6" y1="2" x2="58" y2="62" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#17263f"/>
+      <stop offset="0.52" stop-color="#0b1526"/>
+      <stop offset="1" stop-color="#070c15"/>
+    </linearGradient>
+    <radialGradient id="warmth" cx="0.5" cy="0.58" r="0.55">
+      <stop offset="0" stop-color="#f0b90b" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#f0b90b" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.2"/>
+      <stop offset="0.45" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="13" x2="0" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffeaa0"/>
+      <stop offset="0.42" stop-color="#f6c430"/>
+      <stop offset="1" stop-color="#d09204"/>
+    </linearGradient>
+    <linearGradient id="orbit" x1="5" y1="42" x2="59" y2="20" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#7cc4ff" stop-opacity="0.16"/>
+      <stop offset="0.3" stop-color="#9fd6ff"/>
+      <stop offset="0.72" stop-color="#2e7cf6"/>
+      <stop offset="1" stop-color="#2e7cf6" stop-opacity="0.35"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="2" y1="2" x2="62" y2="62" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.28"/>
+      <stop offset="0.5" stop-color="#ffffff" stop-opacity="0.06"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0.13"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#tile)"/>
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#warmth)"/>
+
+  <!-- the orbit the desk reads along: one clean ring behind the ribbon -->
+  <g transform="rotate(-24 32 32)">
+    <ellipse cx="32" cy="32" rx="25.5" ry="9.8" fill="none" stroke="url(#orbit)" stroke-width="2.7"/>
+    <circle cx="57.5" cy="32" r="2.5" fill="#e8f4ff"/>
+  </g>
+
+  <!-- the S: a single heavy gold ribbon -->
+  <path
+    d="M43.6 21.2C41.3 16.3 36.9 13.7 31.3 13.7C24.5 13.7 19.6 17.8 19.6 23.4C19.6 29.3 24.7 31.4 32.2 33.4C39.8 35.4 44.5 37.6 44.5 43C44.5 48.8 39.4 53 31.6 53C25.7 53 21.2 50.5 18.6 45.7"
+    fill="none"
+    stroke="#050a12"
+    stroke-opacity="0.5"
+    stroke-width="8.4"
+    stroke-linecap="round"
+    transform="translate(0 1.5)"
+  />
+  <path
+    d="M43.6 21.2C41.3 16.3 36.9 13.7 31.3 13.7C24.5 13.7 19.6 17.8 19.6 23.4C19.6 29.3 24.7 31.4 32.2 33.4C39.8 35.4 44.5 37.6 44.5 43C44.5 48.8 39.4 53 31.6 53C25.7 53 21.2 50.5 18.6 45.7"
+    fill="none"
+    stroke="url(#gold)"
+    stroke-width="6.6"
+    stroke-linecap="round"
+  />
+
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#sheen)"/>
+  <rect x="2.6" y="2.6" width="58.8" height="58.8" rx="15.4" fill="none" stroke="url(#edge)" stroke-width="1.2"/>
+</svg>

@@ -1,0 +1,66 @@
+/* Marketing inner-page hero band: faint drafting grid that fades away from the
+   headline, one warm/blue bloom, and a hairline that ties the band to the page
+   below. Every colour reads a theme token so paper and night both hold. */
+
+.band {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  border-bottom: 1px solid rgba(var(--overlay-rgb), 0.07);
+}
+
+.band::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(240, 185, 11, 0.4), transparent);
+  pointer-events: none;
+}
+
+.grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(90deg, rgba(var(--overlay-rgb), 0.055) 1px, transparent 1px),
+    linear-gradient(180deg, rgba(var(--overlay-rgb), 0.045) 1px, transparent 1px);
+  background-size: 92px 92px;
+  mask-image: radial-gradient(120% 130% at 74% 18%, #000 0%, transparent 68%);
+  -webkit-mask-image: radial-gradient(120% 130% at 74% 18%, #000 0%, transparent 68%);
+}
+
+.glow {
+  position: absolute;
+  top: -46%;
+  right: -12%;
+  width: 56rem;
+  height: 56rem;
+  border-radius: 999px;
+  pointer-events: none;
+  background:
+    radial-gradient(circle, rgba(240, 185, 11, 0.13), rgba(46, 124, 246, 0.06) 44%, transparent 68%);
+}
+
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--text-4);
+}
+
+.index {
+  color: var(--accent-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.dash {
+  width: 1.6rem;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(240, 185, 11, 0.7), transparent);
+}

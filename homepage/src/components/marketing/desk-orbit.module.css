@@ -1,0 +1,151 @@
+/* The six-desk constellation used beside marketing headlines. Rings rotate on
+   a slow loop (motion is decorative and stops under reduced-motion); the desk
+   pills stay still so they stay readable. */
+
+.stage {
+  position: relative;
+  margin-inline: auto;
+  width: 100%;
+  max-width: 420px;
+  aspect-ratio: 1;
+}
+
+.glow {
+  position: absolute;
+  inset: 12%;
+  border-radius: 999px;
+  background:
+    radial-gradient(circle, rgba(240, 185, 11, 0.18), rgba(46, 124, 246, 0.09) 46%, transparent 70%);
+  filter: blur(6px);
+  pointer-events: none;
+}
+
+.ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  border-radius: 50%;
+  pointer-events: none;
+  transform: translate(-50%, -50%) rotate(-18deg) scaleY(0.5);
+  transform-origin: center;
+}
+
+.ringA {
+  width: 92%;
+  height: 92%;
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, rgba(var(--overlay-rgb), 0.1));
+  border-left-color: transparent;
+  border-right-color: transparent;
+  animation: orbit 42s linear infinite;
+}
+
+.ringB {
+  width: 76%;
+  height: 76%;
+  border: 1px dashed rgba(var(--overlay-rgb), 0.18);
+  animation: orbit 30s linear infinite reverse;
+}
+
+.ringC {
+  width: 58%;
+  height: 58%;
+  border: 1px solid rgba(var(--overlay-rgb), 0.1);
+  animation: orbit 22s linear infinite;
+}
+
+@keyframes orbit {
+  from {
+    transform: translate(-50%, -50%) rotate(-18deg) scaleY(0.5);
+  }
+  to {
+    transform: translate(-50%, -50%) rotate(342deg) scaleY(0.5);
+  }
+}
+
+.core {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.55rem;
+  width: 9.5rem;
+  padding: 1.15rem 0.9rem 1rem;
+  border-radius: 1.5rem;
+  border: 1px solid rgba(var(--overlay-rgb), 0.14);
+  background: color-mix(in srgb, var(--surface-2) 78%, transparent);
+  box-shadow:
+    0 34px 60px -34px rgba(0, 0, 0, 0.65),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(10px);
+}
+
+.coreTag {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--accent-ink);
+  text-align: center;
+  line-height: 1.35;
+}
+
+.coreSub {
+  font-family: var(--font-mono);
+  font-size: 8px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--text-5);
+  text-align: center;
+  line-height: 1.35;
+}
+
+.pill {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.32rem 0.6rem;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--tone) 34%, rgba(var(--overlay-rgb), 0.14));
+  background: color-mix(in srgb, var(--tone) 10%, var(--surface-2));
+  box-shadow: 0 12px 22px -18px rgba(0, 0, 0, 0.8);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--tone);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--tone) 70%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ringA,
+  .ringB,
+  .ringC {
+    animation: none;
+  }
+}
+
+@media (max-width: 420px) {
+  .pill {
+    font-size: 8.5px;
+    padding: 0.26rem 0.5rem;
+  }
+  .core {
+    width: 8.4rem;
+    padding: 0.95rem 0.7rem 0.85rem;
+  }
+}
