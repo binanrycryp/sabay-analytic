@@ -101,39 +101,39 @@ async def analyze_agents(
             "ok": False,
             "error": {"code": "bad_timeframe", "message": f"unsupported timeframe {body.timeframe!r}"},
         }
-    if not desk_ai._allow(f"agents:{info.id}:{body.timeframe}"):
+    bucket_key = f"agents:{info.id}:{body.timeframe}" if user is not None else f"anon:agents:{info.id}:{body.timeframe}"
+    if not desk_ai._allow(bucket_key):
         return {"ok": False, "error": {"code": "rate_limited", "message": "Too many analyses; wait a moment."}}
     # Six model calls, charged to the plan's daily credits before they run.
-    note = usage.spend(db, user, "agent_scan")
+    async with usage.charged(db, user, "agent_scan") as note:
+        strategy_context = None
+        if body.include_strategy_cycle:
+            strategy_context = await asyncio.to_thread(
+                _strategy_context, info.id, body.timeframe, body.profile, body.style
+            )
 
-    strategy_context = None
-    if body.include_strategy_cycle:
-        strategy_context = await asyncio.to_thread(
-            _strategy_context, info.id, body.timeframe, body.profile, body.style
+        outcome = await six_agents.analyze_six(
+            info.id,
+            body.timeframe,
+            risk_label=body.risk,
+            account=body.account,
+            contract=body.contract,
+            spread=body.spread,
+            strategy_context=strategy_context,
+            # Self-learning: the panel is told what this desk has measured about its
+            # own closed reads on this pair (None when there is no history at all).
+            memory=desk_memory.prompt_block(db, info.id, body.timeframe),
         )
-
-    outcome = await six_agents.analyze_six(
-        info.id,
-        body.timeframe,
-        risk_label=body.risk,
-        account=body.account,
-        contract=body.contract,
-        spread=body.spread,
-        strategy_context=strategy_context,
-        # Self-learning: the panel is told what this desk has measured about its
-        # own closed reads on this pair (None when there is no history at all).
-        memory=desk_memory.prompt_block(db, info.id, body.timeframe),
-    )
-    # Every analysis is recorded, including NO_SETUP: the refusals are the part of
-    # the history a trader actually checks, and a stored refusal costs one row.
-    agent_history.from_outcome(
-        db,
-        outcome,
-        symbol=info.id,
-        timeframe=body.timeframe,
-        source="api",
-        user_id=user.id if user else None,
-    )
+        # Every analysis is recorded, including NO_SETUP: the refusals are the part
+        # of the history a trader actually checks, and a stored refusal costs one row.
+        agent_history.from_outcome(
+            db,
+            outcome,
+            symbol=info.id,
+            timeframe=body.timeframe,
+            source="api",
+            user_id=user.id if user else None,
+        )
     payload = outcome.model_dump()
     # The cycle the panel reasoned over, so the UI can show which risk profile and
     # style produced it — and why a style refuses this timeframe.
@@ -173,6 +173,8 @@ def decision_types() -> dict:
             "legacy": {"NO_TRADE": six_agents.normalize_decision("NO_TRADE")},
         },
     }
+
+
 # ------------------------------------------------------------- streamed scans
 #
 # The six-agent scan can run for a minute: four analysts in parallel, then the
@@ -258,47 +260,45 @@ async def start_agents_job(
     bucket_key = f"agents:{info.id}:{body.timeframe}" if user is not None else f"anon:agents:{info.id}:{body.timeframe}"
     if not desk_ai._allow(bucket_key):
         return {"ok": False, "error": {"code": "rate_limited", "message": "Too many analyses; wait a moment."}}
-    # Charged before the scan starts, exactly like the synchronous endpoint: the
-    # job runs detached, so there is no request left to refund against.
-    note = usage.spend(db, user, "agent_scan")
-    _prune_agent_jobs()
-    job_id = uuid.uuid4().hex[:12]
-    _AGENT_JOBS[job_id] = {
-        "status": "running",
-        "started": int(time.time() * 1000),
-        "user_id": user.id if user is not None else None,
-        "symbol": info.id,
-        "timeframe": body.timeframe,
-        "events": [],
-        "data": None,
-        "error": None,
-    }
-    memory = desk_memory.prompt_block(db, info.id, body.timeframe)
-    task = asyncio.create_task(
-        _run_agents_job(
-            job_id,
-            symbol=info.id,
-            timeframe=body.timeframe,
-            risk=body.risk,
-            profile=body.profile,
-            style=body.style,
-            include_strategy_cycle=body.include_strategy_cycle,
-            memory=memory,
-            user_id=user.id if user is not None else None,
-        )
-    )
-    _AGENT_TASKS.add(task)
-    task.add_done_callback(_AGENT_TASKS.discard)
-    return {
-        "ok": True,
-        "data": {
-            "job_id": job_id,
+    async with usage.charged(db, user, "agent_scan") as note:
+        _prune_agent_jobs()
+        job_id = uuid.uuid4().hex[:12]
+        _AGENT_JOBS[job_id] = {
             "status": "running",
+            "started": int(time.time() * 1000),
+            "user_id": user.id if user is not None else None,
             "symbol": info.id,
             "timeframe": body.timeframe,
-            "quota": note.as_dict() if note else None,
-        },
-    }
+            "events": [],
+            "data": None,
+            "error": None,
+        }
+        memory = desk_memory.prompt_block(db, info.id, body.timeframe)
+        task = asyncio.create_task(
+            _run_agents_job(
+                job_id,
+                symbol=info.id,
+                timeframe=body.timeframe,
+                risk=body.risk,
+                profile=body.profile,
+                style=body.style,
+                include_strategy_cycle=body.include_strategy_cycle,
+                memory=memory,
+                user_id=user.id if user is not None else None,
+            )
+        )
+        _AGENT_TASKS.add(task)
+        task.add_done_callback(_AGENT_TASKS.discard)
+        return {
+            "ok": True,
+            "data": {
+                "job_id": job_id,
+                "status": "running",
+                "symbol": info.id,
+                "timeframe": body.timeframe,
+                "quota": note.as_dict() if note else None,
+            },
+        }
 
 
 @router.get("/agents/analyze/jobs/{job_id}")

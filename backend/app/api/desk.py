@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import json
+import logging
 import secrets
 from typing import Any
 
@@ -12,7 +14,7 @@ from sqlalchemy import select
 
 from app.core.config import limits_for
 from app.core.db import SessionLocal
-from app.core.deps import DB, CurrentUser, OptionalUser, rate_limit
+from app.core.deps import DB, CurrentUser, OptionalUser, client_ip, rate_limit
 from app.core.errors import ApiError
 from app.core.plans import require_feature
 from app.core.timeutil import floor_candle, now_ms
@@ -20,7 +22,7 @@ from app.engines.indicators.momentum import macd, rsi
 from app.engines.indicators.moving_averages import ema
 from app.engines.indicators.volatility import atr
 from app.engines.llm.providers import router_from_env
-from app.models import Card, CardEvent, User, UserSettings
+from app.models import AnalyzerJob, Card, CardEvent, User, UserSettings
 from app.schemas import AnalyzeIn, AnalyzerIn
 from app.services import (
     chart_read,
@@ -38,6 +40,7 @@ A 60 s transport timeout cut the reply mid-JSON, so this router waits longer."""
 chart_router = router_from_env(timeout=150.0)
 
 _bucket: dict[str, tuple[int, int]] = {}
+log = logging.getLogger("spt.desk")
 #: image digest -> (timestamp, reading). Kept in memory only; the image itself is never stored.
 _VISION_CACHE: dict[str, tuple[float, Any]] = {}
 
@@ -52,7 +55,7 @@ def _owned(db, user, card_id: str) -> Card:
 @router.post("/cards/analyze")
 def analyze(body: AnalyzeIn, request: Request, user: CurrentUser, db: DB):
     """One press of Analyze. A PLAN costs no daily signal; TRADE NOW does."""
-    rate_limit(_bucket, f"analyze:{user.id}:{request.client.host if request.client else 'local'}", 30, 60_000)
+    rate_limit(_bucket, f"analyze:{user.id}:{client_ip(request)}", 30, 60_000)
     prefs = db.get(UserSettings, user.id)
     card, cached, snap = plans.create_card(
         db,
@@ -228,6 +231,60 @@ def _prune_analyzer_jobs() -> None:
     cutoff = now_ms() - _ANALYZER_TTL_MS
     for key in [k for k, job in _ANALYZER_JOBS.items() if job["started"] < cutoff]:
         _ANALYZER_JOBS.pop(key, None)
+    try:
+        with SessionLocal() as db:
+            for row in db.scalars(select(AnalyzerJob).where(AnalyzerJob.started < cutoff)).all():
+                db.delete(row)
+            db.commit()
+    except Exception:
+        pass
+
+
+def _persist_analyzer_job(job: dict[str, Any]) -> None:
+    """Mirror a job transition to the database; a mirror failure never kills the job."""
+    try:
+        with SessionLocal() as db:
+            row = db.get(AnalyzerJob, str(job.get("id")))
+            if row is None:
+                row = AnalyzerJob(id=str(job.get("id")), user_id=str(job.get("user_id")))
+                db.add(row)
+            row.user_id = str(job.get("user_id") or "")
+            row.status = str(job.get("status") or "running")
+            row.stage = str(job.get("stage") or "queued")[:32]
+            row.stage_label = str(job.get("stage_label") or "")[:120]
+            row.stage_detail_json = json.dumps(job.get("stage_detail") or {}, default=str)
+            row.steps_json = json.dumps(job.get("steps") or [], default=str)
+            row.steps_planned_json = json.dumps(job.get("steps_planned") or [], default=str)
+            row.started = int(job.get("started") or now_ms())
+            row.finished = int(job["finished"]) if job.get("finished") is not None else None
+            row.data_json = json.dumps(job["data"], default=str) if job.get("data") is not None else None
+            row.error = job.get("error")
+            db.commit()
+    except Exception:
+        pass
+
+
+def _job_from_record(row: AnalyzerJob) -> dict[str, Any]:
+    def _load(raw: str | None, default: Any) -> Any:
+        try:
+            return json.loads(raw) if raw else default
+        except (TypeError, ValueError):
+            return default
+
+    return {
+        "id": row.id,
+        "user_id": row.user_id,
+        "status": row.status,
+        "stage": row.stage,
+        "stage_label": row.stage_label,
+        "stage_detail": _load(row.stage_detail_json, {}),
+        "steps": _load(row.steps_json, []),
+        "steps_planned": _load(row.steps_planned_json, []),
+        "started": row.started,
+        "finished": row.finished,
+        "data": _load(row.data_json, None),
+        "error": row.error,
+    }
 
 
 def _analyzer_progress(job_id: str, key: str, label: str, detail: dict[str, Any] | None = None) -> None:
@@ -238,6 +295,7 @@ def _analyzer_progress(job_id: str, key: str, label: str, detail: dict[str, Any]
     job["stage_label"] = label
     job["stage_detail"] = detail or {}
     job["steps"].append({"key": key, "label": label, "at": now_ms(), "detail": detail or {}})
+    _persist_analyzer_job(job)
 
 
 async def _run_analyzer_job(job_id: str, body: AnalyzerIn, user_id: str) -> None:
@@ -263,13 +321,18 @@ async def _run_analyzer_job(job_id: str, body: AnalyzerIn, user_id: str) -> None
             router=chart_router,
         )
         job.update(status="done", data=data, finished=now_ms(), stage="verdict", stage_label="Verdict")
+        _persist_analyzer_job(job)
     except Exception as exc:  # a crashed read reports itself; it never hangs
+        # F-14: the detail goes to the server log; the client gets a stable,
+        # generic message instead of raw exception text.
+        log.warning("analyzer job %s failed: %s", job_id, type(exc).__name__)
         job.update(
             status="failed",
-            error=f"{type(exc).__name__}: {exc}"[:240],
+            error="The analysis could not finish. Please try again.",
             finished=now_ms(),
             stage_label="Failed",
         )
+        _persist_analyzer_job(job)
     finally:
         db.close()
 
@@ -294,6 +357,7 @@ async def start_analyzer_job(body: AnalyzerIn, user: CurrentUser, db: DB):
     job_id = f"an_{secrets.token_hex(8)}"
     _ANALYZER_JOBS[job_id] = {
         "id": job_id,
+        "user_id": user.id,
         "status": "running",
         "stage": "queued",
         "stage_label": "Queued",
@@ -305,6 +369,7 @@ async def start_analyzer_job(body: AnalyzerIn, user: CurrentUser, db: DB):
         "error": None,
         "steps_planned": [{"key": key, "label": label} for key, label in chart_read.STEPS],
     }
+    _persist_analyzer_job(_ANALYZER_JOBS[job_id])
     task = asyncio.create_task(_run_analyzer_job(job_id, body, user.id))
     _ANALYZER_TASKS.add(task)
     task.add_done_callback(_ANALYZER_TASKS.discard)
@@ -316,6 +381,24 @@ def analyzer_job(job_id: str, user: CurrentUser):
     """Poll one read: the step it is on, the steps behind it, and the result."""
     job = _ANALYZER_JOBS.get(job_id)
     if job is None:
+        # Not in memory: either this process restarted, or the job belongs to
+        # another account. Read the durable mirror and keep the same ownership rule.
+        with SessionLocal() as db:
+            row = db.get(AnalyzerJob, job_id)
+            if row is None or row.user_id != user.id:
+                raise ApiError("not_found", "That analysis is no longer here. Run it again.")
+            job = _job_from_record(row)
+            if job["status"] == "running":
+                job.update(
+                    status="failed",
+                    error="The backend restarted during the read. Run it again.",
+                    finished=now_ms(),
+                    stage_label="Interrupted",
+                )
+                _persist_analyzer_job(job)
+            _ANALYZER_JOBS[job_id] = job
+    # F-10: a job id is a capability only for the account that started it.
+    if job.get("user_id") != user.id:
         raise ApiError("not_found", "That analysis is no longer here. Run it again.")
     payload = {
         "job_id": job_id,

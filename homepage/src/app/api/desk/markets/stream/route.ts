@@ -21,10 +21,18 @@ export async function GET(request: Request): Promise<Response> {
   const incoming = new URL(request.url);
   const upstreamUrl = `${API}/api/v1/markets/stream${incoming.search}`;
 
+  // Preserve the client address the Next server resolved, so the API's
+  // per-client limits can tell viewers apart when it is configured to trust
+  // proxy headers.
+  const forwarded = request.headers.get("x-forwarded-for") ?? request.headers.get("x-real-ip") ?? "";
   let upstream: Response;
   try {
     upstream = await fetch(upstreamUrl, {
-      headers: { Accept: "text/event-stream", "Cache-Control": "no-cache" },
+      headers: {
+        Accept: "text/event-stream",
+        "Cache-Control": "no-cache",
+        ...(forwarded ? { "X-Forwarded-For": forwarded } : {}),
+      },
       cache: "no-store",
       signal: request.signal,
     });

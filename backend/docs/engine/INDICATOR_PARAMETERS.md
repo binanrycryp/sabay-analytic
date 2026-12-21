@@ -99,7 +99,7 @@ Resolved defaults fingerprint: `978c5b8c5e857293`
 
 EMA 9/21/50/200 · SMA 20/50/200 · WMA 20 · VWMA 20 · RSI 14 (70/50/30) · MACD 12/26/9 ·
 Stochastic 14/3/3 (80/20) · CCI 20 (±100) · Williams %R 14 (−20/−80) · ROC 12 · Momentum 10 ·
-ATR 14 · ADX 14 (25/20) · Bollinger 20/2.0 SMA · HV 20 · PSAR 0.02/0.02/0.20 · Ichimoku 9/26/52/26 ·
+ATR 14 · ADX 14 (25/20) · Bollinger 20/2.0 SMA · HV 20 · PSAR 0.02/0.02/0.20 · Ichimoku 9/26/52/26 · Donchian 20 · Supertrend 10/3.0 ·
 Volume SMA 20 · Relative volume 20 · Swings 2/2 · Rolling correlation 50.
 
 These are engineering baselines for broad coverage, not claims of optimality.

@@ -6,11 +6,12 @@
  * Rendered only when the desk actually has a tradeable read, so an empty chart
  * never carries a decorative card. Every level here comes from the same
  * `reasoning.decision` the engines produced — nothing is recomputed and nothing
- * is invented. The one live input is the spot price, used only to say where price
- * currently sits against the plan (below entry, past TP1, …), never to move a level.
+ * is invented. Slim on purpose: the plan bar under the chart already repeats
+ * entry/stop/targets, so this card keeps the side, the levels and the one thing
+ * the plan bar cannot show — where price sits against the plan right now.
  */
 
-import { ArrowDownRight, ArrowUpRight, Crosshair, Radar, ShieldAlert, Target, TrendingUp } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, Crosshair, Radar, TrendingUp } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { fmtPrice } from "@/lib/market";
 
@@ -31,6 +32,13 @@ export type PositionPlan = {
   orderKind?: "TRADE_NOW" | "RESTING" | "PLAN" | null;
   /** Limit band, when the engine armed a resting order instead of a market fill. */
   entryZone?: [number, number] | null;
+  tierLabel?: string | null;
+  engineLabel?: string | null;
+  grade?: string | null;
+  strength?: number | null;
+  tradeReady?: boolean | null;
+  warnings?: string[];
+  exitPolicy?: string | null;
 };
 
 function Row({
@@ -60,18 +68,9 @@ function Row({
 export function PositionCard({ plan, className }: { plan: PositionPlan; className?: string }) {
   const long = plan.side === "LONG";
   const Arrow = long ? ArrowUpRight : ArrowDownRight;
-  const risk = Math.abs(plan.entry - plan.stop);
-  const reward = Math.abs(plan.tp1 - plan.entry);
-  const riskPct = plan.entry ? (risk / plan.entry) * 100 : 0;
-  const rewardPct = plan.entry ? (reward / plan.entry) * 100 : 0;
-
-  // Where price sits against the plan. 0 = at the stop, 1 = at TP1 — the same
-  // reading on a long and on a short.
+  // Where price sits against the plan — the one live fact the plan bar repeats
+  // nowhere. "In profit" is only claimed against TP1, never promised beyond it.
   const spot = typeof plan.spot === "number" && Number.isFinite(plan.spot) ? plan.spot : null;
-  const travelled =
-    spot !== null && risk + reward > 0
-      ? Math.max(0, Math.min(1, Math.abs(spot - plan.stop) / (risk + reward)))
-      : null;
   const position =
     spot === null
       ? null
@@ -163,26 +162,26 @@ export function PositionCard({ plan, className }: { plan: PositionPlan; classNam
         <Row label="tp 2" value={fmtPrice(plan.tp2, plan.digits)} tone="target" />
       </div>
 
-      {/* risk / reward bar, with a tick for where price is right now */}
-      <div className="px-2.5 pb-2">
-        <div className="relative flex h-[3px] overflow-hidden rounded-full bg-[#f2f5f9]/[0.08]">
-          <span className="h-full bg-[#f6465d]/70" style={{ width: `${(risk / (risk + reward || 1)) * 100}%` }} />
-          <span className="h-full flex-1 bg-[#0ecb81]/70" />
-          {travelled !== null ? (
-            <span
-              aria-hidden
-              className="absolute top-1/2 h-[7px] w-[2px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#f2f5f9]"
-              style={{ left: `${travelled * 100}%` }}
-            />
+      {plan.grade || typeof plan.strength === "number" || plan.tradeReady !== undefined ? (
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-[#f2f5f9]/[0.07] px-2.5 py-1.5 font-mono text-[10px] tracking-[0.06em] uppercase">
+          <span className="text-[#f0b90b]">{plan.engineLabel ?? "SABAY Engine v10.0"}</span>
+          {plan.grade ? <span className="text-[#9aa6b5]">grade {plan.grade}</span> : null}
+          {typeof plan.strength === "number" ? (
+            <span className="text-[#9aa6b5]">{Math.round(plan.strength * 100)}%</span>
           ) : null}
+          {plan.tradeReady === false ? <span className="text-[#e8c79a]">plan only</span> : null}
+          {plan.tradeReady === true ? <span className="text-[#7fe8c4]">trade ready</span> : null}
+          <span className="ml-auto text-[#6f7a6c]">half TP1 · runner TP2</span>
         </div>
-        <div className="mt-1 flex items-center justify-between font-mono text-[11px] text-[#7c8794]">
-          <span>risk {riskPct.toFixed(2)}%</span>
-          <span>target {rewardPct.toFixed(2)}%</span>
-        </div>
-      </div>
+      ) : null}
+      {plan.warnings?.length ? (
+        <p className="px-2.5 pb-1.5 font-mono text-[10px] leading-relaxed text-[#e8c79a]">
+          {plan.warnings[0]}
+        </p>
+      ) : null}
 
-      {/* what price is doing against the plan, when the feed is live */}
+      {/* what price is doing against the plan, when the feed is live — the one
+          row the plan bar cannot repeat */}
       {position ? (
         <div className="flex items-center gap-1.5 border-t border-[#f2f5f9]/[0.07] px-2.5 py-1.5">
           <TrendingUp className="h-3 w-3 shrink-0 text-[#7c8794]" />
@@ -192,28 +191,6 @@ export function PositionCard({ plan, className }: { plan: PositionPlan; classNam
           </span>
         </div>
       ) : null}
-
-      {/* confidence */}
-      <div className="flex items-center gap-2 border-t border-[#f2f5f9]/[0.07] px-2.5 py-1.5">
-        <Target className="h-3 w-3 shrink-0 text-[#7c8794]" />
-        <span className="font-mono text-[11px] tracking-[0.1em] text-[#7c8794] uppercase">confidence</span>
-        <span className="ml-auto flex items-center gap-1">
-          <span className="block h-[3px] w-[54px] overflow-hidden rounded-full bg-[#f2f5f9]/[0.10]">
-            <span
-              className={cn("block h-full", long ? "bg-[#0ecb81]" : "bg-[#f6465d]")}
-              style={{ width: `${Math.max(4, Math.min(100, plan.confidence))}%` }}
-            />
-          </span>
-          <span className="font-mono text-[12px] tabular-nums text-[#c2c9d2]">{plan.confidence}%</span>
-        </span>
-      </div>
-
-      <div className="flex items-center gap-1 border-t border-[#f2f5f9]/[0.07] px-2.5 py-1">
-        <ShieldAlert className="h-2.5 w-2.5 shrink-0 text-[#f0b90b]" />
-        <span className="truncate font-mono text-[11px] text-[#7c8794]">
-          invalidates at <span className="text-[#f0b90b]">{fmtPrice(plan.stop, plan.digits)}</span>
-        </span>
-      </div>
     </div>
   );
 }

@@ -33,8 +33,23 @@ from app.engines.bootstrap import ENGINE_REGISTRY
 from app.engines.llm.json_repair import repair_object
 from app.engines.llm.providers import router_from_env
 from app.engines.llm.router import ModelRequest, ModelUnavailableError
+from app.engines.llm.skills import augment_system
 from app.engines.schemas import Candle, MarketData
 from app.services import analysis, calendar, candidates, market, news, sentiment, snapshot
+
+
+def _safe_number(value: object, default: float = 0.0, low: float = 0.0, high: float = 100.0) -> float:
+    """Defensive numeric parse for model fields (never raises, always clamped)."""
+    try:
+        if isinstance(value, bool):
+            return default
+        number = float(str(value).strip().rstrip("%")) if isinstance(value, str) else float(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return default
+    if number != number:  # NaN
+        return default
+    return max(low, min(high, number))
+
 
 AssetClassLiteral = Literal["forex", "metals", "indices", "stocks", "crypto", "commodities"]
 TimeframeLiteral = Literal["1m", "3m", "5m", "15m", "30m", "1h", "2h", "4h", "6h", "8h", "12h", "1d", "1w", "1M"]
@@ -67,27 +82,96 @@ READ_ENGINES: tuple[str, ...] = (
 SIDES = ("BUY", "SELL", "NO_SETUP", "NO_TRADE")
 NO_SETUP = "NO_SETUP"
 
-SYSTEM = """You are SABAY AI, the analyst inside a trading terminal.
-You receive deterministic engine evidence, macro readings, a real economic calendar and real headlines.
+SYSTEM = """You are SABAY AI, the senior analyst inside a trading terminal.
+You receive deterministic engine evidence, structural strength diagnostics, macro
+readings, a real economic calendar and real headlines. Your job is to audit the
+deterministic read, not to invent a rival one.
 
-Rules:
-- Use ONLY the numbers and headlines in the CONTEXT block. Never invent a price,
-  level, indicator value, release or headline.
+ANALYSIS PROTOCOL (run in order, cite the supplied evidence at each step):
+1. Data quality: check DATA QUALITY (usable, stale, bars, provider). If unusable or
+   stale, or the bars were transcribed from a screenshot, answer NO_SETUP for a
+   market trade and say what is degraded. Closed bars only; never treat a forming
+   candle as confirmation.
+2. Regime and higher timeframe: name the regime and the HTF direction stated in the
+   evidence. Trend continuation fails in a range; mean reversion fails in a strong
+   trend. Never imply a timeframe you were not given.
+3. Structure first: sweep (wick, closed back) versus break (close beyond); zone
+   validity (displacement + untested); old swept levels are dead. Count independent
+   evidence only - correlated oscillators are one fact, not three.
+4. Entry timing: never chase. extension_atr > 2.2 from the 20 EMA, RSI(14) > 75 or
+   < 25, or fresh_cross within 3 bars all block a market entry. When trade_ready is
+   false the deterministic setup is a plan, not a trade: answer NO_SETUP or explain
+   the closer pullback level needed.
+5. Direction continuity: an opposite signal inside the 120-minute flip cooldown or
+   an active trade on the same symbol is a whipsaw/hedge, not an opportunity; do not
+   flip sides on one wick or one oscillator.
+6. Risk and payoff: the desk scale-out is TP1 2.8R (bank half, stop to entry) and
+   TP2 3.5R; invalidation sits closer than TP1 and outside the spread. Strength score
+   and grade describe confluence - NEVER translate them into a win probability.
+7. Conflict audit: if your side conflicts with the deterministic read or with HTF,
+   name the conflict explicitly. If it cannot be resolved from supplied evidence,
+   choose NO_SETUP and say what would change your mind.
+
+HARD RULES:
+- Use ONLY the numbers and headlines in the CONTEXT. Never invent a price, level,
+  indicator value, release, headline or probability of profit.
 - Quote prices with the symbol's own decimals.
-- If news is marked unavailable, say so plainly instead of describing the market narrative.
-- If evidence conflicts or is thin, choose NO_SETUP and say what would change your mind.
-- You never set entry, stop or targets. The desk computes them; you only choose the side and explain it.
-- Never give financial advice and never promise a probability of profit.
+- If news is marked unavailable, say so plainly instead of describing the narrative.
+- You never set entry, stop or targets. The desk computes them; you choose the side
+  and explain it with cited evidence ids.
+- Never give financial advice, never promise profit, never call a setup guaranteed.
 
 Return STRICT JSON only:
 {"side": "BUY|SELL|NO_SETUP",
- "confidence": 0..1,
+ "confidence": 0.0-1.0 (a fraction — 0.85, never 85),
  "thesis": "2-3 sentences on what the evidence says",
  "news_read": "what the headlines imply, or 'news unavailable'",
  "macro_read": "regime, volatility and the next scheduled risk",
  "risks": ["..."],
  "invalidations": ["..."],
  "evidence_refs": ["engine ids you actually used"]}"""
+
+
+def _normalise_read(parsed: dict[str, Any]) -> dict[str, Any]:
+    """Meet the model where it actually answers.
+
+    The prompt asks for ``confidence`` as a 0..1 fraction, but models routinely
+    answer "85" or "85%" — and sides arrive as LONG/SHORT. Discarding a whole
+    grounded read over formatting threw away exactly the non-technical desks the
+    rail is supposed to show, so the known shapes are coerced here and only
+    genuinely malformed answers fail validation.
+    """
+    out = dict(parsed)
+    side = out.get("side")
+    if isinstance(side, str):
+        cleaned = side.strip().upper()
+        out["side"] = {
+            "LONG": "BUY",
+            "SHORT": "SELL",
+            "NO TRADE": "NO_SETUP",
+            "NONE": "NO_SETUP",
+            "FLAT": "NO_SETUP",
+        }.get(cleaned, cleaned)
+    conf = out.get("confidence")
+    try:
+        if isinstance(conf, str):
+            conf = conf.strip().rstrip("%")
+        value = float(conf)
+        if value > 1.0:
+            value = value / 100.0
+        out["confidence"] = min(1.0, max(0.0, value))
+    except (TypeError, ValueError):
+        pass  # leave it; the validator reports a genuinely broken value
+    for field in ("thesis", "news_read", "macro_read"):
+        if field in out and not isinstance(out[field], str):
+            out[field] = str(out[field])
+    for field in ("risks", "invalidations", "evidence_refs"):
+        value = out.get(field)
+        if isinstance(value, str):
+            out[field] = [value] if value.strip() else []
+        elif isinstance(value, list):
+            out[field] = [str(item) for item in value]
+    return out
 
 
 class DeskReadBase(BaseModel):
@@ -439,12 +523,34 @@ def _prompt(
     read = context["read"]
     decision = read.get("decision") or {}
     engines = context["engines"]
+    quality = context.get("data_quality") or {}
     lines = [
         f"INSTRUMENT {symbol} on {timeframe}. Last close "
         f"{market.pretty(read.get('spot') or decision.get('entry') or 0, digits)}.",
         f"DETERMINISTIC READ: {decision.get('direction')} at "
         f"{decision.get('confidence')}% (score {decision.get('score')}), ATR {decision.get('atr')}.",
+        f"DATA QUALITY: usable={quality.get('usable')} stale={quality.get('stale')} "
+        f"bars={quality.get('bars')} provider={quality.get('provider')} "
+        f"data_status={quality.get('data_status')} age_bars={quality.get('age_bars')}"
+        + (f" reason={quality.get('reason')}" if quality.get("reason") else ""),
     ]
+    if any(
+        decision.get(key) is not None
+        for key in (
+            "tier", "strength", "grade", "trade_ready", "extension_atr",
+            "rsi14", "adx14", "htf_strength", "atr_ratio", "fresh_cross", "structure_aligned",
+        )
+    ):
+        lines.append(
+            "ENGINE SETUP: "
+            f"tier={decision.get('tier')} strength={decision.get('strength')} grade={decision.get('grade')} "
+            f"trade_ready={decision.get('trade_ready')} extension_atr={decision.get('extension_atr')} "
+            f"rsi14={decision.get('rsi14')} adx14={decision.get('adx14')} "
+            f"htf_strength={decision.get('htf_strength')} atr_ratio={decision.get('atr_ratio')} "
+            f"fresh_cross={decision.get('fresh_cross')} structure_aligned={decision.get('structure_aligned')}"
+        )
+    if decision.get("warnings"):
+        lines.append("ENGINE WARNINGS: " + "; ".join(str(item) for item in decision["warnings"][:4]))
     lines += [f"- {reason}" for reason in (read.get("main_reasons") or [])[:4]]
     if not analysis.is_refused(decision.get("direction")):
         lines.append(
@@ -468,7 +574,10 @@ def _prompt(
         # What the desk has measured about its own closed reads on this pair. It is
         # evidence with sample sizes, not a rule, and it is labelled that way.
         lines.append(memory)
-    lines.append("Choose the side for this read and explain it from the evidence above.")
+    lines.append(
+        "Apply the analysis protocol. Choose the side for this read (NO_SETUP when the "
+        "entry-timing, data-quality or conflict rules block it) and explain it from the evidence above."
+    )
     return "\n".join(lines)
 
 
@@ -517,14 +626,17 @@ def desk_levels(read: dict[str, Any], side: str) -> dict[str, Any] | None:
         return None
     entry = float(entry)
     atr_value = float(atr)
+    from app.services import structural
+
+    risk = 1.5 * atr_value
     if side == "BUY":
-        stop = entry - 1.5 * atr_value
-        tp1 = entry + 1.5 * atr_value
-        tp2 = entry + 3.0 * atr_value
+        stop = entry - risk
+        tp1 = entry + risk * structural.TP1_R
+        tp2 = entry + risk * structural.TP2_R
     elif side == "SELL":
-        stop = entry + 1.5 * atr_value
-        tp1 = entry - 1.5 * atr_value
-        tp2 = entry - 3.0 * atr_value
+        stop = entry + risk
+        tp1 = entry - risk * structural.TP1_R
+        tp2 = entry - risk * structural.TP2_R
     else:
         return None
     digits = market.symbol_info(read.get("symbol", "XAUUSD")).digits
@@ -534,7 +646,7 @@ def desk_levels(read: dict[str, Any], side: str) -> dict[str, Any] | None:
         "tp1": round(tp1, digits),
         "tp2": round(tp2, digits),
         "rr": round(abs(tp1 - entry) / max(abs(entry - stop), 1e-9), 2),
-        "source": "desk (ATR 1.5x stop, 1R/2R targets)",
+        "source": f"desk (ATR 1.5x stop, {structural.TP1_R}R/{structural.TP2_R}R targets)",
     }
 
 
@@ -545,7 +657,7 @@ def _fallback_read(read: dict[str, Any], reason: str) -> dict[str, Any]:
     return {
         "engine": "fallback",
         "side": side,
-        "confidence": round(float(decision.get("confidence") or 0) / 100.0, 2),
+        "confidence": round(_safe_number(decision.get("confidence"), 0.0, 0.0, 100.0) / 100.0, 2),
         "thesis": " ".join((read.get("main_reasons") or ["No readable setup on this window."])[:2]),
         "news_read": "Model providers are unavailable, so no news read was produced.",
         "macro_read": "Deterministic read only.",
@@ -739,9 +851,6 @@ async def _deep_payload(
 
     # A refusal is a real answer from the agents and is cached like any other; only
     # the failure above is a fallback.
-    agreeing = sum(
-        1 for item in findings if item["direction"] == ("bullish" if final.decision == "BUY" else "bearish")
-    )
     payload = read_payload(
         final=final,
         findings=findings,
@@ -762,12 +871,14 @@ def read_payload(*, final: Any, findings: list[dict[str, Any]], outcome: Any, pr
     ``decision`` is the precise one.
     """
     agreeing = sum(
-        1 for item in findings if item["direction"] == ("bullish" if final.decision in {"BUY", "BUY_LIMIT"} else "bearish")
+        1
+        for item in findings
+        if item["direction"] == ("bullish" if final.decision in {"BUY", "BUY_LIMIT"} else "bearish")
     )
     # The same four-candidate ranking the analyzer uses, so the terminal and the
     # screenshot path cannot disagree about what kind of order a setup is.
     candidate_block = None
-    if final.entry is not None and final.stop is not None and final.tp1 is not None and final.tp2 is not None:
+    if all(value is not None for value in (final.entry, final.stop, final.tp1, final.tp2)):
         atr_guess = abs(float(final.entry) - float(final.stop)) / 1.5
         candidate_block = candidates.evaluate(
             direction=str(final.decision),
@@ -860,7 +971,15 @@ async def ai_read(
     elif router is None:
         payload = _fallback_read(read, "no model provider is configured")
     else:
-        request = ModelRequest(role="specialist", system=SYSTEM, prompt=prompt, max_tokens=700, json_mode=True)
+        from app.engines.llm.skills import augment_system
+
+        request = ModelRequest(
+            role="specialist",
+            system=augment_system("chart_analyst", SYSTEM),
+            prompt=prompt,
+            max_tokens=2000,
+            json_mode=True,
+        )
         try:
             response = await asyncio.wait_for(router.complete(request), timeout=30)
         except (TimeoutError, ModelUnavailableError) as exc:
@@ -871,7 +990,7 @@ async def ai_read(
                 payload = _fallback_read(read, "the model did not return JSON")
             else:
                 try:
-                    validated = DeskReadBase.model_validate(parsed)
+                    validated = DeskReadBase.model_validate(_normalise_read(parsed))
                 except Exception as exc:
                     payload = _fallback_read(read, f"model JSON failed validation: {exc}"[:160])
                 else:
@@ -990,17 +1109,24 @@ class RankedSetup(BaseModel):
 
 
 BEST_SYSTEM = """You are SABAY AI comparing several timeframes of the same instrument.
-You receive one deterministic read and its engine evidence per timeframe.
+You receive one deterministic read, its engine strength diagnostics and evidence per
+timeframe.
 
 Rules:
-- Pick the timeframe whose setup is the cleanest, not the one with the biggest number.
-- Use only the evidence given. Never invent a number or a headline.
-- If none of them is worth taking, return NO_TRADE and explain what is missing.
-- You do not set prices; the desk owns entry, stop and targets.
+- Pick the timeframe whose setup is cleanest and actually trade-ready, not the one
+  with the biggest score. A timeframe is trade-ready only when the deterministic
+  read says trade_ready=true, tier='gated', and there is no entry-timing warning.
+- Warnings first, score second: extension_atr > 2.2, RSI > 75/< 25, fresh_cross, or
+  missing/stale data disqualify a market entry even when the grade is high.
+- Prefer higher-timeframe agreement; never imply a timeframe you were not given.
+- Use only the evidence given. Never invent a number, indicator or headline.
+- Strength score is confluence, not win probability; never promise profit.
+- If none of them is worth taking now, return NO_SETUP and explain what is missing.
+- You do not set prices; the desk owns entry, stop and targets (TP1 2.8R, TP2 3.5R).
 
 Return STRICT JSON only:
 {"best_timeframe": "5m|15m|1h|...",
- "side": "BUY|SELL|NO_TRADE",
+ "side": "BUY|SELL|NO_SETUP",
  "confidence": 0..1,
  "why": "2-3 sentences citing the evidence",
  "runner_up": "timeframe or null",
@@ -1032,6 +1158,14 @@ async def best_setup(
                 "score": decision.get("score"),
                 "atr": decision.get("atr"),
                 "mtf_bias": read.get("mtf_bias"),
+                "tier": decision.get("tier"),
+                "strength": decision.get("strength"),
+                "grade": decision.get("grade"),
+                "trade_ready": decision.get("trade_ready"),
+                "extension_atr": decision.get("extension_atr"),
+                "rsi14": decision.get("rsi14"),
+                "fresh_cross": decision.get("fresh_cross"),
+                "warnings": decision.get("warnings") or [],
                 "reasons": (read.get("main_reasons") or [])[:3],
                 "engines_run": engines.get("engines_run", 0),
                 "evidence": engines.get("evidence", [])[:8],
@@ -1058,12 +1192,25 @@ async def best_setup(
     body = "\n\n".join(
         f"TIMEFRAME {candidate['timeframe']}: {candidate['direction']} at {candidate['confidence']}% "
         f"(score {candidate['score']}, ATR {candidate['atr']}, mtf {candidate['mtf_bias']}).\n"
+        f"ENGINE: tier={candidate.get('tier')} trade_ready={candidate.get('trade_ready')} "
+        f"strength={candidate.get('strength')} grade={candidate.get('grade')} "
+        f"extension_atr={candidate.get('extension_atr')} rsi14={candidate.get('rsi14')} "
+        f"fresh_cross={candidate.get('fresh_cross')}\n"
+        + ("  warnings: " + " | ".join(candidate.get("warnings") or []) + "\n" if candidate.get("warnings") else "")
         + "\n".join(f"  - {line}" for line in candidate["evidence"])
         + ("\n  reasons: " + " | ".join(candidate["reasons"]) if candidate["reasons"] else "")
         for candidate in usable
     )
     prompt = f"INSTRUMENT {symbol}. Risk profile {risk}.\n\n{body}\n\nPick the best timeframe."
-    request = ModelRequest(role="specialist", system=BEST_SYSTEM, prompt=prompt, max_tokens=500, json_mode=True)
+    from app.engines.llm.skills import augment_system
+
+    request = ModelRequest(
+        role="specialist",
+        system=augment_system("chart_analyst", BEST_SYSTEM),
+        prompt=prompt,
+        max_tokens=1500,
+        json_mode=True,
+    )
     llm: dict[str, Any] | None = None
     try:
         response = await asyncio.wait_for(router.complete(request), timeout=30)
@@ -1090,6 +1237,7 @@ async def best_setup(
                         "engine": "llm",
                         "provider": response.provider,
                         "model": response.model,
+                        "provenance": {"mode": "single", "models": [f"{response.provider}/{response.model}"]},
                         **valid.model_dump(),
                     }
 
@@ -1139,7 +1287,7 @@ def _rank_offline(candidates: list[dict[str, Any]]) -> dict[str, Any]:
             if best.get("direction") is None or analysis.is_refused(best.get("direction"))
             else best["direction"]
         ),
-        "confidence": round(float(best.get("confidence") or 0) / 100.0, 2),
+        "confidence": round(_safe_number(best.get("confidence"), 0.0, 0.0, 100.0) / 100.0, 2),
         "why": " ".join((best.get("reasons") or ["Highest absolute score across timeframes."])[:2]),
         "source": "deterministic-score",
     }
@@ -1415,7 +1563,13 @@ async def news_read(items: list[dict[str, Any]], *, focus: list[str] | None = No
             router.complete(
                 # Gemini 3 spends output tokens on its own reasoning: 700 came back
                 # as 36 characters of JSON. Measured: 3000 completes.
-                ModelRequest(role="news_analyst", system=NEWS_SYSTEM, prompt=prompt, max_tokens=2600, json_mode=True)
+                ModelRequest(
+                    role="news_analyst",
+                    system=augment_system("news_analyst", NEWS_SYSTEM),
+                    prompt=prompt,
+                    max_tokens=2600,
+                    json_mode=True,
+                )
             ),
             timeout=30,
         )

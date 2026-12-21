@@ -17,7 +17,7 @@ read stays reproducible from the same candles.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+import itertools
 from typing import Any
 
 from app.services import market
@@ -71,7 +71,7 @@ def _rsi(closes: list[float], period: int = 14) -> float:
 def _atr(bars: list[dict], period: int = 14) -> float:
     window = bars[-period - 1 :]
     ranges = []
-    for previous, current in zip(window, window[1:], strict=False):
+    for previous, current in itertools.pairwise(window):
         ranges.append(
             max(
                 current["h"] - current["l"],
@@ -98,8 +98,10 @@ def _session_closed(symbol: str, now: int) -> bool:
         return False
     if getattr(info, "session", "") == "24/7":
         return False
-    moment = datetime.fromtimestamp(now / 1000, tz=UTC)
-    return moment.weekday() >= 5
+    from app.services import market_hours
+
+    closed, _reason = market_hours.is_closed(symbol, now)
+    return closed
 
 
 def freshness(bars: list[dict], timeframe: str, now: int | None = None, symbol: str = "") -> dict[str, Any]:
@@ -407,7 +409,10 @@ def zone_entry(
         "order_type": "MARKET" if best["distance"] <= near else "LIMIT",
         "entry": round(best["level"], digits),
         "zone": {"kind": best["kind"], "top": round(best["top"], digits), "bottom": round(best["bottom"], digits)},
-        "why": f"price is {best['distance'] / atr:.2f}× ATR from the {best['kind']} edge at {round(best['level'], digits)}",
+        "why": (
+            f"price is {best['distance'] / atr:.2f}× ATR from the "
+            f"{best['kind']} edge at {round(best['level'], digits)}"
+        ),
     }
 
 

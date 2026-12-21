@@ -8,6 +8,7 @@ import {
   BellRing,
   CandlestickChart,
   ChevronRight,
+  CircleUserRound,
   CreditCard,
   Crosshair,
   FlaskConical,
@@ -19,8 +20,8 @@ import {
   ScanLine,
   Send,
   Settings,
-  ShieldCheck,
   ShieldAlert,
+  ShieldCheck,
   Trophy,
   Zap,
 } from "lucide-react";
@@ -28,66 +29,74 @@ import { cn, formatPrice } from "@/lib/utils";
 import { Logo } from "@/components/brand/logo";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { AccountMenu } from "@/components/app/account-menu";
-import { Holly } from "@/components/festive/holly";
-import { WinterToggle } from "@/components/festive/winter-toggle";
 import { signOut } from "@/lib/sign-out";
 import { SYMBOLS } from "@/lib/desk-constants";
 import { deskApi, type Me } from "@/lib/desk-api";
 import { fmtChange, fmtPrice, useLiveMarket } from "@/lib/market";
-import { LiveDot, TickerTape } from "@/components/app/deck";
+import { TickerTape } from "@/components/app/deck";
+import { Avatar } from "@/components/app/avatar";
+import { Holly } from "@/components/festive/holly";
+import { WinterToggle } from "@/components/festive/winter-toggle";
 
 const GROUPS = [
   {
     label: "Trade",
     items: [
       { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
-      { href: "/terminal", label: "Terminal", icon: Crosshair },
-      { href: "/chart", label: "Chart", icon: CandlestickChart },
-      { href: "/signals", label: "Signals", icon: Radio },
+      { href: "/dashboard/terminal", label: "Terminal", icon: Crosshair },
+      { href: "/dashboard/chart", label: "Chart", icon: CandlestickChart },
+      { href: "/dashboard/signals", label: "Signals", icon: Radio },
     ],
   },
   {
     label: "Read the market",
     items: [
-      { href: "/chart-analyzer", label: "Chart Analyzer", icon: ScanLine },
-      { href: "/news-signals", label: "News Signals", icon: ShieldAlert },
-      { href: "/news", label: "News", icon: Newspaper },
+      { href: "/dashboard/chart-analyzer", label: "Chart Analyzer", icon: ScanLine },
+      { href: "/dashboard/news-signals", label: "News Signals", icon: ShieldAlert },
+      { href: "/dashboard/news", label: "News", icon: Newspaper },
     ],
   },
   {
     label: "Account",
     items: [
-      { href: "/alerts", label: "Alerts", icon: BellRing },
-      { href: "/backtest", label: "Backtest", icon: FlaskConical },
-      { href: "/subscription", label: "Subscription", icon: CreditCard },
-      { href: "/settings", label: "Settings", icon: Settings },
+      { href: "/dashboard/alerts", label: "Alerts", icon: BellRing },
+      { href: "/dashboard/backtest", label: "Backtest", icon: FlaskConical },
+      { href: "/dashboard/subscription", label: "Subscription", icon: CreditCard },
+      { href: "/dashboard/profile", label: "Profile", icon: CircleUserRound },
+      { href: "/dashboard/settings", label: "Settings", icon: Settings },
     ],
   },
 ] as const;
 
 const SECTION_LABELS: Record<string, string> = {
   "/dashboard": "Overview",
-  "/terminal": "Terminal",
-  "/chart": "Chart",
-  "/signals": "Desk feed",
-  "/chart-analyzer": "Chart analyzer",
-  "/news-signals": "News signals",
-  "/news": "News",
-  "/alerts": "Alerts",
-  "/backtest": "Backtest",
-  "/subscription": "Subscription",
-  "/settings": "Settings",
-  "/admin": "Staff console",
+  "/dashboard/terminal": "Terminal",
+  "/dashboard/chart": "Chart",
+  "/dashboard/signals": "Desk feed",
+  "/dashboard/chart-analyzer": "Chart analyzer",
+  "/dashboard/news-signals": "News signals",
+  "/dashboard/news": "News",
+  "/dashboard/alerts": "Alerts",
+  "/dashboard/backtest": "Backtest",
+  "/dashboard/subscription": "Subscription",
+  "/dashboard/profile": "Profile",
+  "/dashboard/settings": "Settings",
+  "/dashboard/admin": "Staff console",
 };
 
 function sectionLabel(pathname: string): string {
-  const key = Object.keys(SECTION_LABELS).find((href) => pathname === href || pathname.startsWith(`${href}/`));
+  // Exact match first, then the longest prefix: "/dashboard/terminal" must not
+  // be labelled by its "/dashboard" parent just because it comes first.
+  if (SECTION_LABELS[pathname]) return SECTION_LABELS[pathname];
+  const key = Object.keys(SECTION_LABELS)
+    .filter((href) => pathname.startsWith(`${href}/`))
+    .sort((a, b) => b.length - a.length)[0];
   return key ? SECTION_LABELS[key] : "Desk";
 }
 
 const ADMIN_GROUP = {
   label: "Staff",
-  items: [{ href: "/admin", label: "Admin console", icon: ShieldCheck }],
+  items: [{ href: "/dashboard/admin", label: "Admin console", icon: ShieldCheck }],
 } as const;
 
 export function DeskShell({
@@ -104,7 +113,6 @@ export function DeskShell({
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [me, setMe] = useState<Me | null>(null);
-  const [apiUp, setApiUp] = useState<boolean | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -113,20 +121,42 @@ export function DeskShell({
       .then((data) => {
         if (!alive) return;
         setMe(data);
-        setApiUp(true);
       })
       .catch(() => {
-        if (alive) setApiUp(false);
+        /* signed out or the API is down: the rail card renders the signed-out state */
       });
     return () => {
       alive = false;
     };
   }, []);
 
+  // The profile page saves a new logo or display name; the shell fetched /me long
+  // ago, so without this the top bar and the account menu would keep showing the
+  // old account logo until a full reload.
+  useEffect(() => {
+    const onProfileUpdated = (event: Event) => {
+      const detail = (event as CustomEvent<{ name?: string; avatar?: string | null }>).detail;
+      setMe((current) =>
+        current
+          ? {
+              ...current,
+              user: {
+                ...current.user,
+                name: detail.name ?? current.user.name,
+                avatar: detail.avatar !== undefined ? detail.avatar : current.user.avatar,
+              },
+            }
+          : current,
+      );
+    };
+    window.addEventListener("sabay:profile-updated", onProfileUpdated);
+    return () => window.removeEventListener("sabay:profile-updated", onProfileUpdated);
+  }, []);
+
   const market = useLiveMarket();
   const livePlan = me?.user.plan ?? plan;
   const signalsMax = me?.usage.signals.limit ?? 3;
-  const initials = (me?.user.name ?? "RT").slice(0, 2).toUpperCase();
+  const initials = (me?.user.name ?? "·").slice(0, 2).toUpperCase();
   // Staff see the console in their own group; everyone else never learns it exists.
   type NavGroup = { label: string; items: ReadonlyArray<{ href: string; label: string; icon: typeof Settings }> };
   const groups: ReadonlyArray<NavGroup> = me?.plan?.is_admin ? [...GROUPS, ADMIN_GROUP] : GROUPS;
@@ -212,35 +242,73 @@ export function DeskShell({
             ))}
           </nav>
 
-          {/* plan + quota */}
+          {/* The account card: who is at the desk and what the plan allows today.
+              It replaces the old "engine live / GMT+7" strip, which repeated the
+              same words on every page and earned none of this space. */}
           <div className="mt-4 rounded-xl border border-[#f2f5f9]/[0.09] bg-[#f2f5f9]/[0.02] p-3">
-            <div className="flex items-center justify-between">
-              <span className="deck-label text-[12px]">Plan</span>
-              <span className="rounded-full border border-[#f0b90b]/30 bg-[#f0b90b]/10 px-2 py-[2px] font-mono text-[12px] tracking-[0.12em] text-[#f5c542] uppercase">
-                {livePlan}
-              </span>
-            </div>
-
-            <div className="mt-3 flex items-center gap-1.5 border-t border-[#f2f5f9]/[0.08] pt-2.5">
-              <LiveDot tone={apiUp === false ? "amber" : "jade"} />
-              <span className="font-mono text-[12px] tracking-[0.12em] text-[#8d99a6] uppercase">
-                {apiUp === false ? "local data" : apiUp ? "engine live" : "linking"}
-              </span>
-              <span className="ml-auto text-[12px] text-[#7c8794]">GMT+7</span>
-            </div>
-
-            {/* The drawer is the only navigation a phone gets, so signing out has
-                to be reachable here as well as from the account menu. */}
             {me ? (
-              <button
-                type="button"
-                onClick={() => void signOut()}
-                className="mt-2.5 flex w-full items-center gap-2 border-t border-[#f2f5f9]/[0.08] pt-2.5 font-mono text-[12px] tracking-[0.06em] text-[#8d99a6] transition-colors hover:text-[#f6465d]"
+              <>
+                <Link
+                  href="/dashboard/profile"
+                  onClick={() => setOpen(false)}
+                  className="group flex items-center gap-2.5 rounded-lg p-1 transition-colors hover:bg-[#f2f5f9]/[0.05]"
+                  title="Open profile"
+                >
+                  <Avatar
+                    preset={me.user.avatar}
+                    googlePicture={me.user.google_picture}
+                    initials={initials}
+                    size={38}
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[13px] font-medium text-[#f2f5f9]">
+                      {me.user.name}
+                    </span>
+                    <span className="block truncate font-mono text-[11px] text-[#7c8794]" title={me.user.email}>
+                      {me.user.email}
+                    </span>
+                  </span>
+                  <ChevronRight
+                    strokeWidth={1.75}
+                    className="h-3.5 w-3.5 shrink-0 text-[#7c8794] transition-transform group-hover:translate-x-0.5"
+                  />
+                </Link>
+
+                <div className="mt-2.5 border-t border-[#f2f5f9]/[0.08] pt-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono text-[11px] tracking-[0.16em] text-[#7c8794] uppercase">Plan</span>
+                    <span className="rounded-full border border-[#f0b90b]/30 bg-[#f0b90b]/10 px-2 py-[2px] font-mono text-[11px] tracking-[0.12em] text-[#f5c542] uppercase">
+                      {livePlan}
+                    </span>
+                  </div>
+                  <RailMeter label="Signals" used={me.usage.signals.used} limit={me.usage.signals.limit} />
+                  <RailMeter label="Credits" used={me.usage.credits.used} limit={me.usage.credits.limit} />
+                </div>
+
+                {/* The drawer is the only navigation a phone gets, so signing out has
+                    to be reachable here as well as from the account menu. */}
+                <button
+                  type="button"
+                  onClick={() => void signOut()}
+                  className="mt-2.5 flex w-full items-center gap-2 border-t border-[#f2f5f9]/[0.08] pt-2.5 font-mono text-[12px] tracking-[0.06em] text-[#8d99a6] transition-colors hover:text-[#f6465d]"
+                >
+                  <span aria-hidden className="grid h-[14px] w-[14px] place-items-center">⏻</span>
+                  Sign out
+                </button>
+              </>
+            ) : (
+              /* Signed out: the card still earns its place by offering the way in. */
+              <Link
+                href="/login"
+                className="flex items-center gap-2.5 rounded-lg p-1 transition-colors hover:bg-[#f2f5f9]/[0.05]"
               >
-                <span aria-hidden className="grid h-[14px] w-[14px] place-items-center">⏻</span>
-                Sign out
-              </button>
-            ) : null}
+                <Avatar preset={null} initials={initials} size={38} className="opacity-70" />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[13px] font-medium text-[#f2f5f9]">Sign in</span>
+                  <span className="block font-mono text-[11px] text-[#7c8794]">to open your desk</span>
+                </span>
+              </Link>
+            )}
           </div>
         </aside>
 
@@ -276,7 +344,7 @@ export function DeskShell({
               <div className="min-w-0 flex-1">
                 <span className="flex items-center gap-2 truncate">
                   <span aria-hidden className="h-[3px] w-3.5 shrink-0 rounded-full bg-gradient-to-r from-[#f0b90b] to-[#f0b90b]/30" />
-                  <span className="font-mono text-[12px] font-semibold tracking-[0.16em] text-[#f0b90b] uppercase">
+                  <span className="truncate font-mono text-[12px] font-semibold tracking-[0.16em] text-[#f0b90b] uppercase">
                     {sectionLabel(pathname)}
                   </span>
                 </span>
@@ -285,8 +353,8 @@ export function DeskShell({
               <div className="ml-auto flex items-center gap-2 sm:gap-3">
                 <ThemeToggle className="h-8 w-8" />
 
-                {pathname === "/terminal" ? null : (
-                  <Link href="/terminal" className="deck-cta">
+                {pathname === "/dashboard/terminal" ? null : (
+                  <Link href="/dashboard/terminal" className="deck-cta max-sm:hidden">
                     <Crosshair className="h-3.5 w-3.5" />
                     Analyze
                   </Link>
@@ -296,6 +364,8 @@ export function DeskShell({
                   email={me?.user.email ?? null}
                   plan={livePlan}
                   initials={initials}
+                  avatar={me?.user.avatar ?? null}
+                  googlePicture={me?.user.google_picture ?? null}
                   admin={Boolean(me?.plan?.is_admin)}
                 />
               </div>
@@ -304,14 +374,14 @@ export function DeskShell({
             {/* The overview already carries a Market panel with the same six
                 quotes, so the global tape repeats every value twice on the one
                 screen that has to stay quiet. It stays on the other pages. */}
-            {pathname === "/terminal" || pathname === "/dashboard" ? null : <TickerTape items={tape} />}
+            {pathname === "/dashboard/terminal" || pathname === "/dashboard" ? null : <TickerTape items={tape} />}
           </header>
 
-          {pathname === "/terminal" ? (
+          {pathname === "/dashboard/terminal" ? (
             // The terminal is a workstation, not a document: it owns the whole
             // viewport. A max-width and page padding here is what made the chart
             // a small square in the middle of the screen.
-            <main className="flex min-h-0 w-full flex-1 flex-col overflow-hidden">{children}</main>
+            <main className="flex min-h-0 w-full flex-1 flex-col overflow-hidden max-lg:overflow-y-auto">{children}</main>
           ) : (
             <main className="deck-scroll mx-auto flex min-h-0 w-full max-w-[1440px] flex-1 flex-col overflow-y-auto px-4 py-6 sm:px-6 sm:py-7">
               {children}
@@ -322,7 +392,7 @@ export function DeskShell({
           <footer
             className={cn(
               "mt-2 border-t border-[#f2f5f9]/[0.07] px-4 py-4 text-[13px] text-[#7c8794] sm:px-6",
-              pathname === "/terminal" && "hidden",
+              pathname === "/dashboard/terminal" && "hidden",
             )}
           >
             <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2">
@@ -337,6 +407,29 @@ export function DeskShell({
             </div>
           </footer>
         </div>
+      </div>
+    </div>
+  );
+}
+
+/** One thin usage bar for the rail card: label, used, and where it stops. */
+function RailMeter({ label, used, limit }: { label: string; used: number; limit: number }) {
+  const unlimited = limit <= 0;
+  const pct = unlimited ? 0 : Math.min(100, (used / Math.max(1, limit)) * 100);
+  return (
+    <div className="mt-2">
+      <div className="flex items-center justify-between font-mono text-[11px]">
+        <span className="tracking-[0.12em] text-[#8d99a6] uppercase">{label}</span>
+        <span className="text-[#c2c9d2]">
+          {used}
+          <span className="text-[#7c8794]"> / {unlimited ? "∞" : limit}</span>
+        </span>
+      </div>
+      <div className="mt-1 h-1 overflow-hidden rounded-full bg-ink-300">
+        <div
+          className="h-full rounded-full bg-gradient-to-r from-[#f0b90b] to-[#f0b90b]/40"
+          style={{ width: `${pct}%` }}
+        />
       </div>
     </div>
   );

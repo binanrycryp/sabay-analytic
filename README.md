@@ -48,11 +48,11 @@ On macOS/Linux use `.venv/bin/python`. Convenience wrappers exist:
 - Health: <http://127.0.0.1:8000/api/v1/health>
 
 The database is chosen by `SPT_DATABASE_URL` in `backend/.env`: unset, it is the
-SQLite file `backend/data/desk.db`, created with its schema on first boot. This
-checkout points it at Neon PostgreSQL (`postgresql+psycopg://…`, project
-`sabay-analytics`) so the desk reads and writes the hosted database — see
+SQLite file `backend/data/desk.db`, created with its schema on first boot. Set
+it to `postgresql+psycopg://…` to run on PostgreSQL (Neon) — see
 [`backend/README.md`](backend/README.md#database) for the migration script and
-the branch notes. Either way the demo account is seeded with 30 days of record.
+the branch layout (`main` keeps the real data, `dev` is where local work
+points). Either way the demo account is seeded with 30 days of record.
 
 ### 2. Frontend — web app
 
@@ -218,6 +218,7 @@ node scripts/verify-terminal.mjs   # chart, card and badge, headless
 
 | Topic | File |
 |---|---|
+| **How the whole platform works** (flows, pages, engines, what the LLMs do) | [`docs/HOW-SABAY-WORKS.md`](docs/HOW-SABAY-WORKS.md) |
 | Deploy for free (Neon + Render + Vercel) | [`DEPLOY.md`](DEPLOY.md) |
 | API reference and all backend services | [`backend/README.md`](backend/README.md) |
 | Web app routes, data flow, theming | [`homepage/README.md`](homepage/README.md) |

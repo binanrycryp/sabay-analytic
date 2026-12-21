@@ -65,9 +65,61 @@ export type Usage = {
 export type PlanFeature = "terminal" | "chart_analyzer" | "signals" | "news" | "backtest";
 
 export type Me = {
-  user: { id: string; email: string; name: string; plan: string; email_verified: boolean };
+  user: {
+    id: string;
+    email: string;
+    name: string;
+    plan: string;
+    email_verified: boolean;
+    /** Account logo preset ("color/icon") or null for the initials disc. */
+    avatar: string | null;
+    /** Google profile photo of the identity last signed in with, if any. */
+    google_picture: string | null;
+    /** RT-06: the stored password fails the current policy — prompt an upgrade. */
+    password_weak?: boolean;
+    /** Sign-in needs an e-mail code as a second factor. */
+    two_factor_enabled?: boolean;
+    plan_expires_at?: number | null;
+  };
   usage: Usage;
   plan: { id: string; features: PlanFeature[]; is_admin: boolean };
+};
+
+/** Login step one for a 2FA account: password accepted, code e-mailed. */
+export type TwoFactorChallenge = {
+  two_factor_required: true;
+  email: string;
+  delivery: string;
+  sent: boolean;
+  expires_in: number;
+  debug_code?: string;
+};
+
+export type Profile = {
+  user: {
+    id: string;
+    email: string;
+    name: string;
+    plan: string;
+    is_admin: boolean;
+    email_verified: boolean;
+    password_weak?: boolean;
+    two_factor_enabled?: boolean;
+    avatar: string | null;
+    google_picture: string | null;
+    plan_expires_at?: number | null;
+    member_since: number;
+  };
+  usage: Usage;
+  limits: {
+    signals_per_day: number;
+    credits_per_day: number;
+    analyzer_per_day: number;
+    analyzer_shots_per_day: number;
+    alerts: number;
+    unlimited: boolean;
+  };
+  avatar_presets: { colors: string[]; icons: string[] };
 };
 
 export type Card = {
@@ -95,6 +147,16 @@ export type Card = {
   smart_money: string;
   reasoning: string;
   state: string;
+  tier?: string | null;
+  tier_label?: string | null;
+  engine?: string | null;
+  engine_version?: string | null;
+  engine_label?: string | null;
+  strength?: number | null;
+  grade?: string | null;
+  trade_ready?: boolean | null;
+  warnings?: string[];
+  exit_policy?: string | null;
   rechecks_left: number;
   cached: boolean;
   refused: boolean;
@@ -119,6 +181,38 @@ export type TrackRecord = {
   break_even_at_rr: { rr: number; needed_win_rate: number };
   break_even_actual: { avg_win_r: number; avg_loss_r: number; needed_win_rate: number };
   above_break_even: boolean;
+  /** Cumulative R after each closed result, in close order. */
+  equity: number[];
+  /** Per-instrument totals over the same window. */
+  by_symbol: Array<{ symbol: string; trades: number; wins: number; total_r: number }>;
+  /** The headline is live published signals only; the demo fixture is reported apart. */
+  live_only: boolean;
+  demo: {
+    closed_results: number;
+    wins: number;
+    losses: number;
+    win_rate: number;
+    total_r: number;
+    expectancy_r: number;
+  };
+  /** Closed results of the plans recorded in the feed (not published trades). */
+  plans: {
+    closed_results: number;
+    wins: number;
+    losses: number;
+    win_rate: number;
+    total_r: number;
+    expectancy_r: number;
+  };
+  /** Trades published through the gate ladder — the engine in use now. */
+  since_gate: {
+    closed_results: number;
+    wins: number;
+    losses: number;
+    win_rate: number;
+    total_r: number;
+    expectancy_r: number;
+  };
   rule: string;
   recent: Array<{
     id: string;
@@ -139,6 +233,8 @@ export type SignalRow = {
   id: string;
   symbol: string;
   timeframe: string;
+  /** TRADE_NOW = a published trade; PLAN / RESTING = a labelled plan in the feed. */
+  kind?: string;
   direction: string;
   entry: number;
   target: number;
@@ -151,6 +247,20 @@ export type SignalRow = {
   r_multiple: number | null;
   opened_at: number;
   closed_at: number | null;
+  /** "seed" is the shipped demo history, not a signal the desk published. */
+  source?: string | null;
+  order_type?: string | null;
+  tp2?: number | null;
+  exit_policy?: string | null;
+  tier?: string | null;
+  tier_label?: string | null;
+  engine?: string | null;
+  engine_version?: string | null;
+  engine_label?: string | null;
+  strength?: number | null;
+  grade?: string | null;
+  trade_ready?: boolean | null;
+  warnings?: string[];
 };
 
 export type TradeRow = {
@@ -421,12 +531,57 @@ export const deskApi = {
   health: () => request<{ status: string; version: string; uptime_seconds: number }>("/health"),
   meta: () => request<Record<string, unknown>>("/meta"),
   me: () => request<Me>("/me"),
-  login: (email: string, password: string) =>
-    request<{ user: Me["user"]; usage: Usage }>("/auth/login", { method: "POST", body: JSON.stringify({ email, password }) }),
-  register: (email: string, name: string, password: string) =>
+  profile: () => request<Profile>("/profile"),
+  patchProfile: (patch: { name?: string; avatar?: string | null }) =>
+    request<Profile>("/profile", { method: "PATCH", body: JSON.stringify(patch) }),
+  /** Public Turnstile config (off without keys): whether /login renders the widget. */
+  turnstile: () => request<{ configured: boolean; site_key: string }>("/auth/turnstile"),
+  login: (email: string, password: string, website = "", turnstileToken = "") =>
+    request<{ user: Me["user"]; usage: Usage } | TwoFactorChallenge>("/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email, password, website, turnstile_token: turnstileToken }),
+    }),
+  /** Second step of a 2FA sign-in; returns the session payload like /auth/login. */
+  twoFactorVerify: (email: string, code: string) =>
+    request<{ user: Me["user"]; usage: Usage }>("/auth/2fa/verify", {
+      method: "POST",
+      body: JSON.stringify({ email, code }),
+    }),
+  /** Enrolment: e-mail a 6-digit code to the signed-in account. */
+  twoFactorSend: () =>
+    request<{ already_enabled?: boolean; sent: boolean; delivery: string; expires_in?: number; debug_code?: string }>(
+      "/auth/2fa/send",
+      { method: "POST" },
+    ),
+  twoFactorConfirm: (code: string) =>
+    request<{ enabled: boolean; already_enabled?: boolean }>("/auth/2fa/confirm", {
+      method: "POST",
+      body: JSON.stringify({ code }),
+    }),
+  twoFactorDisable: (password: string) =>
+    request<{ enabled: boolean }>("/auth/2fa/disable", { method: "POST", body: JSON.stringify({ password }) }),
+  /** Change the password while signed in (other sessions are revoked). */
+  changePassword: (currentPassword: string, newPassword: string) =>
+    request<{ changed: boolean }>("/auth/password/change", {
+      method: "POST",
+      body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
+    }),
+  /** Start a self-service reset (same response whether or not the address exists). */
+  forgotPassword: (email: string, website = "", turnstileToken = "") =>
+    request<{ requested: boolean; delivery?: string; sent?: boolean; expires_in?: number; debug_code?: string }>(
+      "/auth/password/forgot",
+      { method: "POST", body: JSON.stringify({ email, website, turnstile_token: turnstileToken }) },
+    ),
+  /** Finish a self-service reset with the e-mailed code and a new password. */
+  resetPassword: (email: string, code: string, newPassword: string, website = "", turnstileToken = "") =>
+    request<{ reset: boolean }>("/auth/password/reset", {
+      method: "POST",
+      body: JSON.stringify({ email, code, new_password: newPassword, website, turnstile_token: turnstileToken }),
+    }),
+  register: (email: string, name: string, password: string, website = "", turnstileToken = "") =>
     request<{ user: Me["user"]; usage: Usage }>("/auth/register", {
       method: "POST",
-      body: JSON.stringify({ email, name, password }),
+      body: JSON.stringify({ email, name, password, website, turnstile_token: turnstileToken }),
     }),
   logout: () => request<{ signed_out: boolean }>("/auth/logout", { method: "POST" }),
   /** Whether this server has Google OAuth credentials configured. */
@@ -445,7 +600,10 @@ export const deskApi = {
   cards: (limit = 20) => request<{ cards: Card[]; count: number }>(`/cards?limit=${limit}`),
   recheck: (id: string) => request<{ outcome: string; message: string; card: Card; rechecks_left?: number }>(`/cards/${id}/recheck`, { method: "POST" }),
   dismiss: (id: string) => request<{ card: Card }>(`/cards/${id}/dismiss`, { method: "POST" }),
-  signals: (limit = 30) => request<{ signals: SignalRow[]; count: number }>(`/signals?limit=${limit}`),
+  signals: (limit = 30) =>
+    request<{ signals: SignalRow[]; count: number; total: number; live_total: number }>(
+      `/signals?limit=${limit}`,
+    ),
   trackRecord: (window: "7d" | "30d" | "all" = "all") => request<TrackRecord>(`/track-record?window=${window}`),
   alerts: () => request<{ alerts: Array<{ id: string; symbol: string; kind: string; level: number; state: string }>; used: number; limit: number }>("/alerts"),
   createAlert: (symbol: string, kind: string, level: number) =>
@@ -618,6 +776,10 @@ export const deskApi = {
       checked: string;
       symbol: string;
       timeframe: string;
+      /** The shared decision engine that priced this read (Engine v10). */
+      engine?: string | null;
+      engine_version?: string | null;
+      engine_label?: string | null;
       screenshot_stored: boolean;
       /** The one market this read was allowed to look at (Phase 1 contract). */
       snapshot?: {
@@ -840,6 +1002,25 @@ export const deskApi = {
         source: string;
         factors: { met: number; total: number };
         reasoning: string;
+        /** Which rung of the gate ladder built this plan, and how strong that rung is. */
+        tier?: string;
+        tier_label?: string;
+        quality?: "high" | "medium" | "low";
+        quality_note?: string | null;
+        /** The level audit objected; the plan is published anyway, at low quality. */
+        audit_refused?: boolean;
+        repaired?: boolean;
+        trigger?: string;
+        stop_atr?: number;
+        htf_trend?: string;
+        strategy?: string;
+        engine?: string | null;
+        engine_version?: string | null;
+        engine_label?: string | null;
+        strength?: number | null;
+        grade?: string | null;
+        trade_ready?: boolean | null;
+        warnings?: string[];
       } | null;
       usage: Usage;
     }>("/chart-analyzer/analyze", { method: "POST", body: JSON.stringify(body) }),
@@ -887,6 +1068,9 @@ export const deskApi = {
       cards_24h: number;
       paid_subscriptions: number;
       revenue_total: number;
+      new_traders_7d: number;
+      expiring_soon_7d: number;
+      active_today: number;
       plans: Array<{ id: string; name: string; price: number }>;
       limits: Record<string, { signals_per_day: number; analyzer_per_day: number; price: number }>;
     }>("/admin/overview"),
@@ -904,8 +1088,11 @@ export const deskApi = {
         email: string;
         name: string;
         plan: string;
+        plan_expires_at: number | null;
+        plan_expired: boolean;
         is_admin: boolean;
         email_verified: boolean;
+        two_factor_enabled?: boolean;
         created_at: number;
         usage: { signals: number; signals_limit: number; analyzer: number; analyzer_limit: number; chat: number; chat_limit: number };
       }>;
@@ -913,11 +1100,27 @@ export const deskApi = {
       limit: number;
     }>(`/admin/users${suffix ? `?${suffix}` : ""}`);
   },
-  adminSetUser: (id: string, body: { plan?: string; is_admin?: boolean }) =>
+  adminSetUser: (
+    id: string,
+    body: {
+      plan?: string;
+      is_admin?: boolean;
+      plan_expires_at?: number | null;
+      plan_expires_days?: number;
+      email_verified?: boolean;
+    },
+  ) =>
     request<{ user: Record<string, unknown>; changed: Record<string, unknown> }>(`/admin/users/${id}`, {
       method: "PATCH",
       body: JSON.stringify(body),
     }),
+  adminAudit: (limit = 100, userId?: string) => {
+    const query = new URLSearchParams({ limit: String(limit) });
+    if (userId) query.set("user_id", userId);
+    return request<{
+      events: Array<{ id: number; user_id: string | null; action: string; detail: string | null; created_at: number }>;
+    }>(`/admin/audit?${query.toString()}`);
+  },
 
   /* ── billing / promo / telegram ─────────────────────────────────── */
   billingCurrent: () =>
@@ -957,6 +1160,23 @@ export const deskApi = {
       referral: { code: string; link: string; signups: number; target: number; reward_days: number; extra_signals_per_purchase: number };
     }>("/promo"),
   startTrial: () => request<{ trial: Record<string, unknown> }>("/promo/trial", { method: "POST" }),
+  /** F-09: send a 6-digit code to the account's e-mail (one live code at a time). */
+  requestEmailVerification: () =>
+    request<{
+      already_verified?: boolean;
+      sent: boolean;
+      delivery: string;
+      expires_in?: number;
+      debug_code?: string;
+    }>("/auth/verify/send", { method: "POST" }),
+  /** F-09: confirm the code and mark the mailbox verified. */
+  confirmEmailVerification: (code: string) =>
+    request<{ verified: boolean; already_verified?: boolean }>("/auth/verify/confirm", {
+      method: "POST",
+      body: JSON.stringify({ code }),
+    }),
+  /** F-09: connect Google to the signed-in account (a top-level navigation). */
+  connectGoogleHref: "/api/desk/auth/google/start?link=1",
   claimReferral: (code: string) =>
     request<{ referral: Record<string, unknown> }>("/promo/referral", {
       method: "POST",

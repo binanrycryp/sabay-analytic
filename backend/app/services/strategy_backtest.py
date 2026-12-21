@@ -75,11 +75,23 @@ def _context(symbol: str, timeframe: str, bars: list[dict[str, Any]]) -> dict[st
     }
 
 
-def _grade(symbol: str, timeframe: str, top: dict[str, Any], bar_ms: int) -> dict[str, Any]:
+def _grade(
+    symbol: str,
+    timeframe: str,
+    top: dict[str, Any],
+    bar_ms: int,
+    forward_bars: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Grade one replay proposal on the SAME real series the setup was built on.
+
+    ``forward_bars`` is the part of the series after the cut point; when supplied
+    the grader never re-fetches (and can never fall back to synthetic data).
+    """
     signal = grading.Signal(
         id="replay",
         symbol=symbol,
         timeframe=timeframe,
+        kind="TRADE_NOW",
         direction=str(top["side"]),
         entry=float(top["entry"]),
         stop=float(top["stop_loss"]),
@@ -88,7 +100,14 @@ def _grade(symbol: str, timeframe: str, top: dict[str, Any], bar_ms: int) -> dic
         state="pending",
         filled=False,
     )
-    return grading.grade_signal(signal, at_ms=int(bar_ms) + 24 * 3600 * 1000)
+    horizon = grading.horizon_ms(timeframe)
+    return grading.grade_signal(
+        signal,
+        at_ms=int(bar_ms) + horizon,
+        forward_bars=forward_bars,
+        order_type="MARKET",
+        target2=float(top["tp2"] or top["tp1"]),
+    )
 
 
 def run(
@@ -116,11 +135,26 @@ def run(
     bars = max(120, min(int(bars), 1500))
     symbol = symbol.upper()
 
-    series = market.candles(symbol, timeframe, bars)
+    # Real provider history first: a replay measured on the deterministic test tape
+    # says nothing about the market. Tests (env=test, empty history) keep the
+    # fixture via market.candles, which only serves the tape in test mode.
+    history = market.history(symbol, timeframe, bars, allow_fallback=True)
+    series = list(history.get("bars") or [])
+    data_source = {
+        "provider": history.get("provider"),
+        "provider_symbol": history.get("provider_symbol"),
+        "complete": bool(history.get("complete")),
+        "quality": history.get("quality"),
+        "source": "provider_history" if series else "unavailable",
+    }
+    if not series:
+        series = market.candles(symbol, timeframe, bars)
+        if series:
+            data_source["source"] = "test_fixture"
     if not series:
         return {
             "ok": False,
-            "error": {"code": "no_data", "message": f"no candles for {symbol} {timeframe}"},
+            "error": {"code": "no_data", "message": f"no real history for {symbol} {timeframe}"},
         }
     series = [bar for bar in series if isinstance(bar.get("t"), (int, float))]
     if len(series) < 120:
@@ -179,7 +213,8 @@ def run(
         if not top or outcome.decision not in ("BUY", "SELL"):
             no_setup += 1
             continue
-        graded = _grade(symbol, timeframe, top, int(window[-1]["t"]))
+        forward = series[cut : cut + max(40, grading.HORIZON_BARS + 10)]
+        graded = _grade(symbol, timeframe, top, int(window[-1]["t"]), forward_bars=forward)
         if not graded.get("filled"):
             no_setup += 1
             continue
@@ -213,6 +248,8 @@ def run(
         trade["gross_r"] = trade["r"]
         trade["r"] = round(float(trade["r"]) - friction_r, 3)
 
+    friction_total = round(sum(float(t.get("friction_r") or 0.0) for t in trades), 3)
+    friction_avg = round(friction_total / len(trades), 4) if trades else 0.0
     closed = [trade for trade in trades if trade["r"] is not None]
     wins = [trade for trade in closed if trade["r"] > 0]
     total_r = round(sum(trade["r"] for trade in closed), 2) if closed else 0.0
@@ -297,9 +334,12 @@ def run(
             "spread": float(spread) if spread is not None else pip,
             "slippage_per_fill": float(slippage) if slippage is not None else round(pip * 0.5, 6),
             "commission": fee,
-            "friction_r_per_trade": round(friction_r, 3),
+            "friction_r_per_trade": friction_avg,
+            "friction_r_total": friction_total,
             "priced_into_r": True,
         },
+        "data_source": data_source,
+        "engine": {"strategy": strategy_id, "version": VERSION, "bars": len(series)},
         "walk_forward": walk,
         "by_session": {name: cohort(rows) for name, rows in by_session.items()},
         "outcomes": {

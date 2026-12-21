@@ -7,6 +7,7 @@ otherwise position sizing returns an explicit ``unavailable`` status.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Literal
@@ -36,10 +37,14 @@ class RiskConfig:
     atr_stop_multiple: float = 1.5
     structure_buffer_atr: float = 0.25
     max_spread_atr: float = 0.20
+    max_stop_atr: float = 4.0
+    min_stop_atr: float = 0.25
 
     def validate(self) -> None:
-        if self.min_reward_risk <= 0:
-            raise ValueError("min_reward_risk must be positive")
+        if self.min_reward_risk < 1.0:
+            raise ValueError("min_reward_risk must be at least 1.0 (1:1 reward-to-risk)")
+        if self.max_stop_atr <= self.min_stop_atr:
+            raise ValueError("max_stop_atr must be greater than min_stop_atr")
         if not 0 < self.max_risk_percent <= 100:
             raise ValueError("max_risk_percent must be in (0, 100]")
         if self.atr_stop_multiple <= 0 or self.structure_buffer_atr < 0:
@@ -117,6 +122,7 @@ def validate_trading_plan(
     spread: float | None = None,
     account: Mapping[str, Any] | None = None,
     contract: ContractSpec | Mapping[str, Any] | None = None,
+    require_inputs: bool = False,
 ) -> PlanValidation:
     """Independent deterministic validation of a proposed plan."""
     config = risk or RiskConfig()
@@ -129,6 +135,12 @@ def validate_trading_plan(
 
     def issue(code: str, message: str, severity: Literal["error", "warning"] = "error") -> None:
         issues.append(ValidationIssue(code=code, message=message, severity=severity))
+
+    # --- finite, positive prices ---------------------------------------------
+    prices = {"entry": entry, "stop_loss": stop, "tp1": tp1, "tp2": tp2}
+    for name, value in prices.items():
+        if not math.isfinite(float(value)) or float(value) <= 0:
+            issue("invalid_price", f"{name} must be a positive, finite price.")
 
     # --- structural ordering -------------------------------------------------
     if side == "BUY":
@@ -180,19 +192,37 @@ def validate_trading_plan(
     if rr_1 is not None and rr_1 > 0:
         metrics["break_even_win_rate"] = round(1.0 / (1.0 + rr_1), 4)
 
-    if atr_value is not None:
-        if atr_value <= 0:
-            issue("invalid_atr", "ATR must be positive when supplied.")
-        else:
-            metrics["atr"] = round(atr_value, 6)
-            metrics["stop_distance_atr"] = round(risk_distance / atr_value, 3)
-            if risk_distance < config.structure_buffer_atr * atr_value:
-                issue(
-                    "stop_too_tight",
-                    f"Stop distance is {risk_distance / atr_value:.2f} ATR, inside the "
-                    f"{config.structure_buffer_atr:.2f} ATR noise buffer.",
-                    severity="warning",
-                )
+    if atr_value is None:
+        if require_inputs:
+            issue("missing_atr", "ATR is required to validate the stop distance.")
+    elif atr_value <= 0:
+        issue("invalid_atr", "ATR must be positive when supplied.")
+    else:
+        metrics["atr"] = round(atr_value, 6)
+        stop_atr = risk_distance / atr_value
+        metrics["stop_distance_atr"] = round(stop_atr, 3)
+        if stop_atr < config.structure_buffer_atr:
+            issue(
+                "stop_too_tight",
+                f"Stop distance is {stop_atr:.2f} ATR, inside the "
+                f"{config.structure_buffer_atr:.2f} ATR noise buffer.",
+                severity="warning",
+            )
+        if stop_atr > config.max_stop_atr:
+            issue(
+                "stop_too_wide",
+                f"Stop distance is {stop_atr:.2f} ATR, above the {config.max_stop_atr:.2f} ATR limit.",
+                severity="warning",
+            )
+        if not math.isfinite(risk_distance / atr_value):
+            issue("invalid_stop", "Stop distance cannot be measured against ATR.")
+
+    if spread is None and require_inputs:
+        issue(
+            "missing_spread",
+            "No spread supplied by the provider: costs cannot be validated.",
+            severity="warning",
+        )
 
     if spread is not None:
         metrics["spread"] = round(spread, 6)

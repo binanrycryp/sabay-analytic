@@ -31,7 +31,7 @@ BENCH_EXPECTANCY_R = -0.10
 #: And below this hit rate it is not merely unlucky with big winners.
 BENCH_WIN_RATE = 0.40
 
-_RESULTS = {"tp2", "tp1_sl", "sl"}
+_RESULTS = {"tp2", "tp1_sl", "sl", "timed_out"}
 
 
 def is_demo(row: Any) -> bool:

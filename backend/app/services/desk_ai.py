@@ -146,7 +146,7 @@ def _context_block(ctx: dict[str, Any]) -> str:
             f"score {ctx['decision']['score']}"
         ),
     ]
-    if ctx["decision"]["direction"] != "NO TRADE":
+    if not analysis.is_refused(ctx["decision"]["direction"]):
         lines.append("LEVELS entry {entry} stop {stop} tp1 {tp1} tp2 {tp2} rr {rr} atr {atr}".format(**ctx["decision"]))
     lines.append(f"MTF {' / '.join(ctx['mtf'])} bias {ctx['mtf_bias']}")
     lines.append("REASONS " + " | ".join(ctx["main_reasons"]))
@@ -167,7 +167,7 @@ def _fallback(ctx: dict[str, Any], question: str) -> str:
     bits = [
         f"{ctx['symbol']} {ctx['timeframe']}: {d['direction']} at {d['confidence']}% confidence.",
     ]
-    if d["direction"] != "NO TRADE":
+    if not analysis.is_refused(d["direction"]):
         bits.append(f"Entry {d['entry']}, stop {d['stop']}, TP1 {d['tp1']}, TP2 {d['tp2']} ({d['rr']}:1).")
     if ctx["mtf_bias"]:
         bits.append(f"Multi-timeframe bias {ctx['mtf_bias']}.")

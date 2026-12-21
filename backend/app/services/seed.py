@@ -7,12 +7,14 @@ database is empty, and from `python -m app.seed` for a manual reset.
 from __future__ import annotations
 
 import json
+import logging
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session as DBSession
 
+from app.core.config import settings
 from app.core.db import SessionLocal, init_db
-from app.core.security import hash_password, new_id
+from app.core.security import hash_password, new_id, verify_password
 from app.core.timeutil import floor_candle, now_ms
 from app.models import (
     Alert,
@@ -28,22 +30,81 @@ from app.models import (
 from app.services import grading, market
 from app.services.plans import _publish_signal
 
+log = logging.getLogger("spt.seed")
+
 DEMO_EMAIL = "demo@desk.local"
+#: The documented development password. It is public (README), so production
+#: must never serve a login with it — see `demo_seed_enabled()` / `_demo_password()`.
 DEMO_PASSWORD = "demo1234"
+#: Stored in place of a hash to lock a login that must never succeed.
+DISABLED_PASSWORD = "disabled$public-demo-password"
 
 
+def demo_seed_enabled() -> bool:
+    """Whether startup seeding runs: auto-off in production unless forced."""
+    if settings.seed_demo is not None:
+        return bool(settings.seed_demo)
+    return settings.env != "prod"
 
 
-def _ensure_user(db: DBSession) -> User:
+def _demo_password() -> str | None:
+    """The demo password, or None when it may not exist in this environment.
+
+    In production the public default is refused: either `SPT_DEMO_PASSWORD` is
+    set (private password) or the demo login is not created at all.
+    """
+    custom = settings.demo_password.strip()
+    if custom:
+        return custom
+    if settings.env == "prod":
+        return None
+    return DEMO_PASSWORD
+
+
+def lock_default_demo_login() -> None:
+    """Production safety: close the public demo login if it still exists.
+
+    The account was created with a password printed in the README. On a live
+    deployment that is an open door, so when the seed is off we either rotate it
+    to the operator's `SPT_DEMO_PASSWORD` or disable the password outright.
+    """
+    with SessionLocal() as db:
+        user = db.scalar(select(User).where(User.email == DEMO_EMAIL))
+        if user is None:
+            return
+        custom = settings.demo_password.strip()
+        if custom:
+            if not verify_password(custom, user.password_hash):
+                user.password_hash = hash_password(custom)
+                db.commit()
+                log.warning("demo login rotated to SPT_DEMO_PASSWORD")
+            return
+        if verify_password(DEMO_PASSWORD, user.password_hash):
+            user.password_hash = DISABLED_PASSWORD
+            db.commit()
+            log.warning(
+                "demo@desk.local still used the public default password — login disabled in production. "
+                "Set SPT_DEMO_PASSWORD to keep a demo login."
+            )
+
+
+def _ensure_user(db: DBSession) -> User | None:
+    password = _demo_password()
+    if password is None:
+        return None
     user = db.scalar(select(User).where(User.email == DEMO_EMAIL))
     if user is not None:
+        # A custom SPT_DEMO_PASSWORD (re)sets the demo password on boot.
+        if settings.demo_password.strip() and not verify_password(password, user.password_hash):
+            user.password_hash = hash_password(password)
+            db.flush()
         return user
     now = now_ms()
     user = User(
         id=new_id("usr"),
         email=DEMO_EMAIL,
         name="Rith",
-        password_hash=hash_password(DEMO_PASSWORD),
+        password_hash=hash_password(password),
         plan="vip",
         email_verified=True,
         created_at=now,
@@ -315,11 +376,17 @@ def seed() -> None:
     init_db()
     with SessionLocal() as db:
         user = _ensure_user(db)
+        if user is None:
+            log.warning("demo seed skipped: production needs SPT_DEMO_PASSWORD for a demo login")
+            return
         _ensure_content(db)
         _ensure_record(db, user)
         _ensure_user_activity(db, user)
         db.commit()
-    print(f"seeded · demo login {DEMO_EMAIL} / {DEMO_PASSWORD}")
+    if settings.env == "prod":
+        print(f"seeded · demo login {DEMO_EMAIL} (password from SPT_DEMO_PASSWORD)")
+    else:
+        print(f"seeded · demo login {DEMO_EMAIL} / {_demo_password()}")
 
 
 if __name__ == "__main__":

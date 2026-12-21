@@ -98,6 +98,50 @@ Until that variable exists the workflow is a no-op.
   so prices work on the deployed API without extra config.
 - **Env vars** that matter on Render: `SPT_DATABASE_URL` (required), `SPT_ENV=prod`,
   `SPT_COOKIE_SECURE=1` (already in `render.yaml`), `SPT_FRONTEND_URL`.
+- **`SPT_ENV=prod` secures billing:** the demo payment confirmation
+  (`POST /api/v1/billing/confirm`) is refused in prod — only a verified gateway
+  callback may mark a subscription paid. In dev/test the demo flow still works.
+  If you deploy without a payment gateway, users cannot self-upgrade (that is the
+  point).
+- **Referrals** count one signup per referred account against the referrer's code
+  (`POST /api/v1/promo/referral {"code": "…"}`); the old self-increment is gone.
+  The referral code is created at registration (`POST /api/v1/promo/code` covers older
+  accounts); `GET /api/v1/promo` is read-only.
+- **E-mail verification (F-09):** password registrations start unverified. Set
+  `SPT_SMTP_HOST`, `SPT_SMTP_PORT`, `SPT_SMTP_USERNAME`, `SPT_SMTP_PASSWORD`,
+  `SPT_SMTP_FROM` so `POST /api/v1/auth/verify/send`, password reset
+  (`/auth/password/forgot`), e-mail 2FA (`/auth/2fa/send`) and the 3-day plan-expiry
+  reminder can mail codes/messages. Without
+  SMTP the endpoint reports `delivery: "not_configured"` and staff can still mark an
+  account verified from the admin console (`PATCH /api/v1/admin/users/{id}` with
+  `{"email_verified": true}`). Unverified accounts can sign in and pay, but cannot
+  start the trial or count as a referral signup, and Google sign-in will not
+  auto-link to an unverified password account (the owner signs in with the password
+  first, then connects Google from the Profile page — `GET /api/v1/auth/google/start?link=1`).
+- **Behind the Vercel proxy:** set `SPT_TRUST_PROXY_HEADERS=1` on Render so rate
+  limits key on the real client address instead of the proxy IP. The start command
+  in `render.yaml` passes `--no-proxy-headers` so uvicorn never rewrites
+  `request.client` from `X-Forwarded-For` on its own; client-IP trust is decided
+  only by that setting (`app/core/deps.py::client_ip`, last XFF entry). Without
+  `--no-proxy-headers` any caller uvicorn treats as a local proxy can bypass the
+  IP rate limit by rotating `X-Forwarded-For` (measured in the brute-force pass).
+  On go-live, confirm once that Render's edge overwrites/appends the real client
+  address as the last XFF entry.
+- **Optional free bot check (Cloudflare Turnstile):** set `SPT_TURNSTILE_SITE_KEY`
+  and `SPT_TURNSTILE_SECRET` on Render (both needed to switch it on; leave empty to
+  keep the honeypot + rate limits only). Create a free Turnstile widget at
+  Cloudflare with the production domain and `localhost` as hostnames. Only the
+  backend needs these env vars — the login page reads the public site key from
+  `GET /api/v1/auth/turnstile`. The CSP already allows
+  `challenges.cloudflare.com` for the widget script and iframe.
+- **API docs are off in prod:** `SPT_ENV=prod` disables `/docs`, `/redoc`,
+  `/openapi.json` and the `/api/v1/` route index. The web app sends a strict
+  nonce-based Content-Security-Policy from `homepage/src/proxy.ts`.
+- **Demo account on the live site (F-17):** the boot seed is OFF in production
+  and a `demo@desk.local` still using the README password `demo1234` has its
+  login locked on the next boot. If you want a demo login on the live site, set
+  `SPT_DEMO_PASSWORD` to a private value (the account uses that password instead).
+  Local dev still seeds `demo@desk.local / demo1234` as documented in the README.
 - **Never commit** `SPT_DATABASE_URL` or any LLM key — they go only into the Render
   dashboard (the `sync: false` marker in `render.yaml` asks for values without
   storing them in git).

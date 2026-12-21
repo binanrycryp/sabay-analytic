@@ -20,6 +20,9 @@ STATUS = {
     "forbidden": 403,
     "not_found": 404,
     "conflict": 409,
+    "method_not_allowed": 405,
+    "payload_too_large": 413,
+    "unsupported_media_type": 415,
     "rate_limited": 429,
     "internal": 500,
 }
@@ -45,7 +48,13 @@ def envelope_error(code: str, message: str, details: Any = None) -> JSONResponse
 
 
 async def api_error_handler(_: Request, exc: ApiError) -> JSONResponse:
-    return envelope_error(exc.code, exc.message, exc.details)
+    response = envelope_error(exc.code, exc.message, exc.details)
+    # Standard backoff hint for throttled clients (seconds, rounded up).
+    if exc.code == "rate_limited" and isinstance(exc.details, dict):
+        retry_ms = exc.details.get("retry_in_ms")
+        if isinstance(retry_ms, (int, float)) and retry_ms > 0:
+            response.headers["Retry-After"] = str(max(1, int((retry_ms + 999) // 1000)))
+    return response
 
 
 async def validation_handler(_: Request, exc: RequestValidationError) -> JSONResponse:
@@ -57,12 +66,27 @@ async def validation_handler(_: Request, exc: RequestValidationError) -> JSONRes
 
 
 async def http_error_handler(_: Request, exc: StarletteHTTPException) -> JSONResponse:
+    """Framework HTTP errors keep their own status.
+
+    Found by the red-team probes: a 405 (wrong method, e.g. POST on a
+    PATCH-only route) used to fall into "internal" and be answered as a 500.
+    """
     code = {
         400: "bad_request",
         401: "unauthorized",
         403: "forbidden",
         404: "not_found",
+        405: "method_not_allowed",
         409: "conflict",
+        413: "payload_too_large",
+        415: "unsupported_media_type",
         429: "rate_limited",
-    }.get(exc.status_code, "internal")
-    return envelope_error(code, str(exc.detail) if exc.detail else "Request failed")
+    }.get(exc.status_code, "internal" if exc.status_code >= 500 else "bad_request")
+    status = exc.status_code if code != "internal" else 500
+    return JSONResponse(
+        status_code=status,
+        content={
+            "ok": False,
+            "error": {"code": code, "message": str(exc.detail) if exc.detail else "Request failed", "details": None},
+        },
+    )

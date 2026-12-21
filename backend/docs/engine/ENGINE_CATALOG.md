@@ -70,7 +70,7 @@ Every engine returns the same envelope; see `OUTPUT_CONTRACTS.md`. Registration 
 |---|---|---|---|
 | `technical.momentum` | Momentum Indicators | 2 | RSI(14), MACD(12,26,9), Stochastic(14,3,3), CCI(20), Williams %R(14), ROC(12) and Momentum(10). |
 | `technical.moving_averages` | Moving Averages | 2 | EMA 9/21/50/200, SMA 20/50/200, WMA(20) and VWMA(20) with the EMA stack classification. |
-| `technical.trend` | Trend Indicators | 2 | ADX(14) with +DI/-DI, Parabolic SAR(0.02/0.02/0.20) and Ichimoku(9,26,52,26) with no look-ahead. |
+| `technical.trend` | Trend Indicators | 2 | ADX(14) with +DI/-DI, Parabolic SAR(0.02/0.02/0.20), Ichimoku(9,26,52,26), a Donchian(20) channel taken over the bars *before* the current one (so a close can break it) and Supertrend(10, 3×ATR) with its flip bar. No look-ahead. |
 | `technical.volatility` | Volatility Indicators | 2 | ATR(14) with Wilder smoothing, Bollinger Bands(20,2) and annualised historical volatility(20). |
 | `technical.volume` | Volume Indicators | 2 | Volume SMA(20), relative volume, spike/expansion/contraction flags and volume-confirmed direction. |
 

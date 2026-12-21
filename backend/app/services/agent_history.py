@@ -121,7 +121,12 @@ def recent(
     symbol: str | None = None,
     limit: int = 30,
 ) -> list[AgentRead]:
-    """Newest first, scoped to the caller when an account is given."""
+    """Newest first, scoped to the caller.
+
+    F-05: `user_id=None` used to mean "no filter" and returned every account's
+    reads. An anonymous caller now sees only desk-wide rows (user_id IS NULL),
+    never another user's history; a signed-in caller sees only their own.
+    """
     query = (
         select(AgentRead)
         .order_by(AgentRead.created_at.desc(), AgentRead.id.desc())
@@ -129,6 +134,8 @@ def recent(
     )
     if user_id is not None:
         query = query.where(AgentRead.user_id == user_id)
+    else:
+        query = query.where(AgentRead.user_id.is_(None))
     if symbol:
         query = query.where(AgentRead.symbol == symbol.upper())
     return list(db.scalars(query))

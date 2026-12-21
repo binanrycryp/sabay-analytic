@@ -11,7 +11,8 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from app.services import market, snapshot as snap_mod
+from app.services import market
+from app.services import snapshot as snap_mod
 
 DAY = 86_400_000
 
@@ -348,4 +349,9 @@ def test_the_analyzer_publishes_a_candidate_ranking(feed, monkeypatch):
     assert kinds == {"BUY", "SELL", "BUY_LIMIT", "SELL_LIMIT"}
     if report["status"] == "SIGNAL":
         assert report["signal_type"] in kinds
-        assert report["stop"] < report["entry"] < report["tp1"] < report["tp2"]
+        # The ladder publishes the side the series supports, so the level order
+        # follows that side rather than always being a long.
+        if report["signal_type"].startswith("BUY"):
+            assert report["stop"] < report["entry"] < report["tp1"] < report["tp2"]
+        else:
+            assert report["stop"] > report["entry"] > report["tp1"] > report["tp2"]

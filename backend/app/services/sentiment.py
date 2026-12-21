@@ -9,11 +9,13 @@ ATR as a percentage of price, and where price sits against its two EMAs.
 from __future__ import annotations
 
 import json
+import threading
 import time
 import urllib.request
 from itertools import pairwise
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 from app.core.timeutil import now_ms
 from app.services import market
@@ -24,6 +26,13 @@ _SNAPSHOT = Path(__file__).resolve().parents[2] / "data" / "fear-greed.json"
 
 _cache: dict[str, Any] = {"at": 0, "value": None}
 _memory: dict[str, Any] = {"at": 0, "value": None}
+_fng_lock = threading.Lock()
+#: Per-symbol snapshot cache: the regime strip is read on page loads and the
+#: underlying bars only move once per minute, so a few seconds of shared cache
+#: absorb bursts without changing what a user sees.
+_SNAPSHOT_TTL_MS = 5_000
+_SNAPSHOTS: dict[str, tuple[int, dict[str, Any]]] = {}
+_snapshot_lock = threading.Lock()
 
 
 def _read_snapshot() -> dict[str, Any] | None:
@@ -46,13 +55,26 @@ def fear_greed(force: bool = False) -> dict[str, Any]:
     fresh = _cache["value"] and (now_ms() - _cache["at"]) < FNG_TTL
     if fresh and not force:
         return {**_cache["value"], "stale": False}
+    # Single flight: when the 30-minute cache expires, one caller refreshes the
+    # number while the rest wait for that answer instead of each opening its own
+    # 6-second request to alternative.me.
+    with _fng_lock:
+        fresh = _cache["value"] and (now_ms() - _cache["at"]) < FNG_TTL
+        if fresh and not force:
+            return {**_cache["value"], "stale": False}
+        return _refresh_fear_greed()
 
+
+def _refresh_fear_greed() -> dict[str, Any]:
     try:
+        # N-05: only https provider URLs may be opened.
+        if urlparse(FNG_URL).scheme != "https":
+            raise ValueError("provider URLs must be https")
         request = urllib.request.Request(
             FNG_URL,
             headers={"User-Agent": "Mozilla/5.0 (compatible; SabayDesk/1.0)", "Accept": "application/json"},
         )
-        with urllib.request.urlopen(request, timeout=6) as response:
+        with urllib.request.urlopen(request, timeout=6) as response:  # nosec B310
             body = json.loads(response.read().decode("utf-8"))
         item = (body.get("data") or [{}])[0]
         payload = {
@@ -131,9 +153,13 @@ def _regime(symbol: str) -> dict[str, Any]:
 def snapshot(symbol: str = "XAUUSD") -> dict[str, Any]:
     """Everything the terminal's regime strip needs, in one honest payload."""
     info = market.symbol_info(symbol)
+    now = now_ms()
+    cached = _SNAPSHOTS.get(info.id)
+    if cached is not None and now - cached[0] < _SNAPSHOT_TTL_MS:
+        return cached[1]
     rows = market.live_quotes()
     quotes = {row.get("symbol"): row for row in rows} if isinstance(rows, list) else (rows or {})
-    return {
+    data = {
         "fear_greed": fear_greed(),
         "volatility": _volatility(info.id),
         "regime": _regime(info.id),
@@ -144,3 +170,6 @@ def snapshot(symbol: str = "XAUUSD") -> dict[str, Any]:
         "computed_at": now_ms(),
         "elapsed_ms": int(time.time() * 1000) % 1000,
     }
+    with _snapshot_lock:
+        _SNAPSHOTS[info.id] = (now, data)
+    return data

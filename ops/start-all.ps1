@@ -10,7 +10,7 @@ function Find-Port($port) {
 
 if (-not (Find-Port 8000)) {
     Start-Process -FilePath (Join-Path $repo "backend\.venv\Scripts\python.exe") `
-        -ArgumentList "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "8000" `
+        -ArgumentList "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "8000", "--no-proxy-headers" `
         -WorkingDirectory (Join-Path $repo "backend") `
         -RedirectStandardOutput (Join-Path $logs "backend-$stamp.log") `
         -RedirectStandardError (Join-Path $logs "backend-$stamp.err.log") `

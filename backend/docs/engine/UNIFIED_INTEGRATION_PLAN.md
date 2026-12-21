@@ -31,20 +31,20 @@ evidence producers** and are preserved unchanged.
 
 | File | Lines | State |
 |---|---|---|
-| `app/strategies/catalog.py` | 1584 | 99 `StrategyDef` in 12 categories. Status: 55 IMPLEMENTED, 15 PARTIALLY_IMPLEMENTED, 18 RESEARCH_ONLY, 6 UNAVAILABLE_DATA, 5 NOT_IMPLEMENTED. |
-| `app/strategies/detection.py` | 687 | 22 engine extractors, `scan()`, `evaluate()`, `default_runner()` → `engine_service.run_strategy_output`. |
-| `app/strategies/concepts.py` | 377 | Canonical concepts + `dedupe_findings()` (independent / related / duplicate). |
+| `app/engines/strategies/catalog.py` | 1584 | 99 `StrategyDef` in 12 categories. Status: 55 IMPLEMENTED, 15 PARTIALLY_IMPLEMENTED, 18 RESEARCH_ONLY, 6 UNAVAILABLE_DATA, 5 NOT_IMPLEMENTED. |
+| `app/engines/strategies/detection.py` | 687 | 22 engine extractors, `scan()`, `evaluate()`, `default_runner()` → `engine_service.run_strategy_output`. |
+| `app/engines/strategies/concepts.py` | 377 | Canonical concepts + `dedupe_findings()` (independent / related / duplicate). |
 
-**Critical finding:** `grep` for `app.strategies` outside the package returns **zero hits**.
+**Critical finding:** `grep` for `app.engines.strategies` outside the package returns **zero hits**.
 This layer is a **dead island** — no API, no orchestrator, no LLM path imports it.
 
-**Critical finding 2:** `app/strategies/__init__.py` documents 5 modules that do not
+**Critical finding 2:** `app/engines/strategies/__init__.py` documents 5 modules that do not
 exist: `regime`, `retrieval`, `discovery`, `confluence`, `reliability`.
 
 **Critical finding 3 (the duplication the brief warns about):** strategy knowledge is
 defined **twice**:
 - `app/services/six_agents.py::STRATEGY_SPECS` — **22** entries keyed by *engine id*. Wired into the panel.
-- `app/strategies/catalog.py::_RAW` — **99** `StrategyDef`. Not wired.
+- `app/engines/strategies/catalog.py::_RAW` — **99** `StrategyDef`. Not wired.
 
 And engine-evidence extraction is computed in **three** places:
 `six_agents._confirmation/_invalidated/_direction_from`, `detection.EXTRACTORS`,
@@ -84,7 +84,7 @@ And engine-evidence extraction is computed in **three** places:
         └─────────────────────┬─────────────────────┘
                               │
         22 ENGINES (evidence producers, unchanged)
-                              │  Evidence contract (app/strategies/evidence.py)
+                              │  Evidence contract (app/engines/strategies/evidence.py)
         16 STRATEGY FAMILIES (consume evidence, evaluate setups)
                               │  catalog.py = canonical identity (99 → 16 families)
                     confluence  → dedupe concepts, resolve conflicts
@@ -554,7 +554,7 @@ EMA/RSI/MACD read), `desk_llm.engine_evidence`, `six_agents._strategy_reports` a
 
 ### One facade
 
-`app/strategies/analysis.py`:
+`app/engines/strategies/analysis.py`:
 
 * `strategy_context(symbol, timeframe, bars=...)` runs the **same** `run_cycle`
   pipeline as `/strategies/cycle` — not a second implementation — with an 8-second
@@ -714,7 +714,7 @@ separate a good entry from a bad one, and nothing in the path knew what the spre
 cost or whether the entry was already extended. Ranking between instruments was
 arbitrary.
 
-### Gates added (`app/strategies/setups.py`)
+### Gates added (`app/engines/strategies/setups.py`)
 
 | Gate | Rule | Why |
 |---|---|---|
@@ -727,7 +727,7 @@ The score now also carries **cost** (0.09) and **entry distance from the mean**
 (0.09), trimmed from evidence/quality/reliability, and reliability is looked up
 per regime first.
 
-### Regime-conditional reliability (`app/strategies/reliability.py`)
+### Regime-conditional reliability (`app/engines/strategies/reliability.py`)
 
 `conditional_weights()` returns `{family: {"all": w, REGIME: w_regime}}`. A regime
 weight is admitted only after `MIN_REGIME_SAMPLE = 10` closed outcomes **in that
@@ -849,7 +849,7 @@ an indicator alone still cannot trade, `min_score` moves the dial. Suite:
 
 Two independent axes, both real presets — not labels on the same plan.
 
-### `app/strategies/profiles.py`
+### `app/engines/strategies/profiles.py`
 
 **Risk profile** (how much and how strict):
 

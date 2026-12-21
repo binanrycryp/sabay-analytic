@@ -2,8 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { CreditCard, LogOut, Settings, ShieldCheck } from "lucide-react";
+import { CircleUserRound, CreditCard, LogOut, Settings, ShieldCheck } from "lucide-react";
 
+import { Avatar } from "@/components/app/avatar";
 import { signOut } from "@/lib/sign-out";
 import { cn } from "@/lib/utils";
 
@@ -19,11 +20,15 @@ export function AccountMenu({
   email,
   plan,
   initials,
+  avatar = null,
+  googlePicture = null,
   admin = false,
 }: {
   email: string | null;
   plan: string;
   initials: string;
+  avatar?: string | null;
+  googlePicture?: string | null;
   admin?: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -54,11 +59,10 @@ export function AccountMenu({
     return (
       <Link
         href="/login"
-        className="grid h-7 w-7 place-items-center rounded-full border border-[#f0b90b]/30 bg-gradient-to-br from-gold-400/25 to-transparent font-mono text-[12px] text-[#fbd34d]"
         aria-label="Sign in"
         title="Sign in to the desk API"
       >
-        {initials}
+        <Avatar preset={null} initials={initials} size={28} />
       </Link>
     );
   }
@@ -72,14 +76,18 @@ export function AccountMenu({
         aria-expanded={open}
         aria-label={`Account menu — ${email}`}
         title={`${email} · ${plan}`}
-        className={cn(
-          "grid h-7 w-7 place-items-center rounded-full border font-mono text-[12px] transition-colors",
-          open
-            ? "border-[#f0b90b]/70 bg-[#f0b90b]/15 text-[#fbd34d]"
-            : "border-[#f0b90b]/30 bg-gradient-to-br from-gold-400/25 to-transparent text-[#fbd34d] hover:border-[#f0b90b]/60",
-        )}
+        className={cn("rounded-full transition-transform", open && "scale-105")}
       >
-        {initials}
+        <Avatar
+          preset={avatar}
+          googlePicture={googlePicture}
+          initials={initials}
+          size={28}
+          className={cn(
+            "transition-[border-color]",
+            open ? "ring-1 ring-[#f0b90b]/70" : "hover:ring-1 hover:ring-[#f0b90b]/50",
+          )}
+        />
       </button>
 
       {open ? (
@@ -88,24 +96,31 @@ export function AccountMenu({
           aria-label="Account"
           className="absolute top-[calc(100%+6px)] right-0 z-40 w-[15.5rem] overflow-hidden rounded-xl border border-[#f2f5f9]/[0.12] bg-[#141a26] shadow-[0_18px_44px_-24px_rgba(0,0,0,0.85)]"
         >
-          <div className="border-b border-[#f2f5f9]/[0.09] px-3 py-2.5">
-            <p className="truncate font-mono text-[11px] text-[#c2c9d2]" title={email}>
-              {email}
-            </p>
-            <p className="mt-0.5 font-mono text-[10px] tracking-[0.14em] text-[#f0b90b] uppercase">{plan} plan</p>
+          <div className="flex items-center gap-2.5 border-b border-[#f2f5f9]/[0.09] px-3 py-2.5">
+            <Avatar preset={avatar} googlePicture={googlePicture} initials={initials} size={36} />
+            <div className="min-w-0">
+              <p className="truncate font-mono text-[11px] text-[#c2c9d2]" title={email}>
+                {email}
+              </p>
+              <p className="mt-0.5 font-mono text-[10px] tracking-[0.14em] text-[#f0b90b] uppercase">{plan} plan</p>
+            </div>
           </div>
 
           <div className="p-1">
-            <MenuLink href="/settings" onSelect={() => setOpen(false)} ref={firstItem}>
+            <MenuLink href="/dashboard/profile" onSelect={() => setOpen(false)} ref={firstItem}>
+              <CircleUserRound className="h-3.5 w-3.5" />
+              Profile
+            </MenuLink>
+            <MenuLink href="/dashboard/settings" onSelect={() => setOpen(false)}>
               <Settings className="h-3.5 w-3.5" />
               Settings
             </MenuLink>
-            <MenuLink href="/subscription" onSelect={() => setOpen(false)}>
+            <MenuLink href="/dashboard/subscription" onSelect={() => setOpen(false)}>
               <CreditCard className="h-3.5 w-3.5" />
               Plan &amp; billing
             </MenuLink>
             {admin ? (
-              <MenuLink href="/admin" onSelect={() => setOpen(false)}>
+              <MenuLink href="/dashboard/admin" onSelect={() => setOpen(false)}>
                 <ShieldCheck className="h-3.5 w-3.5" />
                 Admin console
               </MenuLink>

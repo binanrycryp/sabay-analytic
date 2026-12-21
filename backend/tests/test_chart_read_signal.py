@@ -1,0 +1,266 @@
+"""The analyzer's published signal, end to end through the service.
+
+The bug this locks down: the service used to publish the engine's card even when the
+desk's own candidate audit refused it — three such cards were published on 14 Dec and
+all three stopped out within 1-2 bars. What the payload may carry now is either a
+gated structural setup that also survived the audit, or nothing plus a reason.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import math
+
+from app.services import chart_read
+
+
+def _bars(*, drift: float, n: int = 320, start: float = 3700.0, wobble: float = 0.6, breakout: bool = False):
+    bars = []
+    price = start
+    ts = 1_700_000_000_000
+    for i in range(n):
+        wave = math.sin(i / 3.0) * wobble
+        open_ = price
+        close = price + drift + wave * 0.15
+        high = max(open_, close) + abs(wave) * 0.8 + 0.2
+        low = min(open_, close) - abs(wave) * 0.8 - 0.2
+        bars.append({"t": ts + i * 900_000, "o": round(open_, 2), "h": round(high, 2),
+                     "l": round(low, 2), "c": round(close, 2)})
+        price = close
+    if breakout:
+        last = bars[-1]
+        top = max(bar["h"] for bar in bars[-21:-1])
+        close = round(top + 1.4, 2)
+        last.update({"o": round(close - 1.0, 2), "c": close, "h": round(close + 0.3, 2), "l": round(close - 1.2, 2)})
+    return bars
+
+
+def _prepare(monkeypatch, bars):
+    """Point the whole read at one deterministic series and stub the slow parts."""
+    monkeypatch.setattr(chart_read, "chart_router", None)
+
+    async def _no_vision(*a, **k):
+        return None
+
+    async def _no_agents(*a, **k):
+        return None
+
+    monkeypatch.setattr(chart_read, "read_candles", _no_vision)
+    monkeypatch.setattr(chart_read.six_agents, "analyze_six", _no_agents)
+
+    def _candles(symbol, timeframe, count, end_ts=None):
+        return [dict(bar) for bar in bars[-count:]]
+
+    monkeypatch.setattr(chart_read.market, "candles", _candles)
+    monkeypatch.setattr(chart_read.market, "quote", lambda symbol, at=None: bars[-1]["c"])
+    monkeypatch.setattr(
+        chart_read.usage, "snapshot", lambda *a, **k: type("Usage", (), {"as_dict": lambda self: {}})()
+    )
+    card = type("Card", (), {"id": "card-1", "kind": "TRADE_NOW", "direction": "BUY"})()
+    monkeypatch.setattr(chart_read.plans, "create_card", lambda *a, **k: (card, False, {"x": 1}))
+    monkeypatch.setattr(chart_read.plans, "serialize_card", lambda *a, **k: {"id": "card-1", "direction": "BUY"})
+
+
+def _read():
+    class _User:
+        id = "u-test"
+
+    return asyncio.run(
+        chart_read.run(
+            None,
+            _User(),
+            image_base64=None,
+            image_mime=None,
+            platform="TradingView",
+            symbol="XAUUSD",
+            timeframe="15m",
+            risk="Medium",
+            router=None,
+        )
+    )
+
+
+def test_a_gated_setup_is_published_with_audited_levels(monkeypatch):
+    _prepare(monkeypatch, _bars(drift=0.55, breakout=True))
+    data = _read()
+
+    signal = data["signal"]
+    assert signal is not None, data.get("signal_withheld")
+    assert signal["strategy"] == "structural"
+    assert signal["direction"] == "BUY"
+    assert signal["order_type"] == "MARKET"
+    assert signal["stop"] < signal["entry"] < signal["tp1"] < signal["tp2"]
+    assert signal["stop_atr"] >= 1.8
+    assert signal["rr_tp1"] >= 1.5
+    # The audit ran on the published setup and did not object.
+    assert data["candidates"] is not None
+    assert data["candidates"].get("enforced") is not False
+    assert signal["signal_type"] is not None
+    assert data["signal_withheld"] is None
+
+
+def test_a_choppy_series_still_publishes_a_plan_and_names_its_rung(monkeypatch):
+    """The analyzer answers every read with a plan; a weak plan says it is weak.
+
+    The old contract was silence: no trend, no higher-timeframe fold or no trigger
+    meant no card at all, which is what a trader saw on most screenshots. The card
+    still refuses to pretend — it carries the rung and the quality it was built at.
+    """
+    _prepare(monkeypatch, _bars(drift=0.0, wobble=0.04))
+    data = _read()
+
+    signal = data["signal"]
+    assert signal is not None
+    assert signal["tier"] != "gated"
+    assert signal["quality"] == "low"
+    assert signal["tier_label"]
+    assert signal["reasoning"]
+    # The levels are always in order for the side the card was built on.
+    if signal["direction"] == "BUY":
+        assert signal["stop"] < signal["entry"] < signal["tp1"] < signal["tp2"]
+    else:
+        assert signal["stop"] > signal["entry"] > signal["tp1"] > signal["tp2"]
+    assert signal["rr_tp1"] is not None and signal["rr_tp1"] >= 1.5
+    assert data["signal_withheld"] is None
+    stages = {stage["name"]: stage["status"] for stage in data["stages"]}
+    assert any(name.startswith("Desk signal") and status == "done" for name, status in stages.items())
+    # The level audit still ran on the published plan.
+    assert data["candidates"] is not None
+    assert data["candidates"].get("enforced") is not False
+
+
+def test_the_history_backfill_covers_what_the_structural_gate_reads():
+    """A screenshot read used to stop at 90 bars: the gate needs 120, the fold 240."""
+    from app.services import chart_read, structural
+
+    assert chart_read.MIN_SERIES_BARS >= structural.MIN_BARS
+    assert chart_read.MIN_SERIES_BARS >= structural.HTF_FACTOR * 60
+
+
+def test_the_engine_card_is_kept_as_labelled_context_only(monkeypatch):
+    _prepare(monkeypatch, _bars(drift=0.0, wobble=0.04))
+    data = _read()
+    claims = [row.get("claim", "") for row in data["evidence"]]
+    assert any("context only" in claim for claim in claims)
+
+
+def test_the_analyzer_never_answers_without_a_plan(monkeypatch):
+    """Every series shape gets a priced plan; `signal_withheld` is never the answer.
+
+    The ladder exists because the analyzer used to answer a real screenshot with
+    nothing. This locks the guarantee at the service boundary: if the read has bars,
+    it has levels — the quality of those levels is a separate, labelled field.
+    """
+    cases = {
+        "flat": _bars(drift=0.0, wobble=0.0),
+        "chop": _bars(drift=0.0, wobble=0.04),
+        "climb": _bars(drift=0.55),
+        "breakout": _bars(drift=0.55, breakout=True),
+        "slide": _bars(drift=-0.55),
+    }
+    for name, series in cases.items():
+        _prepare(monkeypatch, series)
+        data = _read()
+        signal = data["signal"]
+        assert signal is not None, f"{name}: {data['signal_withheld']}"
+        assert data["signal_withheld"] is None, name
+        assert signal["quality"] in {"high", "medium", "low"}
+        assert signal["tier"]
+        assert signal["stop"] != signal["entry"]
+        risk = abs(signal["entry"] - signal["stop"])
+        assert risk > 0
+        assert abs(signal["tp1"] - signal["entry"]) / risk >= 1.5
+        stages = {stage["name"]: stage["status"] for stage in data["stages"]}
+        assert any(name_.startswith("Desk signal") and status == "done" for name_, status in stages.items()), name
+
+
+def test_a_second_provider_series_is_adopted_when_the_first_fails_the_audit(monkeypatch):
+    """A screenshot must not be thrown away because one provider misread the candles."""
+    from types import SimpleNamespace
+
+    from app.engines.llm.vision import ChartReading, VisionCandles
+
+    bars = _bars(drift=0.2, n=120)
+    _prepare(monkeypatch, bars)
+    monkeypatch.setattr(chart_read.market, "candles", lambda *a, **k: [dict(b) for b in bars[-120:]])
+    monkeypatch.setattr(chart_read.market, "quote", lambda symbol, at=None: 3657.33)
+    card = SimpleNamespace(
+        id="card-vision",
+        kind="PLAN",
+        direction="SELL",
+        entry=3657.0,
+        stop=3675.0,
+        tp1=3619.0,
+        tp2=3590.0,
+        cautions_json="[]",
+        read=None,
+    )
+    monkeypatch.setattr(chart_read.plans, "create_card", lambda *a, **k: (card, False, {"x": 1}))
+    monkeypatch.setattr(
+        chart_read.plans,
+        "serialize_card",
+        lambda *a, **k: {
+            "id": "card-vision",
+            "symbol": "XAUUSD",
+            "timeframe": "15m",
+            "kind": "PLAN",
+            "direction": "SELL",
+            "entry": 3657.0,
+            "stop": 3675.0,
+            "tp1": 3619.0,
+            "tp2": 3590.0,
+            "rr": 2.0,
+            "cautions": [],
+            "refused": False,
+        },
+    )
+    bad = VisionCandles(
+        reading=ChartReading(symbol="XAUUSD", timeframe="15m", last_price=3657.33, confidence=0.8),
+        candles=[{"o": 3560.0, "h": 3562.0, "l": 3558.0, "c": 3560.0}] * 19,
+        price_min=3550.0,
+        price_max=3740.0,
+        provider="cloudflare",
+        model="first-vision",
+    )
+    good_rows = [
+        {"o": 3650.0 + i * 0.3, "h": 3653.0 + i * 0.3, "l": 3648.0 + i * 0.3, "c": 3651.0 + i * 0.3}
+        for i in range(30)
+    ]
+    good = VisionCandles(
+        reading=ChartReading(symbol="XAUUSD", timeframe="15m", last_price=3657.33, confidence=0.8),
+        candles=good_rows,
+        price_min=3550.0,
+        price_max=3740.0,
+        provider="nvidia",
+        model="second-vision",
+    )
+
+    async def _sequence(*args, **kwargs):
+        sequence = getattr(_sequence, "calls", 0)
+        _sequence.calls = sequence + 1
+        return bad if sequence == 0 else good
+
+    monkeypatch.setattr(chart_read, "read_candles", _sequence)
+    chart_read._VISION_CACHE.clear()
+
+    class _User:
+        id = "u-vision"
+
+    data = asyncio.run(
+        chart_read.run(
+            None,
+            _User(),
+            image_base64="aGVsbG8=",
+            image_mime="image/png",
+            platform="MT5",
+            symbol="XAUUSD",
+            timeframe="15m",
+            risk="Medium",
+            router=object(),
+        )
+    )
+    image = data["image"]
+    assert image["series_adopted_from"] == "nvidia"
+    assert image["provider"] == "nvidia"
+    assert image["candles_read"] == 30
+    assert image["quality"]["usable_series"] is True

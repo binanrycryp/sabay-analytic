@@ -833,7 +833,7 @@ export function PipelineFilm() {
         className="pointer-events-none absolute inset-x-0 top-0 h-px bg-[linear-gradient(90deg,transparent,rgba(var(--accent-rgb,240,185,11),0.35),transparent)]"
       />
 
-      <div className="mx-auto max-w-7xl px-5 py-20 sm:px-8 sm:py-28">
+      <div className="mx-auto max-w-7xl px-5 py-14 sm:px-8 sm:py-28">
         <SectionHead
           index="02"
           eyebrow="The pipeline"

@@ -33,8 +33,21 @@ class Settings(BaseSettings):
     telegram_bot_token: str = ""
     cookie_name: str = "spt_session"
     cookie_secure: bool = False
+    #: The desk runs behind a proxy (Next rewrites in dev, Vercel -> Render in
+    #: prod), so request.client.host is the proxy's address. With this on, the
+    #: rate limiters read the client address the trusted proxy appended to
+    #: X-Forwarded-For (the last entry) instead of the proxy IP (F-08).
+    trust_proxy_headers: bool = False
 
-    min_password: int = 8
+    # --- demo seed (safe by default) -------------------------------------
+    # The seed creates demo@desk.local + sample history. Its documented password
+    # is public, so in production the seed is OFF unless explicitly enabled, and
+    # the demo account's password comes from SPT_DEMO_PASSWORD (never the default).
+    # ``seed_demo``: None = auto (on outside prod, off in prod); True/False force.
+    seed_demo: bool | None = None
+    demo_password: str = ""
+
+    min_password: int = 10
     tz_offset_minutes: int = 7 * 60  # Cambodia: GMT+7, no DST
 
     plan_ttl_minutes: int = 90
@@ -47,9 +60,28 @@ class Settings(BaseSettings):
     stop_max_pips: float = 15
     signal_cooldown_stops: int = 3
     signal_cooldown_minutes: int = 120
+    #: Opposite-direction signals on the same symbol are withheld from publication
+    #: inside this window (prevents BUY/SELL flip-flop clutter after a whipsaw).
+    signal_flip_cooldown_minutes: int = 120
     news_blackout_before_minutes: int = 30
     news_blackout_after_minutes: int = 25
     max_bars_backtest: int = 2000
+
+    # --- historical data -------------------------------------------------
+    # Ranged OHLCV is fetched from the real providers (Binance / Yahoo / Biquote)
+    # and cached in memory. The deterministic tape is a test/demo fixture only:
+    # it is never served on historical evaluation paths in dev/prod. Tests keep
+    # the old behaviour unless they explicitly pass allow_tape=False.
+    test_tape: bool = True
+    history_cache_ttl_seconds: float = 300.0
+    history_archive: bool = True
+
+    # LLM decision voting: comma-separated provider ids that vote on the final
+    # decision. Two independent providers must agree before a vote is accepted;
+    # when a provider is unavailable the router falls back to the single-model
+    # path and records that honestly in provenance.
+    llm_vote_providers: str = "google,nvidia"
+    llm_vote_min_samples: int = 2
 
     # credits — what one call of each kind costs against the plan's daily
     # allowance. Kept here so /billing/plans and the quota checks agree.
@@ -66,6 +98,25 @@ class Settings(BaseSettings):
     credit_zone_explain: int = 10
 
     cors_origins: str = "http://localhost:3106,http://127.0.0.1:3106,http://localhost:3100,http://127.0.0.1:3100,http://localhost:3000"
+
+    # --- e-mail (verification codes, F-09) -------------------------------
+    # Optional SMTP relay. Without it the desk reports "not configured" instead
+    # of pretending a code was mailed, and staff can mark an account verified
+    # from the admin console.
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_username: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""
+    smtp_starttls: bool = True
+    smtp_ssl: bool = False
+
+    # --- bot protection (Cloudflare Turnstile, optional) ------------------
+    # Dormant until BOTH are set: /login renders the free Turnstile widget and
+    # the public auth endpoints require a valid token. Leave empty to keep the
+    # honeypot + rate limits only (local dev and tests need no keys).
+    turnstile_site_key: str = ""
+    turnstile_secret: str = ""
 
     # --- market data (SMDI) ---------------------------------------------
     # Providers start only when explicitly switched on: a fresh checkout has no
@@ -260,4 +311,15 @@ def limits_for(target: object) -> PlanLimits:
     changed", so the coercion lives here.
     """
     plan = normalise_plan(getattr(target, "plan", target))
+    # A staff-granted plan with an expiry ends at that moment, everywhere. This is
+    # the single funnel every quota check flows through, so one check here is the
+    # whole enforcement; the hourly sweep only performs the visible downgrade.
+    expires_at = getattr(target, "plan_expires_at", None)
+    if expires_at is not None and plan != "free" and isinstance(expires_at, int):
+        # Lazy import: timeutil imports settings from this module, so a top-level
+        # import would be circular. Epoch-ms comparison needs nothing else.
+        import time
+
+        if expires_at < int(time.time() * 1000):
+            return PLAN_LIMITS["free"]
     return PLAN_LIMITS[plan]

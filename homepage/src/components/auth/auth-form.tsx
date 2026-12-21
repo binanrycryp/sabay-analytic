@@ -17,8 +17,9 @@ import {
   User,
   X,
 } from "lucide-react";
-import { deskApi, DeskApiError } from "@/lib/desk-api";
+import { deskApi, DeskApiError, type TwoFactorChallenge } from "@/lib/desk-api";
 import { GoogleMark } from "@/components/auth/google-mark";
+import { Turnstile } from "@/components/auth/turnstile";
 import { GiftIcon } from "@/components/festive/gift";
 
 type Mode = "signin" | "signup";
@@ -45,7 +46,15 @@ function scorePassword(value: string) {
 function describe(err: unknown) {
   if (err instanceof DeskApiError) {
     if (err.code === "offline") return "The desk API is not reachable. Start it with backend/run.ps1.";
-    if (err.code === "rate_limited") return "Too many attempts. Wait a minute and try again.";
+    if (err.code === "rate_limited") {
+      const retry = (err.details as { retry_in_ms?: number } | undefined)?.retry_in_ms;
+      if (typeof retry === "number" && retry > 0) {
+        const seconds = Math.ceil(retry / 1000);
+        const label = seconds >= 60 ? `${Math.ceil(seconds / 60)} min` : `${seconds} s`;
+        return `Too many attempts. Try again in ${label}.`;
+      }
+      return "Too many attempts. Wait a minute and try again.";
+    }
     return err.message;
   }
   return "Something went wrong. Try again.";
@@ -75,6 +84,25 @@ export function AuthForm({
   const [keepSignedIn, setKeepSignedIn] = useState(true);
   const [terms, setTerms] = useState(true);
 
+  /* 2FA step two: password accepted, waiting for the e-mailed code. */
+  const [challenge, setChallenge] = useState<TwoFactorChallenge | null>(null);
+  const [code, setCode] = useState("");
+  /* Self-service reset: step one asks for the e-mail, step two takes the code + new password. */
+  const [resetStep, setResetStep] = useState<"email" | "code">("email");
+  const [resetCode, setResetCode] = useState("");
+  const [resetPassword, setResetPassword] = useState("");
+  const [resetConfirm, setResetConfirm] = useState("");
+  const [resetHint, setResetHint] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  /* Honeypot: a hidden field only bots fill. Sent as `website`; the API rejects
+     a non-empty value before it spends any work on the request. */
+  const [honeypot, setHoneypot] = useState("");
+  /* Turnstile (optional): the API tells us whether the widget is on. Tokens are
+     single-use, so every failed submit bumps the reset counter for a fresh one. */
+  const [captcha, setCaptcha] = useState<{ configured: boolean; site_key: string } | null>(null);
+  const [captchaToken, setCaptchaToken] = useState("");
+  const [captchaReset, setCaptchaReset] = useState(0);
+
   const [google, setGoogle] = useState<"checking" | "ready" | "off">("checking");
   const [googleBusy, setGoogleBusy] = useState(false);
   const [handoff, setHandoff] = useState<string | null>(null);
@@ -87,6 +115,18 @@ export function AuthForm({
       .googleStatus()
       .then((s) => live && setGoogle(s.configured ? "ready" : "off"))
       .catch(() => live && setGoogle("off"));
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  /* Is the human check switched on for this server? Off by default. */
+  useEffect(() => {
+    let live = true;
+    deskApi
+      .turnstile()
+      .then((config) => live && setCaptcha(config))
+      .catch(() => live && setCaptcha(null));
     return () => {
       live = false;
     };
@@ -156,6 +196,19 @@ export function AuthForm({
     setForgot(false);
     setPassword("");
     setConfirm("");
+    setCaptchaToken("");
+    setCaptchaReset((value) => value + 1);
+  }
+
+  function refreshCaptcha() {
+    setCaptchaToken("");
+    setCaptchaReset((value) => value + 1);
+  }
+
+  function captchaBlocks(): boolean {
+    if (!captcha?.configured || captchaToken) return false;
+    setError("Complete the human check above before continuing.");
+    return true;
   }
 
   function startGoogle() {
@@ -177,8 +230,14 @@ export function AuthForm({
       setError("Enter a valid email address, like you@example.com.");
       return;
     }
-    if (password.length < 8) {
-      setError("Passwords are at least 8 characters.");
+    // The 10-character policy is for NEW passwords only: an existing account
+    // (e.g. the demo login) must still be able to sign in with its old password.
+    if (mode === "signup" && password.length < 10) {
+      setError("Passwords are at least 10 characters.");
+      return;
+    }
+    if (mode === "signup" && (!/[A-Za-z]/.test(password) || !/\d/.test(password))) {
+      setError("Use at least one letter and one number.");
       return;
     }
     if (mode === "signup" && !confirm) {
@@ -194,20 +253,134 @@ export function AuthForm({
       return;
     }
 
+    if (captchaBlocks()) return;
     setBusy(true);
     setError(null);
+    setNotice(null);
     try {
       if (mode === "signin") {
-        await deskApi.login(address, password);
+        const result = await deskApi.login(address, password, honeypot, captchaToken);
+        if ("two_factor_required" in result) {
+          setChallenge(result);
+          setCode("");
+          setBusy(false);
+          return;
+        }
       } else {
-        await deskApi.register(address, name.trim() || address.split("@")[0], password);
+        await deskApi.register(address, name.trim() || address.split("@")[0], password, honeypot, captchaToken);
       }
       router.push("/dashboard");
       router.refresh();
     } catch (err) {
       setError(describe(err));
       setBusy(false);
+      refreshCaptcha();
     }
+  }
+
+  async function submitChallenge(event: React.FormEvent) {
+    event.preventDefault();
+    if (busy || !challenge) return;
+    const trimmed = code.trim();
+    if (!/^\d{4,8}$/.test(trimmed)) {
+      setError("Enter the code from your email.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await deskApi.twoFactorVerify(challenge.email, trimmed);
+      router.push("/dashboard");
+      router.refresh();
+    } catch (err) {
+      setError(describe(err));
+      setBusy(false);
+    }
+  }
+
+  async function requestResetCode() {
+    const address = email.trim();
+    if (!EMAIL_RE.test(address)) {
+      setError("Enter a valid email address, like you@example.com.");
+      return;
+    }
+    if (captchaBlocks()) return;
+    setBusy(true);
+    setError(null);
+    setResetHint(null);
+    try {
+      const result = await deskApi.forgotPassword(address, honeypot, captchaToken);
+      if (result.delivery === "not_configured" && !result.debug_code) {
+        setError(
+          "Email delivery is not configured on this server yet. Ask desk staff to reset your password, or sign in with Google if your address is linked.",
+        );
+        setBusy(false);
+        return;
+      }
+      setResetStep("code");
+      setResetHint(
+        result.debug_code
+          ? `Dev mode — your code is ${result.debug_code}`
+          : "If that address has an account, a 6-digit code is on its way. It expires in 15 minutes.",
+      );
+      refreshCaptcha();
+    } catch (err) {
+      setError(describe(err));
+      refreshCaptcha();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitReset() {
+    if (busy) return;
+    const address = email.trim();
+    if (!/^\d{4,8}$/.test(resetCode.trim())) {
+      setError("Enter the 6-digit code from the email.");
+      return;
+    }
+    if (resetPassword.length < 10) {
+      setError("Passwords are at least 10 characters.");
+      return;
+    }
+    if (!/[A-Za-z]/.test(resetPassword) || !/\d/.test(resetPassword)) {
+      setError("Use at least one letter and one number.");
+      return;
+    }
+    if (resetPassword !== resetConfirm) {
+      setError("The two passwords do not match.");
+      return;
+    }
+    if (captchaBlocks()) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await deskApi.resetPassword(address, resetCode.trim(), resetPassword, honeypot, captchaToken);
+      refreshCaptcha();
+      setForgot(false);
+      setResetStep("email");
+      setResetCode("");
+      setResetPassword("");
+      setResetConfirm("");
+      setResetHint(null);
+      setPassword("");
+      setNotice("Password updated. Sign in with your new password.");
+    } catch (err) {
+      setError(describe(err));
+      refreshCaptcha();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function cancelForgot() {
+    setForgot(false);
+    setResetStep("email");
+    setResetCode("");
+    setResetPassword("");
+    setResetConfirm("");
+    setResetHint(null);
+    if (error) setError(null);
   }
 
   const disabledGoogle = googleBusy || busy || google !== "ready";
@@ -355,6 +528,16 @@ export function AuthForm({
           </div>
         ) : null}
 
+        {notice ? (
+          <div
+            role="status"
+            className="mb-4 flex items-start gap-2.5 rounded-[10px] border border-[#0ecb81]/25 bg-[#0ecb81]/[0.07] px-3 py-2.5"
+          >
+            <Check className="mt-px h-3.5 w-3.5 shrink-0 text-[#0ecb81]" aria-hidden />
+            <p className="text-[12.5px] leading-relaxed text-[#a9d8c8]">{notice}</p>
+          </div>
+        ) : null}
+
         {handoff ? (
           <div className="mb-4 flex items-center gap-2.5 rounded-[10px] border border-[#d4a017]/30 bg-[#d4a017]/[0.08] px-3 py-2.5">
             <Loader2 className="h-3.5 w-3.5 animate-spin text-[#f0b90b]" aria-hidden />
@@ -362,6 +545,59 @@ export function AuthForm({
           </div>
         ) : null}
 
+        {challenge ? (
+          <form onSubmit={submitChallenge} noValidate className="space-y-4">
+            <div className="rounded-[10px] border border-white/[0.10] bg-white/[0.03] p-3.5">
+              <p className="flex items-center gap-1.5 text-[13px] font-semibold text-[#e4e9ef]">
+                <ShieldCheck className="h-3.5 w-3.5 text-[#25dca0]" aria-hidden />
+                Two-factor sign-in
+              </p>
+              <p className="mt-1.5 text-[12.5px] leading-relaxed text-[#a6b1bd]">
+                {challenge.sent
+                  ? `A 6-digit code was sent to ${challenge.email}. It expires in ${Math.round(challenge.expires_in / 60)} minutes.`
+                  : `Email delivery is not configured, so no code could be sent to ${challenge.email}. Ask desk staff to disable 2FA for this account.`}
+              </p>
+              {challenge.debug_code ? (
+                <p className="mt-2 font-mono text-[11px] text-[#f0b90b]">Dev mode — your code is {challenge.debug_code}</p>
+              ) : null}
+            </div>
+            <Field
+              id={`${ids}-code`}
+              label="Email code"
+              icon={<Lock className="h-[15px] w-[15px]" aria-hidden />}
+              autoComplete="one-time-code"
+              inputMode="numeric"
+              placeholder="000000"
+              value={code}
+              onChange={(v) => {
+                setCode(v.replace(/[^0-9]/g, "").slice(0, 8));
+                if (error) setError(null);
+              }}
+              required
+            />
+            <div className="flex items-center gap-2">
+              <button
+                type="submit"
+                disabled={busy}
+                className="group flex h-11 flex-1 items-center justify-center gap-2 rounded-[10px] bg-[#f0b90b] px-4 text-[13.5px] font-semibold text-[#1a1d23] shadow-[0_1px_0_rgba(255,255,255,0.35)_inset,0_18px_36px_-24px_rgba(240,185,11,0.8)] transition-all duration-200 hover:bg-[#e6cd9b] active:translate-y-px disabled:opacity-60"
+              >
+                {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
+                Verify and sign in
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setChallenge(null);
+                  setCode("");
+                  setError(null);
+                }}
+                className="h-11 rounded-[10px] border border-white/[0.14] px-3 text-[12.5px] text-[#a6b1bd] hover:text-[#e4e9ef]"
+              >
+                Back
+              </button>
+            </div>
+          </form>
+        ) : (
         <form onSubmit={submit} noValidate className="space-y-4">
           {mode === "signup" ? (
             <Field
@@ -396,15 +632,85 @@ export function AuthForm({
 
           {forgot ? (
             <div className="rounded-[10px] border border-white/[0.10] bg-white/[0.03] p-3.5">
-              <p className="text-[13px] font-semibold text-[#e4e9ef]">Resetting a password</p>
-              <p className="mt-1.5 text-[12.5px] leading-relaxed text-[#a6b1bd]">
-                Reset is handled by the desk team while self-service recovery is being
-                built. If your address is linked to Google, sign in with Google instead —
-                that bypasses the password entirely.
-              </p>
+              {resetStep === "email" ? (
+                <>
+                  <p className="text-[13px] font-semibold text-[#e4e9ef]">Reset your password</p>
+                  <p className="mt-1.5 text-[12.5px] leading-relaxed text-[#a6b1bd]">
+                    Enter your account email above and we will send a 6-digit code to reset the
+                    password. If your address is linked to Google you can also sign in with Google.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void requestResetCode()}
+                    disabled={busy}
+                    className="mt-2.5 inline-flex items-center gap-1 rounded-[8px] bg-[#f0b90b] px-3 py-1.5 text-[12.5px] font-semibold text-[#1a1d23] hover:bg-[#e6cd9b] disabled:opacity-60"
+                  >
+                    {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : null}
+                    Send reset code
+                  </button>
+                </>
+              ) : (
+                <div className="space-y-3">
+                  <p className="text-[13px] font-semibold text-[#e4e9ef]">Enter the code and a new password</p>
+                  {resetHint ? <p className="text-[12px] leading-relaxed text-[#a6b1bd]">{resetHint}</p> : null}
+                  <Field
+                    id={`${ids}-reset-code`}
+                    label="Reset code"
+                    icon={<Lock className="h-[15px] w-[15px]" aria-hidden />}
+                    autoComplete="one-time-code"
+                    inputMode="numeric"
+                    placeholder="000000"
+                    value={resetCode}
+                    onChange={(v) => {
+                      setResetCode(v.replace(/[^0-9]/g, "").slice(0, 8));
+                      if (error) setError(null);
+                    }}
+                    required
+                  />
+                  <Field
+                    id={`${ids}-reset-password`}
+                    label="New password"
+                    type="password"
+                    icon={<Lock className="h-[15px] w-[15px]" aria-hidden />}
+                    autoComplete="new-password"
+                    placeholder="At least 10 characters"
+                    value={resetPassword}
+                    onChange={(v) => {
+                      setResetPassword(v);
+                      if (error) setError(null);
+                    }}
+                    required
+                    minLength={10}
+                  />
+                  <Field
+                    id={`${ids}-reset-confirm`}
+                    label="Confirm new password"
+                    type="password"
+                    icon={<Lock className="h-[15px] w-[15px]" aria-hidden />}
+                    autoComplete="new-password"
+                    placeholder="Repeat your new password"
+                    value={resetConfirm}
+                    onChange={(v) => {
+                      setResetConfirm(v);
+                      if (error) setError(null);
+                    }}
+                    required
+                    minLength={10}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void submitReset()}
+                    disabled={busy}
+                    className="inline-flex h-9 items-center gap-1 rounded-[8px] bg-[#f0b90b] px-3 text-[12.5px] font-semibold text-[#1a1d23] hover:bg-[#e6cd9b] disabled:opacity-60"
+                  >
+                    {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : null}
+                    Set new password
+                  </button>
+                </div>
+              )}
               <button
                 type="button"
-                onClick={() => setForgot(false)}
+                onClick={cancelForgot}
                 className="mt-2.5 inline-flex items-center gap-1 text-[12.5px] font-medium text-[#f0b90b] hover:text-[#e6cd9b]"
               >
                 Back to sign in
@@ -419,7 +725,7 @@ export function AuthForm({
                 type={showPassword ? "text" : "password"}
                 icon={<Lock className="h-[15px] w-[15px]" aria-hidden />}
                 autoComplete={mode === "signin" ? "current-password" : "new-password"}
-                placeholder={mode === "signin" ? "••••••••" : "At least 8 characters"}
+                placeholder={mode === "signin" ? "••••••••" : "At least 10 characters"}
                 value={password}
                 onChange={(v) => {
                   setPassword(v);
@@ -427,7 +733,7 @@ export function AuthForm({
                 }}
                 onKeyUp={(e) => setCapsLock(e.getModifierState?.("CapsLock") ?? false)}
                 required
-                minLength={8}
+                minLength={10}
                 trailing={
                   <button
                     type="button"
@@ -458,7 +764,7 @@ export function AuthForm({
                       if (error) setError(null);
                     }}
                     required
-                    minLength={8}
+                    minLength={10}
                     aria-invalid={confirmState === "mismatch"}
                     aria-describedby={`${ids}-confirm-state`}
                     trailing={
@@ -524,7 +830,7 @@ export function AuthForm({
               </div>
               <ul className="grid grid-cols-2 gap-x-4 gap-y-1">
                 {[
-                  ["8+ characters", password.length >= 8],
+                  ["10+ characters", password.length >= 10],
                   ["Upper and lower case", /[a-z]/.test(password) && /[A-Z]/.test(password)],
                   ["A number", /\d/.test(password)],
                   ["A symbol", /[^A-Za-z0-9]/.test(password)],
@@ -561,7 +867,13 @@ export function AuthForm({
               />
               <button
                 type="button"
-                onClick={() => setForgot(true)}
+                onClick={() => {
+                  setForgot(true);
+                  setResetStep("email");
+                  setResetHint(null);
+                  setError(null);
+                  setNotice(null);
+                }}
                 className="text-[12.5px] text-[#98a3b0] underline decoration-white/20 underline-offset-4 transition-colors hover:text-[#f0b90b]"
               >
                 Forgot password?
@@ -596,6 +908,26 @@ export function AuthForm({
             />
           ) : null}
 
+          <input
+            type="text"
+            name="website"
+            tabIndex={-1}
+            autoComplete="off"
+            aria-hidden="true"
+            value={honeypot}
+            onChange={(event) => setHoneypot(event.target.value)}
+            className="pointer-events-none absolute -left-[9999px] h-0 w-0 opacity-0"
+          />
+
+          {captcha?.configured ? (
+            <div className="space-y-1.5">
+              <Turnstile siteKey={captcha.site_key} onToken={setCaptchaToken} resetKey={captchaReset} />
+              <p className="text-center font-mono text-[9.5px] tracking-[0.14em] text-[#7c8794] uppercase">
+                Human verification
+              </p>
+            </div>
+          ) : null}
+
           {!forgot ? (
             <button
               type="submit"
@@ -610,6 +942,7 @@ export function AuthForm({
             </button>
           ) : null}
         </form>
+        )}
 
         {/* The tab switch above already offers both modes. A second "Create an
             account" link at the bottom of the same card gave a new visitor two

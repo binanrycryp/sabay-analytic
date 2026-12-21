@@ -27,7 +27,8 @@ export type EconEvent = {
 };
 
 export type Decision = {
-  direction: "BUY" | "SELL" | "NO TRADE";
+  /** NO_SETUP is what the desk publishes; NO_TRADE is the legacy spelling of it. */
+  direction: "BUY" | "SELL" | "NO_SETUP" | "NO_TRADE";
   confidence: number;
   score: number;
   entry: number;
@@ -38,6 +39,18 @@ export type Decision = {
   atr: number;
   /** MARKET takes it here, LIMIT rests at the zone, NONE means there is no card. */
   order_type?: "MARKET" | "LIMIT" | "NONE";
+  /** The shared gate ladder's rung and its strength (same fields on the analyzer). */
+  tier?: string | null;
+  tier_label?: string | null;
+  engine?: string | null;
+  engine_version?: string | null;
+  engine_label?: string | null;
+  strength?: number | null;
+  grade?: string | null;
+  trade_ready?: boolean | null;
+  warnings?: string[];
+  quality?: "high" | "medium" | "low" | null;
+  audit_refused?: boolean;
   entry_zone?: { kind: string; top: number; bottom: number } | null;
   /** The side the vote sum wanted, before the checklist had its say. */
   proposed?: "BUY" | "SELL";
@@ -133,6 +146,17 @@ export type Reasoning = {
   };
   mtf: MtfEvidence[];
   mtf_bias: string;
+  /** The gated structural setup behind the card, or why there is none. */
+  setup?: {
+    available: boolean;
+    reason: string | null;
+    trigger: string | null;
+    trigger_note: string | null;
+    stop_atr: number | null;
+    htf_trend: string | null;
+    swing: number | null;
+    kind: "TRADE_NOW" | "NO_SETUP";
+  } | null;
   /** The timeframe above this one, and whether it agrees. */
   htf?: {
     available: boolean;

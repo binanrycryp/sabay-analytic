@@ -96,3 +96,55 @@ jobs:
         env:
           NODE_ENV: production
           NEXT_TELEMETRY_DISABLED: "1"
+
+  # ── Security gates (F-15) ───────────────────────────────────────────────────
+  # Dependency audits and static analysis run on every push so a new advisory
+  # shows up as a red check instead of silently shipping.
+  security:
+    name: Security (pip-audit · bandit · npm audit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements-dev.txt
+
+      - name: Install audit tools
+        working-directory: backend
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://pypi.org/simple pip-audit bandit
+
+      - name: Python dependency audit (pip-audit)
+        working-directory: backend
+        # N-01: orjson 3.13.0 (transitive via pysignalr) carries four advisories
+        # with no fixed release yet; Sabay's own code never calls orjson. Remove
+        # these --ignore-vuln flags as soon as a patched orjson is published.
+        run: |
+          python -m pip_audit -r requirements.txt \
+            --ignore-vuln PYSEC-2026-4403 \
+            --ignore-vuln PYSEC-2026-4404 \
+            --ignore-vuln PYSEC-2026-4405 \
+            --ignore-vuln PYSEC-2026-4406
+
+      - name: Static analysis (bandit)
+        working-directory: backend
+        # B324 is accepted risk N-04: sha1 is only an in-memory cache key.
+        run: python -m bandit -r app -q -ll -s B324
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: homepage/package-lock.json
+
+      - name: JS dependency audit (npm audit, production deps)
+        working-directory: homepage
+        run: npm audit --omit=dev --audit-level=high

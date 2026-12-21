@@ -3,34 +3,56 @@ import { cn } from "@/lib/utils";
 import s from "@/components/festive/festive.module.css";
 
 /**
- * A string of fairy lights hung from the eaves of the hero.
+ * A strung line of ice lights, hung from the eaves of the hero.
  *
- * A smooth double swag (two soft troughs meeting at a rounded centre peak);
- * the bulbs sit on the curve at fixed points, so the picture cannot drift from
- * the wire when the viewport changes width (the SVG stretches horizontally
- * only). Warm white, gold, red and pine green, each twinkling on its own beat;
- * reduced motion holds them steady.
+ * Four shallow swags drop between five hooks. Bulb positions are solved on the
+ * same quadratic curves the SVG wire is drawn from, so every crystal hangs
+ * from the wire at any viewport width (the viewBox stretches horizontally
+ * only). The palette is winter-cold: frosted white, glacier and pale steel
+ * blue, each drop glowing softly and twinkling out of phase. Reduced motion
+ * holds them steady; print drops the string.
  */
 
-const COLORS = ["#ffd66b", "#fff1c9", "#ff8278", "#70d79b"] as const;
+const WIDTH = 1200;
+const SWAGS = 4;
+const SPAN = WIDTH / SWAGS;
+/** y of the hooks at x = 0, 300, 600… and the lowest point of each swag. */
+const HOOK_Y = 2;
+const SAG_Y = 24;
+/** The quadratic control y that makes the curve pass through SAG_Y at t=.5. */
+const CTRL_Y = SAG_Y * 2 - HOOK_Y;
 
-/** x, y along the wire (viewBox 1200 x 50) and which bulb colour to use. */
-const BULBS: ReadonlyArray<readonly [number, number, number]> = [
-  [50, 18.2, 0],
-  [130, 32, 1],
-  [215, 38.6, 2],
-  [300, 36.8, 3],
-  [385, 26.6, 0],
-  [470, 13.3, 1],
-  [555, 7.5, 2],
-  [640, 7.3, 3],
-  [725, 12.8, 0],
-  [810, 25.8, 1],
-  [895, 36.4, 2],
-  [980, 38.8, 3],
-  [1065, 32.6, 0],
-  [1150, 18.2, 1],
-];
+/** Points along one swag, measured from its left hook. */
+const OFFSETS = [52, 106, 150, 194, 248] as const;
+
+const FROST_WHITE = "#fff4dc";
+const GLACIER = "#f0d097";
+const PALE_STEEL = "#e7dcc4";
+
+function swagY(localX: number): number {
+  const t = localX / SPAN;
+  const a = 1 - t;
+  return a * a * HOOK_Y + 2 * a * t * CTRL_Y + t * t * HOOK_Y;
+}
+
+type Bulb = { x: number; y: number; color: string; delay: number; duration: number };
+
+const BULBS: Bulb[] = Array.from({ length: SWAGS }).flatMap((_, swag) =>
+  OFFSETS.map((offset, i) => {
+    // Brightest frost-white at the centre of each swag, glacier and steel on the shoulders.
+    const color = i === 2 ? FROST_WHITE : i % 2 === 0 ? GLACIER : PALE_STEEL;
+    const n = swag * OFFSETS.length + i;
+    return {
+      x: swag * SPAN + offset,
+      y: swagY(offset),
+      color,
+      delay: (n * 0.47) % 4.4,
+      duration: 3.8 + ((n * 0.31) % 1.8),
+    };
+  }),
+);
+
+const WIRE = "M0 2 Q150 46 300 2 Q450 46 600 2 Q750 46 900 2 Q1050 46 1200 2";
 
 export function FairyLights({
   className,
@@ -44,22 +66,23 @@ export function FairyLights({
     <div aria-hidden data-winter-item className={cn(s.garland, belowHeader && s.belowHeader, className)}>
       <svg
         className={s.garlandWire}
-        viewBox="0 0 1200 50"
+        viewBox="0 0 1200 40"
         preserveAspectRatio="none"
         focusable="false"
       >
-        <path d="M0 6 C140 44 270 48 400 24 C510 1 690 1 800 24 C930 48 1060 44 1200 6" />
+        <path d={WIRE} />
       </svg>
-      {BULBS.map(([x, y, color], i) => (
+      {BULBS.map((bulb, i) => (
         <span
           key={i}
           className={s.bulb}
           style={
             {
-              left: `${(x / 1200) * 100}%`,
-              top: `${y + 1}px`,
-              "--bulb": COLORS[color],
-              animationDelay: `${(i * 0.45) % 3.4}s`,
+              left: `${(bulb.x / WIDTH) * 100}%`,
+              top: `${bulb.y + 1}px`,
+              "--bulb": bulb.color,
+              animationDelay: `${bulb.delay}s`,
+              animationDuration: `${bulb.duration}s`,
             } as CSSProperties
           }
         />

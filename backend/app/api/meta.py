@@ -155,7 +155,7 @@ def run_strategy_backtest(body: StrategyBacktestIn, user: CurrentUser, db: DB):
 
 @router.get("/track-record/summary")
 def record_summary(db: DB):
-    grading.sweep_signals(db)
+    # Read-only: grading runs in the background worker, never on a GET.
     return {"ok": True, "data": {w: grading.track_record(db, w) for w in ("7d", "30d", "all")}}
 
 

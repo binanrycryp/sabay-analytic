@@ -21,7 +21,7 @@ export type LiveQuote = {
   change_pct: number;
   prev_close: number;
   ts: number;
-  provider: "binance" | "yahoo";
+  provider: "binance" | "yahoo" | "biquote";
   ticker: string;
   note: string;
   digits: number;
@@ -80,18 +80,27 @@ async function pull(): Promise<void> {
   return inFlight;
 }
 
+let wakeBound = false;
+
 function subscribe(fn: Listener) {
   listeners.add(fn);
   fn(snapshot);
   if (timer === null) {
     void pull();
-    timer = window.setInterval(() => void pull(), 3_000);
-    // Coming back to the tab should not show a quarter-minute-old price.
-    const wake = () => {
+    if (!wakeBound) {
+      wakeBound = true;
+      // Coming back to the tab should not show a quarter-minute-old price.
+      const wake = () => {
+        if (document.visibilityState === "visible") void pull();
+      };
+      document.addEventListener("visibilitychange", wake);
+      window.addEventListener("focus", wake);
+    }
+    // Poll only while the tab is visible: a page left open in the background
+    // should cost the server nothing and still be fresh on return (wake above).
+    timer = window.setInterval(() => {
       if (document.visibilityState === "visible") void pull();
-    };
-    document.addEventListener("visibilitychange", wake);
-    window.addEventListener("focus", wake);
+    }, 3_000);
   }
   return () => {
     listeners.delete(fn);

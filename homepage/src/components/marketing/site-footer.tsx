@@ -11,8 +11,8 @@ const columns = [
     links: [
       { label: "Features", href: "/features" },
       { label: "Pricing", href: "/pricing" },
-      { label: "Terminal", href: "/terminal" },
-      { label: "Signals", href: "/signals" },
+      { label: "Terminal", href: "/dashboard/terminal" },
+      { label: "Signals", href: "/dashboard/signals" },
     ],
   },
   {
@@ -71,9 +71,9 @@ export function SiteFooter() {
         SABAY
       </span>
 
-      <PineHorizon className="absolute inset-x-0 bottom-0 h-[64px] w-full sm:h-[96px]" />
+      <PineHorizon className="pointer-events-none absolute inset-x-0 bottom-0 h-[112px] w-full sm:h-[168px]" />
 
-      <div className="relative mx-auto max-w-6xl px-5 pt-14 pb-20 sm:px-8 sm:pt-18 sm:pb-32">
+      <div className="relative mx-auto max-w-6xl px-5 pt-14 pb-[124px] sm:px-8 sm:pt-18 sm:pb-[176px]">
         <div className="grid grid-cols-2 gap-x-5 gap-y-9 sm:grid-cols-2 sm:gap-12 lg:grid-cols-[1.35fr_repeat(3,0.75fr)] lg:gap-10">
           <div className="col-span-2 max-w-sm lg:col-span-1">
             <Logo withWordmark size={34} />

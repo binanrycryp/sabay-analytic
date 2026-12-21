@@ -60,7 +60,7 @@ export function BootLoader() {
           <LogoMark size={56} />
         </div>
 
-        <Wordmark className="mt-5 text-[20px]" />
+        <Wordmark className="mt-5" size={21} align="center" />
         <p className="boot-tagline">Market analysis workspace</p>
 
         <div className="boot-chart" aria-hidden>

@@ -91,10 +91,14 @@ export function useIctAnnotations(
     if (!symbol || !timeframe || explaining) return;
     setExplaining(true);
     try {
-      const response = await fetch(
-        `/api/desk/charts/annotations?symbol=${encodeURIComponent(symbol)}&timeframe=${encodeURIComponent(timeframe)}&limit=60&explain=true`,
-        { cache: "no-store" },
-      );
+      // F-11: the metered narration is a POST, never a GET — a cross-site
+      // navigation cannot spend credits or trigger a model call.
+      const response = await fetch(`/api/desk/charts/annotations/explain`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ symbol, timeframe, limit: 60 }),
+        cache: "no-store",
+      });
       const payload = await response.json();
       const body = payload?.data;
       if (!alive.current) return;

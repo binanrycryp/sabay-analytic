@@ -2,9 +2,8 @@ import Link from "next/link";
 import { LockKeyhole } from "lucide-react";
 import { AuthForm } from "@/components/auth/auth-form";
 import { AuthVisual } from "@/components/auth/auth-visual";
-import { Holly } from "@/components/festive/holly";
-import { SantaHat } from "@/components/festive/santa-hat";
 import { WinterToggle } from "@/components/festive/winter-toggle";
+import { LogoMark } from "@/components/brand/logo";
 
 const FOOTER_LINKS = [
   { label: "Features", href: "/features" },
@@ -33,52 +32,26 @@ export function AuthScreen({
 }) {
   return (
     <main
-      className="auth-dark flex min-h-dvh flex-col bg-[#12161d] text-[#f7f8fb]"
-      style={{ backgroundColor: "#12161d" }}
+      className="auth-dark flex min-h-dvh flex-col bg-[#0f1114] text-[#f1eee6]"
+      style={{ backgroundColor: "#0f1114" }}
     >
       <div className="flex flex-1 flex-col lg:grid lg:grid-cols-[1.06fr_0.94fr]">
         <AuthVisual />
 
         <section className="relative flex min-h-0 flex-col">
-          {/* the landing page's grid, inverted for the night field */}
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-0"
-            style={{
-              backgroundImage:
-                "linear-gradient(rgba(255,255,255,0.030) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.030) 1px, transparent 1px)",
-              backgroundSize: "48px 48px",
-              maskImage: "radial-gradient(ellipse 75% 60% at 60% 18%, #000 5%, transparent 70%)",
-            }}
-          />
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_60%_45%_at_75%_0%,rgba(198,164,103,0.10),transparent_70%)]"
-          />
-
           <header className="relative flex items-center justify-between gap-4 px-5 pt-5 sm:px-8 lg:pt-7">
             <Link href="/" className="group flex items-center gap-2.5 lg:hidden" aria-label="SABAY Analytics home">
-              <span className="relative inline-flex shrink-0">
-                <img
-                  src="/brand/sabay-mark-256.png"
-                  alt=""
-                  aria-hidden
-                  width={30}
-                  height={30}
-                  className="h-[30px] w-[30px] object-contain"
-                />
-                <span
-                  aria-hidden
-                  data-winter-item
-                  className="pointer-events-none absolute top-[-27%] left-1/2 w-[76%] origin-bottom -translate-x-1/2 -rotate-[6deg]"
-                >
-                  <SantaHat className="block h-auto w-full" />
-                </span>
-              </span>
+              <LogoMark size={32} glow={false} />
               <span className="flex flex-col">
-                <span className="text-[15px] leading-none font-semibold tracking-[-0.028em] text-[#f7f8fb]">
-                  SABAY{" "}
-                  <span className="ml-0.5 text-[11px] font-medium tracking-[0.16em] text-[#f0b90b] uppercase">
+                <span
+                  className="text-[21px] leading-none text-[#f1eee6]"
+                  style={{ fontFamily: "var(--font-serif-face), Georgia, serif" }}
+                >
+                  Sabay{" "}
+                  <span
+                    className="ml-0.5 align-baseline text-[9px] font-medium tracking-[0.24em] text-[#e9bd4f] uppercase"
+                    style={{ fontFamily: "var(--font-mono)" }}
+                  >
                     Analytics
                   </span>
                 </span>
@@ -90,7 +63,7 @@ export function AuthScreen({
 
             <Link
               href="/"
-              className="group ml-auto inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.04] px-3.5 py-1.5 text-[12.5px] font-medium text-[#ccd3db] backdrop-blur transition-colors hover:border-white/25 hover:bg-white/[0.07] hover:text-[#f7f8fb]"
+              className="group ml-auto inline-flex items-center gap-1.5 border border-white/20 px-3.5 py-2 text-[12px] font-medium text-[#d9d5c9] transition-colors hover:border-[#e9bd4f] hover:text-[#f1eee6]"
             >
               <svg
                 viewBox="0 0 16 16"
@@ -124,10 +97,6 @@ export function AuthScreen({
                 <span aria-hidden className="text-[#3a403e]">·</span>
                 <span>No card</span>
                 <span aria-hidden className="text-[#3a403e]">·</span>
-                <span className="inline-flex items-center gap-1.5 text-[#a9c8ea]">
-                  <Holly className="h-3.5 w-3.5" />
-                  Season&apos;s greetings
-                </span>
               </p>
               <p className="mt-2 text-center text-[11px] leading-relaxed text-[#6f7a76]">
                 Need a hand?{" "}

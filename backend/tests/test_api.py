@@ -61,15 +61,40 @@ def test_analyze_returns_a_card_with_terms(client, account):
     assert isinstance(card["cautions"], list)
 
 
-def test_same_candle_is_cached(client, account):
+def test_same_candle_is_cached(client, account, monkeypatch):
+    # Freeze the desk clock inside one 15m candle: without this the test flakes
+    # whenever the wall clock crosses a candle boundary between the two calls.
+    from app.core.timeutil import floor_candle
+    from app.services import plans
+
+    frozen = floor_candle(plans.now_ms(), "15m") + 60_000
+    monkeypatch.setattr(plans, "now_ms", lambda: frozen)
     first = client.post("/api/v1/cards/analyze", json={"symbol": "EURUSD", "timeframe": "15m"}).json()["data"]
     second = client.post("/api/v1/cards/analyze", json={"symbol": "EURUSD", "timeframe": "15m"}).json()["data"]
     assert second["cached"] is True
     assert first["card"]["id"] == second["card"]["id"]
 
 
-def test_plan_costs_no_signal_but_live_does(client, account):
-    """Walk cards until we see one of each, then compare the counter."""
+def test_plan_costs_no_signal_but_live_does(client, account, monkeypatch):
+    """Walk cards until we see one of each, then compare the counter.
+
+    Which kind a bar produces now depends on whether a gated setup exists, so the
+    kinds are forced here: XAUUSD reads as a live card, everything else as a plan.
+    The rule under test — a PLAN is free, a TRADE_NOW spends one signal — is what
+    the metering must keep, whatever the market is doing.
+    """
+    from app.services import plans
+
+    real_analyze = plans.engine.analyze
+
+    def _forced(*args, **kwargs):
+        card = real_analyze(*args, **kwargs)
+        card.kind = "TRADE_NOW" if kwargs.get("symbol") == "XAUUSD" else "PLAN"
+        card.trade_ready = True
+        card.refused = False
+        return card
+
+    monkeypatch.setattr(plans.engine, "analyze", _forced)
     usage_before = client.get("/api/v1/me/usage").json()["data"]
     live_seen = plan_seen = False
     for timeframe in ("5m", "15m", "1h", "4h"):
@@ -224,6 +249,20 @@ def test_track_record_shape(client):
     assert record["rule"]
     assert "break_even_at_rr" in record
     assert record["break_even_at_rr"]["needed_win_rate"] > 40
+
+
+def test_track_record_carries_equity_and_by_symbol(client):
+    """The Overview draws the equity curve and the per-symbol scorecard from
+    these; they must come from the same graded rows as the headline, never the
+    demo fixture."""
+    record = client.get("/api/v1/track-record?window=all").json()["data"]
+    assert isinstance(record["equity"], list)
+    assert isinstance(record["by_symbol"], list)
+    if record["closed_results"]:
+        # The curve ends exactly at the headline total, by construction.
+        assert record["equity"][-1] == record["total_r"]
+        for row in record["by_symbol"]:
+            assert {"symbol", "trades", "wins", "total_r", "win_rate"} <= set(row)
 
 
 def test_export_and_delete(client, account):

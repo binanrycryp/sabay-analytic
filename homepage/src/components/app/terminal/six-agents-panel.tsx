@@ -1,9 +1,27 @@
 "use client";
 
-import { AlertTriangle, Brain, CheckCircle2, CircleDashed, Newspaper, Scale, TrendingUp, Wallet } from "lucide-react";
+/**
+ * SABAY ANALYTICS — six agents panel.
+ *
+ * Read order, fixed: the decision first, then the six agents that fed it, then
+ * the consensus behind it, then the facts and the risk gate. Everything that is
+ * bookkeeping (the full strategy ledger, missing-data lists) is collapsed —
+ * open only on demand, so the panel reads like a brief, not a log.
+ *
+ * One accent per meaning, desk-wide: jade = bull/agrees, coral = bear/against,
+ * amber = caution, gold = the desk's own read. Status chips stay grey unless
+ * the state itself is good or bad news.
+ */
+
+import { AlertTriangle, Brain, CheckCircle2, ChevronDown, CircleDashed, Minus, Newspaper, Scale, TrendingDown, TrendingUp, Wallet } from "lucide-react";
+import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { fmtPrice } from "@/lib/market";
 import type { SixAgentOutcome, StrategyRowReport } from "@/lib/analysis-types";
+
+const JADE = "#25dca0";
+const CORAL = "#ff6b7d";
+const AMBER = "#ff9f43";
 
 const AGENT_ICON = {
   technical: TrendingUp,
@@ -17,107 +35,154 @@ const AGENT_ICON = {
 /** Engine vocabulary made readable: NOT_APPLICABLE -> not applicable. */
 function tidy(text: string): string {
   return text
-    .replace(/NOT_APPLICABLE/g, "not applicable")
-    .replace(/INSUFFICIENT_DATA/g, "insufficient data")
-    .replace(/NO_SETUP/g, "no setup")
+    .replace(/NOT_APPLICABLE/g, "not applicable")
+    .replace(/INSUFFICIENT_DATA/g, "insufficient data")
+    .replace(/NO_SETUP/g, "no setup")
     .replace(/_/g, " ")
     .replace(/\s+/g, " ")
     .trim();
 }
 
-const STATUS_TONE: Record<string, string> = {
-  CONFIRMED: "text-[#0ecb81] border-[#0ecb81]/35",
-  DETECTED: "text-[#f0b90b] border-[#f0b90b]/35",
-  DEVELOPING: "text-[#f0b90b] border-[#f0b90b]/30",
-  INVALIDATED: "text-[#f6465d] border-[#f6465d]/35",
-  NO_SETUP: "text-[#8d99a6] border-[#f2f5f9]/15",
-  NOT_APPLICABLE: "text-[#8d99a6] border-[#f2f5f9]/10",
-  INSUFFICIENT_DATA: "text-[#f5c542] border-[#f5c542]/30",
-};
-
-function AgentRow({ agent }: { agent: SixAgentOutcome["technical"]["agent"] }) {
+/** One agent as a card: name + verdict up top, summary clamped to two lines,
+    timing demoted to a muted meta line. A report is a finding, not a log row. */
+function AgentCard({ agent }: { agent: SixAgentOutcome["technical"]["agent"] }) {
   const Icon = AGENT_ICON[agent.agent as keyof typeof AGENT_ICON] ?? CircleDashed;
   const ok = agent.status === "ok";
+  const bull = agent.direction === "BULLISH";
+  const bear = agent.direction === "BEARISH";
+  const accent = bull ? JADE : bear ? CORAL : "#98a3b0";
   return (
-    <div className="flex items-start gap-2 border-b border-[#f2f5f9]/[0.06] px-3 py-1.5 last:border-b-0">
-      <Icon className={cn("mt-[2px] h-3 w-3 shrink-0", ok ? "text-[#0ecb81]" : "text-[#f6465d]")} />
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1.5">
-          <span className="font-mono text-[12px] tracking-[0.08em] text-[#c2c9d2] uppercase">{agent.name}</span>
-          <span
-            className={cn(
-              "rounded border px-1 font-mono text-[12px] tracking-[0.08em] uppercase",
-              ok ? "border-[#0ecb81]/35 text-[#0ecb81]" : "border-[#f6465d]/35 text-[#f6465d]",
-            )}
-          >
-            {agent.status}
+    <div className="rounded-xl border border-white/[0.07] bg-[#10151c] p-2.5">
+      <div className="flex items-center gap-1.5">
+        <span
+          className="grid h-6 w-6 shrink-0 place-items-center rounded-lg"
+          style={{ background: ok ? "rgba(240,185,11,0.10)" : "rgba(246,70,93,0.10)" }}
+        >
+          <Icon className="h-3 w-3" style={{ color: ok ? "#fbd34d" : CORAL }} />
+        </span>
+        <span className="min-w-0 flex-1 truncate font-mono text-[11px] tracking-[0.1em] text-[#c2c9d2] uppercase">
+          {agent.name}
+        </span>
+        {agent.direction !== "NEUTRAL" ? (
+          <span className="font-mono text-[11px] font-semibold" style={{ color: accent }}>
+            {bull ? "▲" : "▼"} {bull ? "bull" : "bear"}
           </span>
-          {agent.direction !== "NEUTRAL" ? (
-            <span
-              className={cn(
-                "font-mono text-[12px] uppercase",
-                agent.direction === "BULLISH" ? "text-[#0ecb81]" : "text-[#f6465d]",
-              )}
-            >
-              {agent.direction}
-            </span>
-          ) : null}
-          {agent.confidence > 0 ? (
-            <span className="font-mono text-[11px] text-[#8d99a6]">{Math.round(agent.confidence * 100)}%</span>
-          ) : null}
-          <span className="ml-auto font-mono text-[11px] text-[#8d99a6]">{Math.round(agent.elapsed_ms)}ms</span>
-        </div>
-        <p className="mt-0.5 font-mono text-[11px] leading-relaxed text-[#5C6055]">{tidy(agent.summary)}</p>
-        {agent.error ? <p className="font-mono text-[11px] text-[#f6465d]">{agent.error}</p> : null}
-        {agent.missing.length ? (
-          <details className="mt-0.5">
-            <summary className="cursor-pointer font-mono text-[11px] text-[#f5c542] hover:text-[#ffd75e]">
-              missing {agent.missing.length} item{agent.missing.length === 1 ? "" : "s"}
-            </summary>
-            <ul className="mt-0.5 space-y-[2px]">
-              {agent.missing.map((item) => (
-                <li key={item} className="font-mono text-[11px] leading-relaxed text-[#8d8a6f]">
-                  · {tidy(item)}
-                </li>
-              ))}
-            </ul>
-          </details>
-        ) : null}
+        ) : (
+          <Minus className="h-3 w-3 text-[#7c8794]" />
+        )}
       </div>
+      <p className="mt-1.5 line-clamp-2 min-h-[2lh] font-mono text-[11px] leading-relaxed text-[#8d99a6]" title={tidy(agent.summary)}>
+        {tidy(agent.summary) || "No report."}
+      </p>
+      <p className="mt-1.5 font-mono text-[10px] tracking-[0.08em] text-[#667484]">
+        {agent.confidence > 0 ? `${Math.round(agent.confidence * 100)}% · ` : ""}
+        {Math.round(agent.elapsed_ms)}ms
+        {agent.error ? <span style={{ color: CORAL }}> · failed</span> : null}
+      </p>
+      {agent.error ? (
+        <p className="mt-0.5 line-clamp-2 font-mono text-[10px] leading-relaxed" style={{ color: CORAL }}>
+          {agent.error}
+        </p>
+      ) : agent.missing.length ? (
+        <p className="mt-0.5 font-mono text-[10px] text-[#e8c79a]">missing {agent.missing.length} item{agent.missing.length === 1 ? "" : "s"}</p>
+      ) : null}
     </div>
   );
 }
 
-function StrategyLine({ row }: { row: StrategyRowReport }) {
-  const tone = STATUS_TONE[row.status] ?? STATUS_TONE.NO_SETUP;
-  const active = row.status === "CONFIRMED" || row.status === "DETECTED";
+/** Strategy consensus: a balance line plus supporting/against pills. The full
+    ledger stays one click away, not on the page. */
+function Consensus({
+  strategies,
+  noData,
+  notApplicable,
+  final,
+}: {
+  strategies: StrategyRowReport[];
+  noData: StrategyRowReport[];
+  notApplicable: StrategyRowReport[];
+  final: SixAgentOutcome["final"];
+}) {
+  const [open, setOpen] = useState(false);
+  const bullish = strategies.filter((row) => row.direction === "BULLISH").length;
+  const bearish = strategies.filter((row) => row.direction === "BEARISH").length;
+  const total = bullish + bearish || 1;
   return (
-    <li className="flex items-start gap-1.5 py-[2px]">
-      <span
-        className={cn(
-          "w-[86px] shrink-0 truncate font-mono text-[11px]",
-          active ? "text-[#c2c9d2]" : "text-[#8d99a6]",
-        )}
-        title={row.name}
-      >
-        {row.name}
-      </span>
-      <span className={cn("w-[74px] shrink-0 rounded border px-1 text-center font-mono text-[12px] uppercase", tone)}>
-        {row.status.replace("_", " ")}
-      </span>
-      <span
-        className={cn(
-          "w-[42px] shrink-0 font-mono text-[12px] uppercase",
-          row.direction === "BULLISH" ? "text-[#0ecb81]" : row.direction === "BEARISH" ? "text-[#f6465d]" : "text-[#8d99a6]",
-        )}
-      >
-        {row.direction === "NEUTRAL" ? "—" : row.direction.slice(0, 4)}
-      </span>
-      <span className="min-w-0 flex-1 font-mono text-[11px] leading-relaxed text-[#8d99a6]">
-        {(row.evidence[0] ?? row.note ?? row.confirmation_conditions).slice(0, 92)}
-      </span>
-    </li>
+    <section className="px-3 py-2.5">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="font-mono text-[11px] tracking-[0.14em] text-[#8d99a6] uppercase">Strategy consensus</span>
+        <span className="font-mono text-[11px] tabular-nums text-[#9aa6b5]">
+          {strategies.length} with a reading
+          {noData.length ? <span className="text-[#667484]"> · {noData.length} silent</span> : null}
+          {notApplicable.length ? <span className="text-[#667484]"> · {notApplicable.length} n/a</span> : null}
+        </span>
+      </div>
+
+      {/* one balance bar instead of a table of rows */}
+      <div className="mt-2 flex h-[5px] overflow-hidden rounded-full bg-white/[0.07]">
+        <span style={{ width: `${(bullish / total) * 100}%`, background: JADE, opacity: 0.85 }} />
+        <span className="w-px bg-white/[0.25]" />
+        <span style={{ width: `${(bearish / total) * 100}%`, background: CORAL, opacity: 0.85 }} />
+      </div>
+      <div className="mt-1 flex items-baseline justify-between font-mono text-[10px] tabular-nums">
+        <span style={{ color: JADE }}>{bullish} bullish</span>
+        <span style={{ color: CORAL }}>{bearish} bearish</span>
+      </div>
+
+      {final.supporting_strategies.length || final.conflicting_strategies.length ? (
+        <div className="mt-2 space-y-1">
+          {final.supporting_strategies.length ? (
+            <p className="font-mono text-[11px] leading-relaxed">
+              <span className="text-[#667484]">for it: </span>
+              <span style={{ color: JADE }}>{final.supporting_strategies.slice(0, 4).join(", ")}</span>
+            </p>
+          ) : null}
+          {final.conflicting_strategies.length ? (
+            <p className="font-mono text-[11px] leading-relaxed">
+              <span className="text-[#667484]">against: </span>
+              <span style={{ color: CORAL }}>{final.conflicting_strategies.slice(0, 4).join(", ")}</span>
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+
+      {strategies.length ? (
+        <button
+          type="button"
+          onClick={() => setOpen((value) => !value)}
+          className="mt-2 flex items-center gap-1 font-mono text-[11px] tracking-[0.1em] text-[#667484] uppercase transition-colors hover:text-[#8d99a6]"
+        >
+          <ChevronDown className={cn("h-3 w-3 transition-transform", open && "rotate-180")} />
+          full ledger · {strategies.length}
+        </button>
+      ) : null}
+      {open ? (
+        <ul className="mt-1.5 space-y-[3px]">
+          {strategies.map((row) => {
+            const bull = row.direction === "BULLISH";
+            const bear = row.direction === "BEARISH";
+            return (
+              <li key={row.id} className="flex items-baseline gap-2 font-mono text-[11px]">
+                <span className="w-[34px] shrink-0 font-semibold" style={{ color: bull ? JADE : bear ? CORAL : "#7c8794" }}>
+                  {bull ? "▲" : bear ? "▼" : "·"}
+                </span>
+                <span className="w-[96px] shrink-0 truncate text-[#b9c2d4]" title={row.name}>
+                  {row.name}
+                </span>
+                <span className="min-w-0 flex-1 truncate text-[#7c8794]" title={row.evidence[0] ?? row.note ?? row.confirmation_conditions}>
+                  {row.evidence[0] ?? row.note ?? row.confirmation_conditions}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+    </section>
   );
+}
+
+function Divider() {
+  return <div className="border-t border-white/[0.06]" />;
 }
 
 export function SixAgentsPanel({
@@ -136,270 +201,190 @@ export function SixAgentsPanel({
   if (!data) {
     return (
       <div className="p-3">
-        <div className="flex items-center gap-2">
-          <p className="font-mono text-[12px] text-[#8d99a6]">
-            {busy ? "Running the six agents…" : (error ?? "This tab runs the six agents on the current chart.")}
-          </p>
-          {!busy && onRetry ? (
-            <button
-              type="button"
-              onClick={onRetry}
-              className="inline-flex min-h-6 items-center rounded border border-[#f2f5f9]/[0.14] px-2 py-[1px] font-mono text-[11px] text-[#ffd75e] hover:bg-[#f2f5f9]/[0.05]"
-            >
-              Run again
-            </button>
-          ) : null}
-        </div>
-        <p className="mt-1.5 font-mono text-[11px] leading-relaxed text-[#8d99a6]">
-          Technical · Fundamental · Sentiment · News · Risk · Final decision. Each agent reports what it could and could
-          not see; a missing report is never filled in with a guess.
+        <p className="font-mono text-[12px] text-[#8d99a6]">
+          {busy ? "Running the six agents…" : (error ?? "This tab runs the six agents on the current chart.")}
+        </p>
+        {!busy && onRetry ? (
+          <button
+            type="button"
+            onClick={onRetry}
+            className="mt-2 inline-flex min-h-6 items-center rounded border border-[#f2f5f9]/[0.14] px-2 py-[1px] font-mono text-[11px] text-[#ffd75e] hover:bg-[#f2f5f9]/[0.05]"
+          >
+            Run again
+          </button>
+        ) : null}
+        <p className="mt-1.5 font-mono text-[11px] leading-relaxed text-[#667484]">
+          Technical · Fundamental · Sentiment · News · Risk · Final decision. A missing report is never filled in with a guess.
         </p>
       </div>
     );
   }
+
   const { technical, fundamental, sentiment, news, risk, final } = data;
-  // Three buckets, because a wall of "insufficient data" tells a trader nothing:
-  // the reads that had an opinion, the ones that could not compute, and the ones
-  // that do not apply to this instrument.
   const notApplicable = technical.strategies.filter((row) => row.status === "NOT_APPLICABLE");
   const noData = technical.strategies.filter((row) => row.status === "INSUFFICIENT_DATA");
   const strategies = technical.strategies.filter(
     (row) => row.status !== "NOT_APPLICABLE" && !noData.includes(row),
   );
-  const bullish = strategies.filter((row) => row.direction === "BULLISH").length;
-  const bearish = strategies.filter((row) => row.direction === "BEARISH").length;
   const priced = final.decision !== "NO_SETUP";
+  const buy = final.decision.startsWith("BUY");
+  const sell = final.decision.startsWith("SELL");
+  const accent = buy ? JADE : sell ? CORAL : "#98a3b0";
+  const agents = [technical, fundamental, sentiment, news, risk, final].map((part) => part.agent);
 
   return (
-    <div className="divide-y divide-[#f2f5f9]/[0.08]">
-      <div className="flex flex-wrap items-center gap-1.5 border-b border-[#f2f5f9]/[0.10] px-3 py-1.5">
-        <span className="font-mono text-[11px] tracking-[0.12em] text-[#8d99a6] uppercase">Six agents</span>
-        <span
-          className={cn(
-            "rounded border px-1.5 font-mono text-[12px] uppercase",
-            data.status === "completed"
-              ? "border-[#0ecb81]/35 text-[#0ecb81]"
-              : data.status === "partial"
-                ? "border-[#f0b90b]/35 text-[#f0b90b]"
-                : "border-[#f6465d]/35 text-[#f6465d]",
-          )}
-        >
-          {data.status}
-        </span>
-        <span className="ml-auto font-mono text-[11px] text-[#8d99a6]">
-          {data.symbol} · {data.timeframe}
-        </span>
-      </div>
-
-      {[
-        technical.agent,
-        fundamental.agent,
-        sentiment.agent,
-        news.agent,
-        risk.agent,
-        final.agent,
-      ].map((agent) => (
-        <AgentRow key={agent.agent} agent={agent} />
-      ))}
-
-      <div className="px-3 py-2">
-        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-          <p className="font-mono text-[11px] tracking-[0.12em] text-[#8d99a6] uppercase">Strategies</p>
-          <span className="font-mono text-[11px] text-[#5C6055]">{technical.strategies.length} registered</span>
-          {strategies.length ? (
-            <>
-              <span className="font-mono text-[11px] text-[#0ecb81]">{bullish} bullish</span>
-              <span className="font-mono text-[11px] text-[#f6465d]">{bearish} bearish</span>
-            </>
-          ) : null}
-          {noData.length ? <span className="font-mono text-[11px] text-[#f5c542]">{noData.length} could not compute</span> : null}
-          {notApplicable.length ? (
-            <span className="font-mono text-[11px] text-[#5C6055]">{notApplicable.length} not applicable</span>
-          ) : null}
-        </div>
-
-        {strategies.length ? (
-          <ul className="mt-1">
-            {strategies.map((row) => (
-              <StrategyLine key={row.id} row={row} />
-            ))}
-          </ul>
-        ) : (
-          <p className="mt-1.5 font-mono text-[11px] leading-relaxed text-[#8d99a6]">
-            No strategy produced a reading on this series, so the decision rests on the indicators and the higher
-            timeframe below. Nothing is filled in to look complete.
-          </p>
-        )}
-
-        {noData.length ? (
-          <details className="mt-1.5">
-            <summary className="cursor-pointer font-mono text-[11px] text-[#f5c542] hover:text-[#ffd75e]">
-              {noData.length} strateg{noData.length === 1 ? "y" : "ies"} could not compute on this history
-            </summary>
-            <ul className="mt-1 space-y-[2px]">
-              {noData.map((row) => (
-                <li key={row.id} className="flex flex-wrap items-baseline gap-1.5 font-mono text-[11px] text-[#8d8a6f]">
-                  <span className="text-[#b3bbaf]">{row.name}</span>
-                  <span className="text-[#5C6055]">· {tidy(row.note || row.status)}</span>
-                </li>
-              ))}
-            </ul>
-          </details>
-        ) : null}
-
-        {notApplicable.length ? (
-          <details className="mt-1">
-            <summary className="cursor-pointer font-mono text-[11px] text-[#5C6055] hover:text-[#8d99a6]">
-              not applicable: {notApplicable.map((row) => row.name).join(", ")}
-            </summary>
-          </details>
-        ) : null}
-
-        {technical.conflicts.length ? (
-          <p className="mt-1 font-mono text-[11px] leading-relaxed text-[#f5c542]">{technical.conflicts[0]}</p>
-        ) : null}
-      </div>
-
-      <div className="grid gap-x-3 gap-y-1 px-3 py-2 sm:grid-cols-2">
-        {[
-          ["Trend", technical.trend],
-          ["Momentum", technical.momentum],
-          ["Volatility", technical.volatility],
-          ["HTF / LTF", `${technical.higher_timeframe_bias.toLowerCase()} / ${technical.lower_timeframe_bias.toLowerCase()}`],
-          ["Macro regime", fundamental.macro_regime],
-          ["News impact", news.impact],
-        ].map(([label, value]) => (
-          <p key={label} className="flex items-baseline gap-1.5 font-mono text-[11px]">
-            <span className="text-[#8d99a6] uppercase">{label}</span>
-            <span className="truncate text-[#c2c9d2]">{value || "—"}</span>
-          </p>
-        ))}
-      </div>
-
-      {fundamental.evidence.length || news.events.length ? (
-        <div className="px-3 py-2">
-          <p className="font-mono text-[11px] tracking-[0.12em] text-[#8d99a6] uppercase">Facts on the tape</p>
-          <ul className="mt-1 space-y-[2px]">
-            {fundamental.evidence.slice(0, 3).map((line) => (
-              <li key={line} className="font-mono text-[11px] leading-relaxed text-[#5C6055]">
-                · {line}
-              </li>
-            ))}
-            {news.events.slice(0, 3).map((event) => (
-              <li key={`${event.title}-${event.in_minutes}`} className="font-mono text-[11px] leading-relaxed text-[#f5c542]">
-                · {event.title} ({event.country}) in {event.in_minutes}m
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-
-      <div className="px-3 py-2">
-        <div className="flex items-center gap-2">
-          <span className="font-mono text-[11px] tracking-[0.12em] text-[#8d99a6] uppercase">Risk validator</span>
-          <span
-            className={cn(
-              "rounded border px-1.5 font-mono text-[12px] uppercase",
-              risk.status === "APPROVED"
-                ? "border-[#0ecb81]/35 text-[#0ecb81]"
-                : risk.status === "CONDITIONAL"
-                  ? "border-[#f0b90b]/35 text-[#f0b90b]"
-                  : risk.status === "REJECTED"
-                    ? "border-[#f6465d]/35 text-[#f6465d]"
-                    : "border-[#f2f5f9]/15 text-[#8d99a6]",
-            )}
-          >
-            {risk.status.replace("_", " ")}
-          </span>
-          {risk.rr_tp1 !== null ? (
-            <span className="font-mono text-[11px] text-[#8d99a6]">
-              R:R TP1 {risk.rr_tp1} · TP2 {risk.rr_tp2 ?? "—"}
+    <div className="pb-2">
+      {/* ── the verdict first ──────────────────────────────────────── */}
+      <div className={cn("relative overflow-hidden px-3.5 py-3", buy ? "bg-[#0ecb81]/[0.05]" : sell ? "bg-[#f6465d]/[0.05]" : "bg-white/[0.02]")}>
+        <span aria-hidden className="absolute inset-y-0 left-0 w-[3px]" style={{ background: accent, opacity: 0.7 }} />
+        <div className="relative flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <span
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border"
+              style={{
+                background: buy ? "rgba(14,203,129,0.12)" : sell ? "rgba(246,70,93,0.12)" : "rgba(255,255,255,0.05)",
+                borderColor: buy ? "rgba(14,203,129,0.35)" : sell ? "rgba(246,70,93,0.35)" : "rgba(255,255,255,0.12)",
+              }}
+            >
+              {buy ? <TrendingUp className="h-4 w-4" style={{ color: JADE }} /> : sell ? <TrendingDown className="h-4 w-4" style={{ color: CORAL }} /> : <Minus className="h-4 w-4 text-[#ccd3db]" />}
             </span>
-          ) : null}
+            <div>
+              <p className="font-display text-[20px] leading-none font-extrabold tracking-[-0.02em]" style={{ color: accent }}>
+                {final.decision.replace(/_/g, " ")}
+              </p>
+              <p className="mt-1 font-mono text-[10px] tracking-[0.14em] text-[#7c8794] uppercase">
+                {data.symbol} · {data.timeframe} · {data.status}
+              </p>
+            </div>
+          </div>
+          <div className="text-right">
+            <p className="font-display text-[18px] leading-none font-extrabold tabular-nums" style={{ color: accent }}>
+              {final.confidence > 0 ? `${Math.round(final.confidence * 100)}%` : "—"}
+            </p>
+            <p className="mt-1 font-mono text-[10px] tracking-[0.14em] text-[#7c8794] uppercase">{final.setup_type || "no setup"}</p>
+          </div>
         </div>
-        {risk.rejection_reasons.length ? (
-          <ul className="mt-1">
-            {risk.rejection_reasons.slice(0, 3).map((line) => (
-              <li key={line} className="font-mono text-[11px] text-[#f6465d]">
-                · {line}
-              </li>
-            ))}
-          </ul>
-        ) : null}
-        {risk.warnings.length ? (
-          <ul className="mt-1">
-            {risk.warnings.slice(0, 3).map((line) => (
-              <li key={line} className="font-mono text-[11px] text-[#f5c542]">
-                · {line}
-              </li>
-            ))}
-          </ul>
-        ) : null}
-      </div>
 
-      <div
-        className={cn(
-          "px-3 py-2.5",
-          priced
-            ? final.decision.startsWith("BUY")
-              ? "bg-[#0ecb81]/[0.06]"
-              : "bg-[#f6465d]/[0.06]"
-            : "bg-[#f2f5f9]/[0.03]",
-        )}
-      >
-        <div className="flex items-center justify-between">
-          <span className="flex items-center gap-1.5 font-mono text-[11px] tracking-[0.12em] text-[#8d99a6] uppercase">
-            {priced ? <CheckCircle2 className="h-3 w-3 text-[#0ecb81]" /> : <CircleDashed className="h-3 w-3 text-[#8d99a6]" />}
-            Final decision
-          </span>
-          <span className="font-mono text-[11px] text-[#8d99a6]">
-            {final.confidence > 0 ? `${Math.round(final.confidence * 100)}% · ` : ""}
-            {final.setup_type || "—"}
-          </span>
-        </div>
-        <p
-          className={cn(
-            "mt-1 font-display text-[21px] leading-none font-extrabold tracking-[-0.02em]",
-            final.decision.startsWith("BUY") ? "text-[#0ecb81]" : final.decision.startsWith("SELL") ? "text-[#f6465d]" : "text-[#c2c9d2]",
-          )}
-        >
-          {final.decision.replace("_", " ")}
-        </p>
         {priced ? (
-          <div className="mt-2 grid grid-cols-4 gap-1">
+          <div className="relative mt-2.5 grid grid-cols-4 gap-1.5">
             {[
-              ["Entry", final.entry],
-              ["SL", final.stop],
-              ["TP1", final.tp1],
-              ["TP2", final.tp2],
-            ].map(([label, value]) => (
-              <div key={String(label)} className="rounded border border-[#f2f5f9]/[0.10] bg-white/60 px-1.5 py-1">
-                <p className="font-mono text-[11px] tracking-[0.1em] text-[#8d99a6] uppercase">{label}</p>
-                <p className="font-mono text-[11px] tabular-nums text-[#c2c9d2]">
+              ["Entry", final.entry, "#e4e9ef"],
+              ["Stop", final.stop, CORAL],
+              ["TP 1", final.tp1, JADE],
+              ["TP 2", final.tp2, JADE],
+            ].map(([label, value, tone]) => (
+              <div
+                key={String(label)}
+                className="rounded-lg border border-white/[0.07] bg-[#10151c] px-1.5 py-1"
+                style={{ borderTopColor: tone as string, borderTopWidth: 2 }}
+              >
+                <p className="font-mono text-[9px] tracking-[0.12em] text-[#7c8794] uppercase">{label}</p>
+                <p className="mt-0.5 font-mono text-[11px] font-semibold tabular-nums" style={{ color: tone as string }}>
                   {value === null || value === undefined ? "—" : fmtPrice(Number(value), digits)}
                 </p>
               </div>
             ))}
           </div>
         ) : (
-          <p className="mt-1 font-mono text-[11px] leading-relaxed text-[#5C6055]">{final.no_setup_reason ?? "No valid setup."}</p>
+          <p className="relative mt-2 rounded-lg border border-[#ff9f43]/25 bg-[#ff9f43]/[0.06] px-2.5 py-2 font-mono text-[11px] leading-relaxed text-[#e8c79a]">
+            {final.no_setup_reason ?? "No valid setup."}
+          </p>
         )}
-        {final.supporting_strategies.length ? (
-          <p className="mt-1 font-mono text-[11px] text-[#0ecb81]">
-            with: {final.supporting_strategies.slice(0, 4).join(", ")}
-          </p>
+      </div>
+
+      {/* ── the six agents ─────────────────────────────────────────── */}
+      <Divider />
+      <div className="grid grid-cols-2 gap-2 px-3 py-2.5 sm:grid-cols-3">
+        {agents.map((agent) => (
+          <AgentCard key={agent.agent} agent={agent} />
+        ))}
+      </div>
+
+      {/* ── consensus ──────────────────────────────────────────────── */}
+      <Divider />
+      <Consensus strategies={strategies} noData={noData} notApplicable={notApplicable} final={final} />
+
+      {/* ── facts on the tape ──────────────────────────────────────── */}
+      {fundamental.evidence.length || news.events.length ? (
+        <>
+          <Divider />
+          <div className="px-3 py-2.5">
+            <p className="font-mono text-[11px] tracking-[0.14em] text-[#8d99a6] uppercase">Facts on the tape</p>
+            <ul className="mt-1.5 space-y-1">
+              {fundamental.evidence.slice(0, 3).map((line) => (
+                <li key={line} className="flex gap-1.5 font-mono text-[11px] leading-relaxed text-[#9aa6b5]">
+                  <span className="text-[#667484]">·</span>
+                  {line}
+                </li>
+              ))}
+              {news.events.slice(0, 3).map((event) => (
+                <li
+                  key={`${event.title}-${event.in_minutes}`}
+                  className="flex gap-1.5 rounded-md border-l-2 border-[#ff9f43]/50 bg-white/[0.02] px-2 py-1 font-mono text-[11px] leading-relaxed text-[#e8c79a]"
+                >
+                  {event.title} ({event.country}) in {event.in_minutes}m
+                </li>
+              ))}
+            </ul>
+          </div>
+        </>
+      ) : null}
+
+      {/* ── the risk gate ──────────────────────────────────────────── */}
+      <Divider />
+      <div className="px-3 py-2.5">
+        <div className="flex items-center gap-2">
+          <span className="font-mono text-[11px] tracking-[0.14em] text-[#8d99a6] uppercase">Risk gate</span>
+          <span
+            className="rounded-full px-2 py-[1px] font-mono text-[10px] tracking-[0.1em] uppercase"
+            style={{
+              color: risk.status === "APPROVED" ? JADE : risk.status === "REJECTED" ? CORAL : risk.status === "CONDITIONAL" ? AMBER : "#9aa6b5",
+              background: risk.status === "APPROVED" ? "rgba(14,203,129,0.10)" : risk.status === "REJECTED" ? "rgba(246,70,93,0.10)" : risk.status === "CONDITIONAL" ? "rgba(255,159,67,0.10)" : "rgba(255,255,255,0.05)",
+            }}
+          >
+            {tidy(risk.status)}
+          </span>
+          {risk.rr_tp1 !== null ? (
+            <span className="ml-auto font-mono text-[11px] tabular-nums text-[#9aa6b5]">
+              R:R {risk.rr_tp1} · TP2 {risk.rr_tp2 ?? "—"}
+            </span>
+          ) : null}
+        </div>
+        {risk.rejection_reasons.length || risk.warnings.length ? (
+          <ul className="mt-1.5 space-y-1">
+            {risk.rejection_reasons.slice(0, 3).map((line) => (
+              <li key={line} className="flex gap-1.5 rounded-md border-l-2 border-[#f6465d]/60 bg-[#f6465d]/[0.04] px-2 py-1 font-mono text-[11px] leading-relaxed text-[#d5dbd1]">
+                {line}
+              </li>
+            ))}
+            {risk.warnings.slice(0, 3).map((line) => (
+              <li key={line} className="flex gap-1.5 rounded-md border-l-2 border-[#ff9f43]/60 bg-[#ff9f43]/[0.04] px-2 py-1 font-mono text-[11px] leading-relaxed text-[#d5dbd1]">
+                {line}
+              </li>
+            ))}
+          </ul>
         ) : null}
-        {final.conflicting_strategies.length ? (
-          <p className="font-mono text-[11px] text-[#f6465d]">
-            against: {final.conflicting_strategies.slice(0, 4).join(", ")}
-          </p>
-        ) : null}
-        {final.missing_agents.length ? (
-          <p className="font-mono text-[11px] text-[#f5c542]">missing reports: {tidy(final.missing_agents.join(", "))}</p>
-        ) : null}
-        {final.models_used.length ? (
-          <p className="mt-1 font-mono text-[11px] text-[#8d99a6]">model: {final.models_used.join(", ")}</p>
-        ) : null}
+      </div>
+
+      {/* ── the fine print, only when it matters ───────────────────── */}
+      {final.missing_agents.length || final.models_used.length ? (
+        <div className="px-3 pt-1">
+          {final.missing_agents.length ? (
+            <p className="font-mono text-[10px] leading-relaxed text-[#e8c79a]">
+              missing reports: {tidy(final.missing_agents.join(", "))}
+            </p>
+          ) : null}
+          {final.models_used.length ? (
+            <p className="mt-0.5 font-mono text-[10px] text-[#667484]">models: {final.models_used.join(", ")}</p>
+          ) : null}
+        </div>
+      ) : null}
+
+      <div className="mt-2 border-t border-white/[0.06] px-3 pt-2">
+        <p className="font-mono text-[10px] leading-relaxed text-[#667484]">
+          {buy ? <CheckCircle2 className="mr-1 inline h-2.5 w-2.5" style={{ color: JADE }} /> : null}
+          Six independent reads; the final agent prices the trade only when the risk gate allows it. Analysis, not advice.
+        </p>
       </div>
     </div>
   );

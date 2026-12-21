@@ -35,7 +35,13 @@ from app.engines.indicators.momentum import rsi as rsi_series
 from app.engines.indicators.moving_averages import ema as ema_series
 from app.engines.indicators.volatility import atr as atr_series
 from app.engines.schemas import AssetClass, Timeframe
-from app.services import market
+from app.services import decision, market, structural
+from app.services import snapshot as snap_mod
+
+#: Bars requested for the base series of every card. The same 260-bar window the
+#: Chart Analyzer snapshot and the terminal read use — the old 200-bar request
+#: was below the gate's own data requirement.
+ENGINE_SERIES_BARS = 260
 
 CAUTIONS = [
     "Stop optimized to the nearest structure-safe, volatility-safe level",
@@ -110,6 +116,30 @@ class EngineCard:
     candle_ts: int = 0
     #: Which strategy engine actually ran, and what it said (None for Auto).
     strategy: dict[str, Any] | None = None
+    #: ATR(14) of the bar series the card was sized on. Exposed so the risk
+    #: validator can measure stop distance in ATR instead of guessing.
+    atr: float = 0.0
+    #: Measured setup quality from the structural gate (0..1) and its grade.
+    strength: float = 0.0
+    grade: str = ""
+    tier: str = ""
+    tier_label: str = ""
+    engine: str = structural.GATE_ENGINE
+    engine_version: str = structural.ENGINE_VERSION
+    engine_label: str = structural.ENGINE_LABEL
+    #: False when the gate found a setup but the publication filter blocked it
+    #: (price extended from the mean, or momentum exhausted).
+    trade_ready: bool = True
+    strength_factors: list[dict[str, Any]] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+    #: Engine diagnostics the LLM and the UI may cite (never invented downstream).
+    extension_atr: float = 0.0
+    rsi14: float = 0.0
+    adx14: float = 0.0
+    htf_strength: float = 0.0
+    atr_ratio: float = 0.0
+    fresh_cross: bool = False
+    structure_aligned: bool = False
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -124,6 +154,24 @@ class EngineCard:
             "tp1": self.tp1,
             "tp2": self.tp2,
             "rr": self.rr,
+            "atr": self.atr,
+            "strength": self.strength,
+            "grade": self.grade,
+            "tier": self.tier,
+            "tier_label": self.tier_label,
+            "engine": self.engine,
+            "engine_version": self.engine_version,
+            "engine_label": self.engine_label,
+            "trade_ready": self.trade_ready,
+            "strength_factors": self.strength_factors,
+            "warnings": self.warnings,
+            "extension_atr": self.extension_atr,
+            "rsi14": self.rsi14,
+            "adx14": self.adx14,
+            "htf_strength": self.htf_strength,
+            "atr_ratio": self.atr_ratio,
+            "fresh_cross": self.fresh_cross,
+            "structure_aligned": self.structure_aligned,
             "factors": {"met": self.factors_met, "total": self.factors_total},
             "conviction": self.conviction,
             "cautions": self.cautions,
@@ -408,8 +456,21 @@ def _series(
     live = end >= market.now_ms() - market.LIVE_WINDOW_MS
     bars_are_feed = bars is None
     if bars is None:
-        bars = market.candles(info.id, timeframe, 200, end_ts=None if live else end)
+        # The gate reads the same 260-bar window the analyzer does (its base
+        # series needs >= structural.MIN_BARS and the HTF series is fetched
+        # separately), so the engine card can never be built from a shorter
+        # history than the read it is compared against.
+        raw = market.candles(info.id, timeframe, ENGINE_SERIES_BARS, end_ts=None if live else end)
     elif not bars:
+        raise ValueError("an empty bar series cannot produce a card")
+    else:
+        raw = bars
+
+    # Closed bars only, through the same filter the read and the analyzer use: the
+    # forming candle is not evidence, and reading it here is how the card engine
+    # ended up on the opposite side of the same chart.
+    bars = snap_mod.closed_bars(raw, timeframe)
+    if not bars:
         raise ValueError("an empty bar series cannot produce a card")
 
     close = np.array([bar["c"] for bar in bars], dtype=float)
@@ -521,28 +582,47 @@ def analyze(
     ema50 = ctx["ema50"]
     rsi14 = ctx["rsi"]
 
-    risk_mult = {"Low": 0.85, "Medium": 1.0, "High": 1.3}.get(risk, 1.0)
-    mode_mult = {"Scalping": 0.8, "Intraday": 1.0, "Swing": 1.5}.get(mode, 1.0)
-
     # The strategy the trader picked actually runs, on the same bars.
     ctx["symbol"] = info.id
     ctx["timeframe"] = timeframe
     strategy_id = resolve_strategy(playbook)
     strategy = run_strategy(strategy_id, ctx) if strategy_id else None
 
-    # Direction is the actual trend; RSI only breaks a flat EMA pair, and an
-    # exhausted extreme is not chased.
+    # The higher timeframe is the real next-timeframe series (1h for 15m, 4h for
+    # 1h, ...), fetched closed-only. None means "top timeframe, use the fold".
+    htf_tf = decision.higher_timeframe(timeframe)
+    _step_ms = market.TIMEFRAME_MINUTES.get(timeframe, 15) * 60_000
+    htf_end = None if (htf_tf is None or ctx.get("live") or ctx.get("bars_source") != "feed") else candle_ts + _step_ms
+    htf_bars = decision.fetch_htf_bars(info.id, timeframe, end_ts=htf_end) if htf_tf else None
+
+    # ── direction: a trend, or no card at all ───────────────────────────
+    # The card used to take its side from the sign of the EMA gap and then let an
+    # RSI extreme *reverse* it, so a single candle could print BUY and the next one
+    # SELL. Replayed over real bars that is a coin-flip card (60% of fills stopped
+    # out, expectancy ~0R). A card is only published when all three hold:
+    #   1. the 20/50 stack is separated by at least 0.5xATR (a real trend),
+    #   2. the gap stayed on the same side for the last three closed bars,
+    #   3. the folded higher timeframe agrees with it.
+    # Anything else is refused with the reason, instead of guessing a side.
     trend = ema20 - ema50
-    flat = abs(trend) < atr_value * 0.05
-    direction = ("BUY" if rsi14 >= 50 else "SELL") if flat else ("BUY" if trend > 0 else "SELL")
-    if flat and strategy and strategy.get("bias") in {"BUY", "SELL"}:
-        # A flat EMA pair carries no direction, so a strategy that does is the
-        # tie-breaker — still deterministic, still computed from these bars.
-        direction = str(strategy["bias"])
-    if direction == "BUY" and rsi14 < 25:
-        direction = "SELL"
-    elif direction == "SELL" and rsi14 > 75:
-        direction = "BUY"
+    trend_atr = abs(trend) / max(atr_value, 1e-9)
+    close_array = np.array([bar["c"] for bar in ctx["bars"]], dtype=float)
+    gap_series = ema_series(close_array, 20) - ema_series(close_array, 50)
+    recent_gap = gap_series[-3:]
+    persisted = bool(np.isfinite(recent_gap).all()) and (bool((recent_gap > 0).all()) or bool((recent_gap < 0).all()))
+    direction = "BUY" if trend > 0 else "SELL"
+    htf_dir = structural.htf_trend(ctx["bars"], htf_bars=htf_bars)
+
+    gate_refusal: str | None = None
+    if trend_atr < 0.5:
+        gate_refusal = (
+            f"no_trend:the EMA stack is {trend_atr:.2f}xATR apart and a tradeable trend needs 0.5x"
+        )
+    elif not persisted:
+        gate_refusal = "no_trend:the EMA stack changed side inside the last three bars"
+    elif htf_dir != (1 if direction == "BUY" else -1):
+        state = "flat" if htf_dir == 0 else ("up" if htf_dir == 1 else "down")
+        gate_refusal = f"htf_conflict:the higher timeframe is {state} and this {timeframe} read is {direction}"
 
     # Entry: at the market when price sits on the mean, otherwise a pullback to it.
     market_entry = abs(price - ema20) <= atr_value * 0.35 or seed3 < 0.25
@@ -554,12 +634,15 @@ def analyze(
         entry = price - pull if direction == "BUY" else price + pull
     entry = round(entry, info.digits)
 
-    # Stop: an ATR multiple, widened when the local swing is just beyond it, then
-    # held inside the desk's band for this symbol — the band wins over ATR.
-    stop_distance = atr_value * (1.2 + seed3 * 0.5) * risk_mult * mode_mult
+    # Stop: beyond the local swing and never inside the noise. The fixed pip band
+    # that used to clamp this put the stop ~1.35xATR away on gold — inside a normal
+    # impulse — and stopped cards out in 1-2 bars. Now the floor is 1.8xATR and the
+    # cap 3.2xATR, so a stop is either behind the structure or not published.
+    stop_distance = atr_value * 1.8
     swing_gap = entry - ctx["swing_low"] if direction == "BUY" else ctx["swing_high"] - entry
-    if 0 < swing_gap <= atr_value * 2.5:
-        stop_distance = max(stop_distance, swing_gap + atr_value * 0.15)
+    if swing_gap > 0:
+        stop_distance = max(stop_distance, swing_gap + atr_value * 0.35)
+    stop_distance = min(stop_distance, atr_value * 3.2)
 
     # A level read off the chart (support for a long, resistance for a short) wins
     # over the generic multiple when it sits close enough to be the real line the
@@ -567,24 +650,18 @@ def analyze(
     structure_used = False
     if structure_stop is not None and structure_stop > 0:
         gap = entry - structure_stop if direction == "BUY" else structure_stop - entry
-        if atr_value * 0.3 <= gap <= atr_value * 2.5:
-            stop_distance = gap + atr_value * 0.15
+        # A level inside the volatility floor is already covered by the ATR stop:
+        # pulling the stop in to it is how a card gets stopped out in one bar.
+        if atr_value * 1.8 <= gap <= atr_value * 4.0:
+            stop_distance = min(gap + atr_value * 0.15, atr_value * 3.2)
             structure_used = True
 
     band_low, band_high = stop_band(info.id, entry)
-    band_notes: list[str] = []
-    if stop_distance > band_high:
-        band_notes.append(
-            f"Stop tightened to the desk cap of {band_high:.{info.digits}f} "
-            f"({band_high / info.pip:.0f} pips) — raw volatility wanted {stop_distance:.{info.digits}f}"
-        )
-        stop_distance = band_high
-    elif stop_distance < band_low:
-        band_notes.append(
-            f"Stop widened to the desk minimum of {band_low:.{info.digits}f} "
-            f"({band_low / info.pip:.0f} pips) to stay outside the noise"
-        )
-        stop_distance = band_low
+    band_notes: list[str] = [
+        f"Stop is {stop_distance / max(atr_value, 1e-9):.1f}xATR beyond entry "
+        f"({stop_distance / info.pip:.0f} pips; the old desk band was "
+        f"{band_low / info.pip:.0f}-{band_high / info.pip:.0f} pips)"
+    ]
 
     stop = round(entry - stop_distance if direction == "BUY" else entry + stop_distance, info.digits)
     # The note is only honest if the level survived the band clamp: a stop pinned
@@ -593,20 +670,82 @@ def analyze(
         stop <= structure_stop if direction == "BUY" else stop >= structure_stop
     )
     if structure_kept and structure_note:
-        band_notes.append(f"Stop placed beyond {structure_note}")
+        band_notes.insert(0, f"Stop placed beyond {structure_note}")
 
-    # Targets: TP1 clears the floor, TP2 is the real objective. TP2 is forced
-    # beyond TP1: the two seeds were drawn independently, so TP2 could land
-    # *inside* TP1 (measured 1 in ~9 cards), which the risk validator correctly
-    # rejects as an impossible plan.
-    tp1_mult = 1.35 + seed2 * 0.35
-    tp2_mult = max(tp1_mult + 0.25, 1.6 + seed3 * 1.3)
-    tp1 = round(
-        entry + stop_distance * tp1_mult if direction == "BUY" else entry - stop_distance * tp1_mult, info.digits
+    # ── the structural setup, when there is one, is the plan ────────────
+    # Same module the Chart Analyzer publishes from: trend + persistence + higher
+    # timeframe + a real trigger, with the stop behind the swing. Replayed over real
+    # bars this is the only version of the card with a measurable edge; the raw
+    # trend-following levels were a coin flip. When it finds nothing, the card keeps
+    # reference levels and is refused — it is never published as a trade.
+    # The same ladder the Chart Analyzer and the terminal read publish from: one
+    # engine decides the side and the levels for all three surfaces, so a card can
+    # never contradict the read that produced it.
+    live_now = market.now_ms()
+    step_ms = market.TIMEFRAME_MINUTES.get(timeframe, 15) * 60_000
+    # Only a card for the bar that is closing now may be anchored to the live
+    # quote; a historical candle keeps its own close, or a replay would price an
+    # old setup at today's market.
+    anchor = market.quote(info.id, live_now) if abs(live_now - candle_ts) <= step_ms else None
+    setup = structural.evaluate_any(
+        symbol=info.id,
+        timeframe=timeframe,
+        bars=ctx["bars"],
+        digits=info.digits,
+        price=anchor,
+        htf_bars=htf_bars,
     )
-    tp2 = round(
-        entry + stop_distance * tp2_mult if direction == "BUY" else entry - stop_distance * tp2_mult, info.digits
-    )
+    if setup.card is None:
+        setup = structural.evaluate_at(price=price, atr=atr_value, digits=info.digits)
+    structural_found = setup.card is not None
+    tier = setup.tier if structural_found else ""
+    structural_order = "MARKET"
+    sc: dict[str, Any] | None = None
+    if structural_found and setup.card is not None:
+        # The card is quoted exactly as the analyzer and the read quote it: no local
+        # re-pricing here, or the three surfaces would drift apart again.
+        sc = setup.card
+        structural_order = str(sc.get("order_type") or "MARKET")
+        direction = sc["direction"]
+        entry = sc["entry"]
+        stop = sc["stop"]
+        stop_distance = sc["stop_distance"]
+        band_notes = [
+            f"Stop is {sc['stop_atr']}xATR beyond entry, past the {structural.SWING_BARS}-bar swing "
+            f"at {sc['swing']} ({sc['trigger']} trigger)"
+        ]
+        if sc.get("warnings"):
+            band_notes.extend(str(item) for item in sc["warnings"][:2])
+
+        # A level read off a screenshot still refines the stop, but only when it sits
+        # close enough to be the line the trade is really invalidated against.
+        if structure_stop is not None and structure_stop > 0 and structure_note:
+            gap = entry - structure_stop if direction == "BUY" else structure_stop - entry
+            if gap > stop_distance and gap <= atr_value * 3.2:
+                stop_distance = min(gap + atr_value * 0.15, atr_value * 3.2)
+                stop = round(
+                    entry - stop_distance if direction == "BUY" else entry + stop_distance, info.digits
+                )
+                band_notes.insert(0, f"Stop placed beyond {structure_note}")
+
+    # Targets come from the shared structural constants (TP1 2.8R, TP2 3.5R), so
+    # every surface prices the same plan. Fixed multiples keep a plan stable
+    # across recomputations.
+    tp1_mult = structural.TP1_R
+    tp2_mult = structural.TP2_R
+    if structural_found and sc is not None and abs(stop_distance - sc["stop_distance"]) < 1e-9:
+        # The stop was not refined, so the card quotes the structural targets verbatim:
+        # rounding a plan twice is how two surfaces end up five cents apart.
+        tp1, tp2 = sc["tp1"], sc["tp2"]
+    else:
+        tp1 = round(
+            entry + stop_distance * tp1_mult if direction == "BUY" else entry - stop_distance * tp1_mult,
+            info.digits,
+        )
+        tp2 = round(
+            entry + stop_distance * tp2_mult if direction == "BUY" else entry - stop_distance * tp2_mult,
+            info.digits,
+        )
 
     rr = round(abs(tp2 - entry) / abs(entry - stop), 2) if abs(entry - stop) > 0 else 0.0
 
@@ -615,6 +754,11 @@ def analyze(
     factors = _factor_rows(ctx, direction, entry, stop, tp2, floor)
     factors_met = sum(1 for row in factors if row["met"])
     cautions: list[str] = []
+    if rsi14 <= 25 or rsi14 >= 75:
+        cautions.append(
+            f"RSI {rsi14:.0f} is at an extreme: the trend is still {direction}, but a "
+            "pullback entry is the safer fill than chasing the print"
+        )
     if strategy is not None:
         if strategy.get("bias") and strategy["bias"] != direction:
             cautions.append(
@@ -623,17 +767,33 @@ def analyze(
             )
         if strategy.get("status") not in (None, "success"):
             cautions.append(f"{strategy['name']} returned {strategy['status']}")
-    cautions = (band_notes + cautions + [row["note"] for row in factors if not row["met"] and row["note"]])[:3]
+    cautions = (band_notes + cautions + [row["note"] for row in factors if not row["met"] and row["note"]])[:4]
 
-    at_level = abs(price - entry) <= max(atr_value * 0.2, info.base * 0.00002)
     # A pullback entry is a LIMIT order, and that must be reachable. It used to be
     # gated on ``seed3 < 0.23`` while ``market_entry`` fired at ``seed3 < 0.25``, so
     # the two conditions excluded each other and no limit card was ever produced.
     pull_atr = (abs(price - entry) / atr_value) if atr_value else 0.0
-    if market_entry or at_level:
+    # Only the **gated** rung is published as a trade, and only a gated card that
+    # fills at the market is a `TRADE_NOW` (the one kind that becomes a `Signal`).
+    #
+    # This is the line the live record drew: 113 published, ungated trend cards with
+    # TP2 at 1.5R needed a 40% hit rate and got 28% — 27.4% win, -47.8R. The weaker
+    # rungs of the ladder still produce a fully priced plan (the read shows it,
+    # labelled with its tier and quality), but a plan is not a signal: a limit rung
+    # is RESTING, and every rung below the gate is PLAN.
+    gate_ready = bool(sc.get("trade_ready", True)) if sc is not None else False
+    if structural_found and tier == structural.TIER_GATED and structural_order != "LIMIT" and gate_ready:
         kind = "TRADE_NOW"
+    elif structural_found and structural_order == "LIMIT":
+        # The pullback rung waits at its level; it is a resting order, not a fill.
+        kind = "RESTING"
+    elif structural_found:
+        # trend+trigger without the higher timeframe, against it, or pure momentum:
+        # a priced, labelled plan — never a published signal.
+        kind = "PLAN"
     elif pull_atr <= 1.25:
-        # The level is reachable from here: arm a limit rather than describe a wish.
+        # No structural card at all (no price to size from): arm a reachable limit
+        # rather than describe a wish.
         kind = "RESTING"
     else:
         kind = "PLAN"
@@ -699,6 +859,23 @@ def analyze(
         smart_money=smart_money,
         reasoning=reasoning,
         candle_ts=candle_ts,
+        atr=float(atr_value),
+        strength=float(sc.get("strength") or 0.0) if sc else 0.0,
+        grade=str(sc.get("grade") or "") if sc else "",
+        tier=str(tier or ""),
+        tier_label=(
+            structural.TIER_LABELS.get(tier, tier) if tier else ""
+        ),
+        trade_ready=bool(sc.get("trade_ready", True)) if sc else False,
+        strength_factors=list(sc.get("strength_factors") or []) if sc else [],
+        warnings=list(sc.get("warnings") or []) if sc else [],
+        extension_atr=float(sc.get("extension_atr") or 0.0) if sc else 0.0,
+        rsi14=float(sc.get("rsi14") or 0.0) if sc else 0.0,
+        adx14=float(sc.get("adx14") or 0.0) if sc else 0.0,
+        htf_strength=float(sc.get("htf_strength") or 0.0) if sc else 0.0,
+        atr_ratio=float(sc.get("atr_ratio") or 0.0) if sc else 0.0,
+        fresh_cross=bool(sc.get("fresh_cross")) if sc else False,
+        structure_aligned=bool(sc.get("structure_aligned")) if sc else False,
     )
 
     # The risk engine is the one strategy whose input is the plan itself, so it
@@ -730,10 +907,23 @@ def analyze(
             card.strategy = validated
 
     if rr < floor:
+        # The only refusal left in the card engine: a plan whose own reward cannot
+        # clear the desk floor is not a plan. Everything else publishes, labelled.
         card.kind = "REFUSED"
         card.refused = True
         card.refusal_reason = f"reward_risk_below_floor:1:{rr} < 1:{floor}"
         card.conviction = "Caution"
+    else:
+        card.refused = False
+        card.refusal_reason = None
+        # A weaker rung is published as a plan of known quality, not deleted: the
+        # card names the rung so a fallback is never mistaken for a gated setup.
+        weaker = gate_refusal.split(":", 1)[1] if gate_refusal else None
+        if tier and tier != structural.TIER_GATED:
+            weaker = structural.TIER_LABELS.get(tier, tier)
+        if weaker:
+            card.conviction = "Caution"
+            card.cautions = [weaker, *card.cautions][:3]
     return card
 
 

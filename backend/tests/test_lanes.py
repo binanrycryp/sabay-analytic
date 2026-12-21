@@ -18,12 +18,18 @@ from app.services.lanes import (
 
 @dataclass
 class Row:
-    """The three fields a lane needs from a graded signal."""
+    """The fields track_record reads off a graded signal.
+
+    ``kind`` is "signal" (the legacy TRADE_NOW kind) because the plan split in
+    track_record routes PLAN/RESTING rows away from the headline; a stub without
+    the field would crash that filter.
+    """
 
     timeframe: str
     playbook: str
     state: str
     r_multiple: float | None
+    kind: str = "signal"
     filled: bool = True
     closed_at: int = 0
     opened_at: int = 0
@@ -204,6 +210,7 @@ def test_a_benched_lane_is_not_published(client, account, monkeypatch):
     def forced_trade_now(*args: Any, **kwargs: Any) -> Any:
         card = real_analyze(*args, **kwargs)
         card.kind = "TRADE_NOW"
+        card.trade_ready = True  # the stub forces the kind regardless of the strength filter
         return card
 
     monkeypatch.setattr(plans.engine, "analyze", forced_trade_now)
@@ -236,11 +243,15 @@ def test_a_benched_lane_is_not_published(client, account, monkeypatch):
 
     db = SessionLocal()
     try:
-        after = len(db.scalars(select(Signal)).all())
+        stored = db.scalars(select(Signal)).all()
     finally:
         db.close()
 
-    assert after == before, "a benched lane must not publish a signal"
+    # The rule changed: a benched lane is recorded, but as a PLAN — the trader
+    # still sees the terminal's read in the feed, and the track record never
+    # counts it as a published trade. What must never happen is a TRADE_NOW row.
+    assert len(stored) == before + 1, "a benched lane is recorded as a plan row"
+    assert stored[-1].kind == "PLAN", f"expected PLAN, got {stored[-1].kind}"
     assert (card.get("lane_bench") or {}).get("benched") is True
     assert any("Lane benched" in str(caution) for caution in card.get("cautions") or [])
 
@@ -254,6 +265,7 @@ def test_a_card_whose_cycle_disagrees_is_not_trade_now(client, account, monkeypa
     def forced_trade_now(*args: Any, **kwargs: Any) -> Any:
         card = real_analyze(*args, **kwargs)
         card.kind = "TRADE_NOW"
+        card.trade_ready = True  # the stub forces the kind regardless of the strength filter
         return card
 
     monkeypatch.setattr(plans.engine, "analyze", forced_trade_now)
@@ -286,6 +298,7 @@ def test_agreement_publishes_normally(client, account, monkeypatch):
         card = real_analyze(*args, **kwargs)
         seen["direction"] = card.direction
         card.kind = "TRADE_NOW"
+        card.trade_ready = True  # the stub forces the kind regardless of the strength filter
         return card
 
     monkeypatch.setattr(plans.engine, "analyze", forced_trade_now)

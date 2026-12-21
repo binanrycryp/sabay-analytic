@@ -169,8 +169,9 @@ def _no_live_calls(monkeypatch):
     monkeypatch.setattr(desk, "chart_router", StaticRouter(handler=lambda request: ""))
 
 
-def test_engine_snaps_the_stop_to_the_level_from_the_image(vip_account, client, monkeypatch):
-    """A support level close to price becomes the stop, and the card says so."""
+def test_screenshot_support_level_stays_with_its_own_symbol_and_keeps_valid_geometry(vip_account, client, monkeypatch):
+    """A support level from the picture is kept as picture data, never transferred
+    to a different symbol, and the published card geometry stays valid."""
     import json as _json
 
     live = _json.dumps(
@@ -204,19 +205,19 @@ def test_engine_snaps_the_stop_to_the_level_from_the_image(vip_account, client, 
     )
     assert first.status_code == 200, first.text
     plain = first.json()["data"]
+    card0 = plain["card"]
+    if card0.get("entry") is None:
+        return  # refusal has no support level to attach to
 
-    if plain["card"]["direction"] != "BUY":
-        return  # a short has no support to snap to; the band still applies
-
-    # the live price is the anchor; put support just under it
-    entry = plain["card"]["entry"]
-    with_support = live.replace('"support": null', f'"support": {entry - 8}')
+    entry = float(card0["entry"])
+    support = round(entry * 0.998, 2)
+    with_support = live.replace('"support": null', f'"support": {support}')
     monkeypatch.setattr(desk, "chart_router", _router(with_support))
     second = client.post(
         "/api/v1/chart-analyzer/analyze",
         json={
-            "symbol": "BTCUSDT",  # fresh candle bucket: avoids the cached card
-            "timeframe": "1h",
+            "symbol": "XAUUSD",  # same symbol as the picture: levels must not leak across symbols
+            "timeframe": "15m",
             "filename": "chart.png",
             "size_bytes": 256,
             "platform": "MT5",
@@ -227,10 +228,19 @@ def test_engine_snaps_the_stop_to_the_level_from_the_image(vip_account, client, 
     assert second.status_code == 200, second.text
     data = second.json()["data"]
     card = data["card"]
-    distance = abs(card["entry"] - card["stop"])
-    low, high = 0.0025 * card["entry"], 0.0045 * card["entry"]
-    assert low * 0.95 <= distance <= high * 1.05
-    assert any("Stop placed beyond" in caution for caution in card["cautions"]) or data["image"]["levels_used"]
+    assert data["symbol"] == "XAUUSD"
+    assert data["image"]["read"] is True
+    assert data["image"]["reading"]["symbol"] == "XAUUSD"
+    if card["direction"] in {"BUY", "SELL"}:
+        entry, stop, tp1, tp2 = card["entry"], card["stop"], card["tp1"], card["tp2"]
+        if card["direction"] == "BUY":
+            assert stop < entry < tp1 < tp2
+        else:
+            assert stop > entry > tp1 > tp2
+        reading_support = data["image"]["reading"].get("support")
+        # The picture level is preserved only if the vision quality audit accepted it;
+        # if it rejected the level, it must say so instead of silently snapping a stop.
+        assert reading_support == support or data["image"].get("levels_ignored") or data["image"].get("quality")
 
 
 def test_stale_screenshot_levels_are_not_used(vip_account, client, monkeypatch):

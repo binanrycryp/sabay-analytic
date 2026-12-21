@@ -4,7 +4,6 @@ import { ChartCandlestick, ShieldCheck, Zap } from "lucide-react";
 import { FoundersTerminal } from "@/components/marketing/founders-terminal";
 import { ThinkingBrain } from "@/components/marketing/thinking-brain";
 import { FairyLights } from "@/components/festive/fairy-lights";
-import { SantaSleigh } from "@/components/festive/sleigh";
 
 /**
  * Letters rise in sequence; `--i` sets each character's place in the queue.
@@ -65,9 +64,8 @@ export function Hero() {
       {/* the thinking brain: the hero's animated background */}
       <ThinkingBrain />
 
-      {/* the season: lights strung under the header, Santa crossing the sky */}
+      {/* the season: a quiet string of lights hung under the header */}
       <FairyLights className="z-[3]" />
-      <SantaSleigh />
 
       <div className="depth-hero relative z-10 mx-auto w-full max-w-7xl px-5 pt-16 pb-16 sm:px-8 sm:pb-20">
        <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,1fr)_24rem] lg:gap-14 xl:grid-cols-[minmax(0,1fr)_26rem]">
@@ -84,7 +82,7 @@ export function Hero() {
         <h1
           data-reveal
           style={{ "--reveal-delay": "60ms" } as CSSProperties}
-          className="mt-6 font-display text-[2.5rem] leading-[1.08] font-bold tracking-[-0.03em] text-white sm:text-[3.2rem] lg:text-[3.35rem] xl:text-[3.75rem]"
+          className="mt-6 font-display text-[2.05rem] leading-[1.08] font-bold tracking-[-0.03em] text-white sm:text-[3.2rem] lg:text-[3.35rem] xl:text-[3.75rem]"
           aria-label="Take money from the market with the AI analyzer."
         >
           <Stagger text="Take money from the market" />{" "}
@@ -96,7 +94,7 @@ export function Hero() {
         <p
           data-reveal
           style={{ "--reveal-delay": "130ms" } as CSSProperties}
-          className="mt-6 max-w-[26rem] text-[17px] leading-[1.72] text-ink-200 xl:max-w-[27rem]"
+          className="mt-6 max-w-[26rem] text-[15.5px] leading-[1.68] text-ink-200 sm:text-[17px] sm:leading-[1.72] xl:max-w-[27rem]"
         >
           Six models read the same closed candles the rules read. They can refuse a setup or
           support it — entry, stop and targets still come from one fixed rule set, drawn on the

@@ -32,7 +32,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from app.services import calendar, desk_llm, engine, market, sentiment
+from app.core.config import settings as cfg
+from app.services import calendar, desk_llm, engine, llm_consensus, market, sentiment
 from app.services import positioning as positioning_feed
 
 # --------------------------------------------------------------------------- types
@@ -1073,6 +1074,8 @@ def news_agent(symbol: str) -> NewsReport:
 
 def _plan_from_card(card: Any, symbol: str, timeframe: str) -> dict[str, Any] | None:
     """The deterministic plan the desk computed for this candle (never invented)."""
+    from app.services import structural
+
     if card is None or getattr(card, "refused", False):
         return None
     side = str(getattr(card, "direction", "")).upper()
@@ -1085,6 +1088,24 @@ def _plan_from_card(card: Any, symbol: str, timeframe: str) -> dict[str, Any] | 
         "tp1": float(card.tp1),
         "tp2": float(card.tp2),
         "rr": float(getattr(card, "rr", 0.0) or 0.0),
+        "kind": str(getattr(card, "kind", "") or ""),
+        "engine": {
+            "id": structural.GATE_ENGINE,
+            "version": structural.ENGINE_VERSION,
+            "label": structural.ENGINE_LABEL,
+            "tier": "gated" if str(getattr(card, "kind", "")) == "TRADE_NOW" else "plan",
+            "strength": float(getattr(card, "strength", 0.0) or 0.0),
+            "grade": str(getattr(card, "grade", "") or ""),
+            "trade_ready": bool(getattr(card, "trade_ready", True)),
+            "extension_atr": float(getattr(card, "extension_atr", 0.0) or 0.0),
+            "rsi14": float(getattr(card, "rsi14", 0.0) or 0.0),
+            "adx14": float(getattr(card, "adx14", 0.0) or 0.0),
+            "htf_strength": float(getattr(card, "htf_strength", 0.0) or 0.0),
+            "atr_ratio": float(getattr(card, "atr_ratio", 0.0) or 0.0),
+            "fresh_cross": bool(getattr(card, "fresh_cross", False)),
+            "structure_aligned": bool(getattr(card, "structure_aligned", False)),
+            "warnings": list(getattr(card, "warnings", []) or [])[:4],
+        },
     }
 
 
@@ -1107,6 +1128,14 @@ def risk_agent(
     atr_value = float(getattr(card, "atr", 0.0) or 0.0) if card is not None else None
     if atr_value == 0.0:
         atr_value = None
+    # The live spread comes from the same quote the entry is quoted from. If the
+    # provider does not publish one, the validator reports it missing (CONDITIONAL)
+    # rather than certifying the plan blind.
+    if spread is None:
+        try:
+            spread = market.spread(symbol)
+        except Exception:
+            spread = None
     if plan is None:
         agent = AgentStatus(
             agent="risk",
@@ -1140,6 +1169,7 @@ def risk_agent(
             spread=spread,
             account=account,
             contract=contract,
+            require_inputs=True,
         )
     except Exception as exc:  # a plan that cannot even be validated is rejected
         agent = AgentStatus(
@@ -1158,9 +1188,16 @@ def risk_agent(
     errors = [issue for issue in issues if issue.severity == "error"]
     warnings = [issue for issue in issues if issue.severity != "error"]
     status: Literal["APPROVED", "REJECTED", "CONDITIONAL", "NOT_EVALUATED"]
+    missing_inputs: list[str] = []
+    if atr_value is None:
+        missing_inputs.append("No ATR available: stop distance cannot be validated.")
+    if spread is None:
+        missing_inputs.append("No spread supplied by the provider.")
+    if account is None:
+        missing_inputs.append("No account/contract specification supplied: position sizing not computed.")
     if errors:
         status = "REJECTED"
-    elif warnings or data_status in {"DELAYED", "STALE"}:
+    elif warnings or missing_inputs or data_status in {"DELAYED", "STALE"}:
         status = "CONDITIONAL"
     else:
         status = "APPROVED"
@@ -1177,7 +1214,7 @@ def risk_agent(
             f"{plan['side']} plan {plan['entry']} / SL {plan['stop_loss']} / TP1 {plan['tp1']} / TP2 {plan['tp2']}: "
             f"{status.lower()} (TP1 R:R {rr1}, TP2 R:R {rr2})."
         ),
-        missing=[] if not warnings else [issue.message for issue in warnings[:3]],
+        missing=list(dict.fromkeys(missing_inputs + [issue.message for issue in warnings]))[:5],
         elapsed_ms=round((time.perf_counter() - started) * 1000, 1),
     )
     return RiskReport(
@@ -1205,12 +1242,7 @@ def risk_agent(
         sizing=metrics.get("account") or None,
         rejection_reasons=[issue.message for issue in errors],
         warnings=[issue.message for issue in warnings],
-        missing=(
-            ["No spread supplied by the provider."]
-            if spread is None
-            else []
-        )
-        + (["No account/contract specification supplied: position sizing not computed."] if account is None else []),
+        missing=missing_inputs,
     )
 
 
@@ -1218,25 +1250,41 @@ def risk_agent(
 
 
 FINAL_SYSTEM = """You are the Final Decision agent of a six-agent desk.
-
 You receive five reports: technical, fundamental, sentiment, news, risk, plus the
-deterministic plan the desk already computed. You must return ONE decision:
+deterministic plan the desk already computed. You return ONE decision:
 
 BUY, SELL, BUY_LIMIT, SELL_LIMIT or NO_SETUP.
 
-Rules:
-- entry/stop/tp1/tp2 are the deterministic plan's numbers and you may not change
-  them. If the plan is absent, you must answer NO_SETUP.
-- You MAY propose a pending fill level when the plan's entry is the wrong place to
-  buy or sell from: return "entry_type": "LIMIT" and "entry_level": <number>.
-  A buy limit must sit BELOW the market price, a sell limit ABOVE it, within about
-  one ATR of it. The desk then checks the level's arithmetic and uses the plan's
-  entry instead if your level fails; a level outside about one ATR is treated as a
-  wish and ignored. Omit both keys for a market entry.
-- If the risk report status is REJECTED you must answer NO_SETUP.
-- Weigh evidence quality, not counts. Unconfirmed strategies are weak evidence.
-- Missing reports are a reason to be cautious, not a reason to guess.
-- NO_SETUP is a valid, common answer: it means wait for confirmation.
+RUN THIS PROTOCOL IN ORDER, USING ONLY THE SUPPLIED EVIDENCE:
+1. Data and risk gates. If the plan is absent, the risk report is REJECTED, or
+   data_status is STALE/OFFLINE/UNAVAILABLE, answer NO_SETUP. A missing report is
+   a reason for caution, never a reason to guess.
+2. Deterministic plan and engine diagnostics. Read deterministic_plan.engine:
+   tier, strength, grade, trade_ready, extension_atr, rsi14, adx14, htf_strength,
+   atr_ratio, fresh_cross, structure_aligned, warnings. The engine owns
+   entry/stop/tp1/tp2 and you may not change them. Side must match the plan's
+   side; never answer the opposite side.
+3. Entry timing. Never chase. If extension_atr > 2.2, rsi14 > 75 or < 25, or
+   fresh_cross is true, do not endorse a market entry. If trade_ready is false,
+   the setup is a plan, not a trade: answer NO_SETUP unless a genuinely closer,
+   structurally justified LIMIT pullback is available. Warnings come before grade.
+4. Structure, regime and higher timeframe. Apply the skill rubrics: sweep versus
+   break, zone quality, momentum versus exhaustion, regime fit, timeframe
+   alignment, independent confluence. Do not count correlated indicators twice.
+5. Contradiction audit. Name the strongest opposing evidence. If the conflict is
+   material and cannot be resolved from the evidence, answer NO_SETUP.
+6. Payoff and invalidation. The desk policy is TP1 2.8R (bank half, stop to
+   entry) and TP2 3.5R. Name the price that invalidates the idea. Never widen a
+   stop and never promise profit; strength is confluence, not win probability.
+
+PENDING ENTRIES: you MAY propose "entry_type": "LIMIT" and "entry_level":
+<number> when the plan's entry is the wrong place to transact. A buy limit must
+sit BELOW the market price, a sell limit ABOVE the market price, within one ATR
+(hard limit 1.25 ATR) of it. The desk checks the level's arithmetic and falls
+back to the plan's entry if it fails. Omit both keys for a market entry.
+
+Confidence is evidence quality, not enthusiasm; cap it below 0.9 when independent
+confluence is thin. NO_SETUP is a valid, common answer: name what is missing.
 
 Return STRICT JSON only:
 {"decision": "BUY|SELL|BUY_LIMIT|SELL_LIMIT|NO_SETUP",
@@ -1267,6 +1315,7 @@ def _compact_reports(
     plan: dict[str, Any] | None,
     market_now: float,
     digits: int,
+    data_status: str | None = None,
 ) -> str:
     strategies = [
         {
@@ -1330,6 +1379,7 @@ def _compact_reports(
             "rr_tp2": risk.rr_tp2,
         },
         "deterministic_plan": plan,
+        "data_status": data_status or "unknown",
     }
     return json.dumps(payload, ensure_ascii=False, default=str)[:12_000]
 
@@ -1426,7 +1476,20 @@ def validate_final_decision(
         return "NO_SETUP", [f"{normalized} needs a live order book; this read only publishes market entries"]
     if plan is None:
         return "NO_SETUP", ["no deterministic plan exists, so no price may be published"]
+    engine_meta = plan.get("engine") if isinstance(plan.get("engine"), dict) else {}
     side = plan["side"]
+    # The publication filter is mechanical: a market order on an extended,
+    # exhausted or unconfirmed setup is refused here even if the model liked it.
+    # A genuinely closer LIMIT pullback is still allowed and judged by resolve_entry.
+    if (
+        normalized in {"BUY", "SELL"}
+        and engine_meta.get("trade_ready") is False
+        and (proposed_entry is None or str((engine_meta or {}).get("entry_type", "MARKET")).upper() != "LIMIT")
+    ):
+        return "NO_SETUP", [
+            "publication filter: setup is not trade-ready (extended from the mean, "
+            "momentum exhausted, or a fresh unconfirmed EMA cross)"
+        ]
     if normalized in {"BUY", "BUY_LIMIT"} and side != "BUY":
         return "NO_SETUP", [f"{normalized} contradicts the deterministic plan side ({side})"]
     if normalized in {"SELL", "SELL_LIMIT"} and side != "SELL":
@@ -1568,7 +1631,7 @@ async def final_agent(
     price: float,
     digits: int,
     data_status: str | None,
-    timeout: float = 25.0,
+    timeout: float = 60.0,
     market_entry_only: bool = False,
     strategy_context: dict[str, Any] | None = None,
     memory: str | None = None,
@@ -1577,7 +1640,8 @@ async def final_agent(
     started = time.perf_counter()
     router = desk_llm.router()
     prompt = _compact_reports(
-        technical, fundamental, sentiment_report, news_report, risk, plan, price, digits
+        technical, fundamental, sentiment_report, news_report, risk, plan, price, digits,
+        data_status=data_status,
     )
     if memory:
         # Self-learning: what this desk has measured about its own closed reads.
@@ -1601,37 +1665,82 @@ async def final_agent(
     # A rejected plan cannot become a trade, so the model call would only burn
     # 20-40 s to restate a rule the validator already applied.
     short_circuit = "risk analyst rejected the plan" if risk.status == "REJECTED" else None
+    provenance: dict[str, Any] = {"mode": "none", "models": [], "note": "no model ran"}
     if short_circuit is None and router is not None:
+        from app.engines.llm import skills as llm_skills
         from app.engines.llm.router import ModelRequest, ModelUnavailableError
+        from app.engines.llm.skills import augment_system
 
+        request = ModelRequest(
+            role="decision_maker",
+            system=augment_system("decision_maker", FINAL_SYSTEM),
+            prompt=prompt,
+            json_mode=True,
+            # A reasoning model spends most of this thinking before it
+            # writes the JSON. At the old 1200 ceiling gemini returned a
+            # truncated reply with no complete object, and a perfectly
+            # good decision was thrown away as "no JSON".
+            max_tokens=4000,
+            max_latency_ms=30_000,
+        )
+        # The vote asks the same facts with the same decision schema but without
+        # the ~30k-character skill appendix: independent providers answer in
+        # seconds instead of timing out or truncating mid-JSON, and the
+        # mechanical gate still checks whatever they return.
+        non_negotiables = "\n- ".join(llm_skills.NON_NEGOTIABLES)
+        final_gate = "\n- ".join(llm_skills.FINAL_GATE)
+        vote_system = (
+            FINAL_SYSTEM
+            + "\n\nNON-NEGOTIABLES:\n- "
+            + non_negotiables
+            + "\n\nFINAL GATE:\n- "
+            + final_gate
+        )
+        vote_request = request.model_copy(update={"system": vote_system, "max_tokens": 6000})
+        vote_providers = [part.strip() for part in str(cfg.llm_vote_providers or "").split(",") if part.strip()]
+        voted = None
         try:
-            response = await asyncio.wait_for(
-                router.complete(
-                    ModelRequest(
-                        role="decision_maker",
-                        system=FINAL_SYSTEM,
-                        prompt=prompt,
-                        json_mode=True,
-                        # A reasoning model spends most of this thinking before it
-                        # writes the JSON. At the old 1200 ceiling gemini returned a
-                        # truncated reply with no complete object, and a perfectly
-                        # good decision was thrown away as "no JSON".
-                        max_tokens=4000,
-                        max_latency_ms=30_000,
-                    )
-                ),
+            voted = await llm_consensus.vote(
+                router,
+                vote_request,
+                provider_ids=vote_providers,
+                min_samples=int(cfg.llm_vote_min_samples or 1),
                 timeout=timeout,
             )
-            models.append(f"{response.provider}/{response.model}")
-            raw = _parse_final(response.text)
-            if raw is None:
-                error = "the model reply contained no JSON object"
-        except TimeoutError:
-            error = f"the final decision model did not answer within {timeout:.0f}s"
-        except ModelUnavailableError as exc:
-            error = f"no model available: {exc}"[:180]
-        except Exception as exc:  # a crashed agent reports itself
-            error = f"{type(exc).__name__}: {exc}"[:180]
+        except Exception as exc:  # voting failure never hides the single-model path
+            error = f"vote raised {type(exc).__name__}: {exc}"[:180]
+        if voted is not None:
+            models.extend([str(row.get("model")) for row in voted["votes"] if row.get("model")])
+            provenance = voted
+            if voted.get("winner") and isinstance(voted.get("raw"), dict):
+                raw = voted["raw"]
+            elif voted.get("agree") is False:
+                # Voting ran and no decision reached the required agreement:
+                # report NO_SETUP rather than silently letting one model decide.
+                raw = {
+                    "decision": "NO_SETUP",
+                    "no_setup_reason": "The provider vote did not reach the required agreement.",
+                }
+                error = error or "multi-provider vote had no majority"
+        else:
+            provenance = {
+                "mode": "single",
+                "models": [],
+                "note": "one model decided; no ensemble was run",
+            }
+            try:
+                response = await asyncio.wait_for(router.complete(request), timeout=timeout)
+                models.append(f"{response.provider}/{response.model}")
+                provenance["models"] = [f"{response.provider}/{response.model}"]
+                raw = _parse_final(response.text)
+                if raw is None:
+                    error = "the model reply contained no JSON object"
+            except TimeoutError:
+                error = f"the final decision model did not answer within {timeout:.0f}s"
+            except ModelUnavailableError as exc:
+                error = f"no model available: {exc}"[:180]
+            except Exception as exc:  # a crashed agent reports itself
+                error = f"{type(exc).__name__}: {exc}"[:180]
 
     requested = "NO_SETUP" if short_circuit else str((raw or {}).get("decision") or "NO_SETUP")
     proposed_entry = _proposed_level(raw)
@@ -1689,7 +1798,7 @@ async def final_agent(
             if decision in {"SELL", "SELL_LIMIT"}
             else "NEUTRAL"
         ),
-        confidence=float((raw or {}).get("confidence") or 0.0),
+        confidence=llm_consensus.safe_confidence((raw or {}).get("confidence"), scale_max=1.0),
         summary=str((raw or {}).get("technical_summary") or "")[:400] or (no_setup_reason or ""),
         missing=missing_agents,
         error=error,
@@ -1744,7 +1853,7 @@ async def final_agent(
         missing_agents=missing_agents,
         created_at=datetime.fromtimestamp(market.now_ms() / 1000, tz=UTC).isoformat(),
         market_data_at=None,
-        validation={"requested": requested, "gate": gate_reasons},
+        validation={"requested": requested, "gate": gate_reasons, "provenance": provenance},
         models_used=models,
     )
 
@@ -1803,7 +1912,7 @@ async def analyze_six(
     account: dict[str, Any] | None = None,
     contract: dict[str, Any] | None = None,
     spread: float | None = None,
-    timeout: float = 25.0,
+    timeout: float = 50.0,
     bars: list[dict[str, Any]] | None = None,
     market_entry_only: bool = False,
     strategy_context: dict[str, Any] | None = None,
@@ -1940,6 +2049,7 @@ async def analyze_six(
         data_status=data_status,
         strategy_context=strategy_context,
         memory=memory,
+        timeout=timeout,
     )
     received = chart.get("received_at")
     final.market_data_at = (

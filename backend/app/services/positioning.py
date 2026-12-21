@@ -19,6 +19,7 @@ import json
 import time
 import urllib.request
 from typing import Any
+from urllib.parse import urlparse
 
 #: Deribit public API. Measured reachable from this desk; Binance's fapi and
 #: Bybit time out on this network, so they are not used.
@@ -36,11 +37,15 @@ _cache: dict[str, tuple[int, dict[str, Any]]] = {}
 
 
 def _get(url: str) -> Any:
+    # N-05: every provider URL is a constant; refuse anything that is not https
+    # (file://, ftp://, …) as defence in depth before opening a socket.
+    if urlparse(url).scheme != "https":
+        raise ValueError("provider URLs must be https")
     request = urllib.request.Request(
         url,
         headers={"User-Agent": "Mozilla/5.0 (compatible; SabayDesk/1.0)", "Accept": "application/json"},
     )
-    with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
+    with urllib.request.urlopen(request, timeout=TIMEOUT) as response:  # nosec B310
         return json.loads(response.read().decode("utf-8"))
 
 

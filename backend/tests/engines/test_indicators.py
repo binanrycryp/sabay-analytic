@@ -321,3 +321,75 @@ def test_rolling_mean_valid_respects_nan_prefix() -> None:
     assert np.isnan(result[2])
     assert result[3] == pytest.approx(1.5)
     assert result[4] == pytest.approx(2.5)
+
+
+# --------------------------------------------------------------------- donchian
+
+
+def test_donchian_channel_excludes_the_current_bar() -> None:
+    """A channel that contains the current high could never be broken by it."""
+    high = np.array([10.0, 11.0, 12.0, 13.0, 99.0])
+    low = np.array([5.0, 6.0, 7.0, 8.0, 9.0])
+    channel = trend_ind.donchian(high, low, 3)
+    # Bar 4's channel covers bars 1..3, so the 99 high is not part of it.
+    assert channel["upper"][4] == pytest.approx(13.0)
+    assert channel["lower"][4] == pytest.approx(6.0)
+    assert channel["middle"][4] == pytest.approx(9.5)
+
+
+def test_donchian_warmup_is_nan_not_zero() -> None:
+    high = np.arange(1.0, 11.0)
+    low = high - 1.0
+    channel = trend_ind.donchian(high, low, 4)
+    assert np.isnan(channel["upper"][:4]).all()
+    assert np.isfinite(channel["upper"][4])
+
+
+def test_donchian_insufficient_data_returns_nan() -> None:
+    channel = trend_ind.donchian(np.array([1.0, 2.0]), np.array([0.5, 1.5]), 5)
+    assert np.isnan(channel["upper"]).all()
+
+
+# ------------------------------------------------------------------- supertrend
+
+
+def _supertrend_fixture(closes: list[float]) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    high = np.array([c + 1.0 for c in closes])
+    low = np.array([c - 1.0 for c in closes])
+    close = np.array(closes)
+    atr_values = vol_ind.atr(high, low, close, 5)
+    line, direction = trend_ind.supertrend(high, low, close, atr_values, 3.0)
+    return line, direction, high, low
+
+
+def test_supertrend_is_bullish_in_an_uptrend_and_sits_below_price() -> None:
+    closes = [100.0 + index for index in range(60)]
+    line, direction, _high, low = _supertrend_fixture(closes)
+    assert direction[-1] == 1
+    assert line[-1] < closes[-1]
+    assert line[-1] > low.min()
+
+
+def test_supertrend_is_bearish_in_a_downtrend_and_sits_above_price() -> None:
+    closes = [200.0 - index for index in range(60)]
+    line, direction, high, _low = _supertrend_fixture(closes)
+    assert direction[-1] == -1
+    assert line[-1] > closes[-1]
+    assert line[-1] < high.max()
+
+
+def test_supertrend_flips_when_the_trend_turns() -> None:
+    closes = [100.0 + index for index in range(50)] + [149.0 - index * 2 for index in range(30)]
+    _line, direction, _high, _low = _supertrend_fixture(closes)
+    assert 1 in direction[:50]
+    assert direction[-1] == -1
+    flips = int(np.sum(direction[1:] != direction[:-1]))
+    assert flips >= 1
+
+
+def test_supertrend_warmup_is_nan_and_zero() -> None:
+    closes = [100.0 + index for index in range(30)]
+    line, direction, _high, _low = _supertrend_fixture(closes)
+    warmup = np.isnan(line)
+    assert warmup[0]
+    assert np.all(direction[warmup] == 0)

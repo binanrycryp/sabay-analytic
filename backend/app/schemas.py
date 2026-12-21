@@ -26,19 +26,127 @@ Symbol = Literal["XAUUSD", "BTCUSDT", "ETHUSDT", "EURUSD", "GBPUSD", "NAS100", "
 Timeframe = Literal["5m", "15m", "1h", "4h"]
 
 
+#: Passwords that are guessable no matter how many digits are appended.
+_COMMON_PASSWORDS = frozenset(
+    {
+        "password123", "password1234", "password12345", "1234567890", "12345678910",
+        "qwertyuiop", "qwerty12345", "letmein123", "welcome123", "admin12345",
+        "admin123456", "iloveyou123", "sabay12345", "sabay123456", "demo12345",
+        "demo123456", "changeme123", "football123", "monkey12345", "abc1234567",
+        "1111111111", "0000000000", "1231231231", "aaaaaaaaaa",
+    }
+)
+
+
+def _check_password(value: str) -> str:
+    """Registration password policy: >= 10 chars, letters + digits, not a cliché."""
+    if len(value) < 10:
+        raise ValueError("password must be at least 10 characters")
+    if value.lower() in _COMMON_PASSWORDS:
+        raise ValueError("that password is too common — pick something less guessable")
+    if not any(ch.isalpha() for ch in value) or not any(ch.isdigit() for ch in value):
+        raise ValueError("password must contain both letters and numbers")
+    return value
+
+
+def password_needs_upgrade(value: str) -> bool:
+    """True when a password fails the current policy (legacy weak account, RT-06)."""
+    try:
+        _check_password(value)
+    except ValueError:
+        return True
+    return False
+
+
 class RegisterIn(BaseModel):
     email: str = Field(min_length=5, max_length=320)
     name: str = Field(min_length=1, max_length=120)
-    password: str = Field(min_length=8, max_length=200)
+    password: str = Field(min_length=10, max_length=200)
+    #: Honeypot: a hidden form field real browsers leave empty; bots fill it.
+    website: str = Field(default="", max_length=200)
+    #: Cloudflare Turnstile token (only required when the desk has Turnstile on).
+    turnstile_token: str = Field(default="", max_length=2048)
 
     _email = field_validator("email")(_check_email)
+    _password = field_validator("password")(_check_password)
 
 
 class LoginIn(BaseModel):
     email: str = Field(min_length=5, max_length=320)
     password: str = Field(min_length=1, max_length=200)
+    website: str = Field(default="", max_length=200)
+    turnstile_token: str = Field(default="", max_length=2048)
 
     _email = field_validator("email")(_check_email)
+
+
+
+class AnnotationExplainIn(BaseModel):
+    """Body of POST /charts/annotations/explain (F-11: a paid call is never a GET)."""
+
+    symbol: str = Field(min_length=2, max_length=16)
+    timeframe: str = Field(default="15m", max_length=4)
+    limit: int = Field(default=60, ge=1, le=200)
+    invalidated: bool = False
+
+
+class VerifyConfirmIn(BaseModel):
+    """The 6-digit code from the verification e-mail."""
+
+    code: str = Field(min_length=4, max_length=12)
+
+
+class PasswordChangeIn(BaseModel):
+    """Signed-in password change: prove the old password, meet the policy."""
+
+    current_password: str = Field(min_length=1, max_length=200)
+    new_password: str = Field(min_length=10, max_length=200)
+
+    _new_password = field_validator("new_password")(_check_password)
+
+
+class PasswordForgotIn(BaseModel):
+    """Start a self-service reset for an address."""
+
+    email: str = Field(min_length=5, max_length=320)
+    website: str = Field(default="", max_length=200)
+    turnstile_token: str = Field(default="", max_length=2048)
+
+    _email = field_validator("email")(_check_email)
+
+
+class PasswordResetIn(BaseModel):
+    """Finish a self-service reset with the e-mail code and a new password."""
+
+    email: str = Field(min_length=5, max_length=320)
+    code: str = Field(min_length=4, max_length=12)
+    new_password: str = Field(min_length=10, max_length=200)
+    website: str = Field(default="", max_length=200)
+    turnstile_token: str = Field(default="", max_length=2048)
+
+    _email = field_validator("email")(_check_email)
+    _new_password = field_validator("new_password")(_check_password)
+
+
+class TwoFactorVerifyIn(BaseModel):
+    """Complete a 2FA sign-in: the account address plus the e-mail code."""
+
+    email: str = Field(min_length=5, max_length=320)
+    code: str = Field(min_length=4, max_length=12)
+
+    _email = field_validator("email")(_check_email)
+
+
+class TwoFactorConfirmIn(BaseModel):
+    """Confirm enrollment with the e-mail code."""
+
+    code: str = Field(min_length=4, max_length=12)
+
+
+class TwoFactorDisableIn(BaseModel):
+    """Turning 2FA off needs the account password again."""
+
+    password: str = Field(min_length=1, max_length=200)
 
 
 class UserOut(BaseModel):
@@ -47,6 +155,17 @@ class UserOut(BaseModel):
     name: str
     plan: str
     email_verified: bool
+    #: Stored password fails the current policy — UI prompts an upgrade (RT-06).
+    password_weak: bool = False
+    #: Sign-in requires an e-mail code as a second factor.
+    two_factor_enabled: bool = False
+    #: Account logo preset (``color/icon``) or None for the initials disc.
+    avatar: str | None = None
+    #: The Google profile photo of the identity last signed in with, if any.
+    google_picture: str | None = None
+    #: When a staff-granted plan ends (epoch ms), or null for no expiry. Real
+    #: purchases carry their own subscription dates; this is the granted kind.
+    plan_expires_at: int | None = None
 
 
 class GoogleStatusOut(BaseModel):
@@ -185,10 +304,21 @@ class ConfirmPaidIn(BaseModel):
 
 
 class AdminUserPatch(BaseModel):
-    """Staff can move a trader between plans and grant admin access."""
+    """Staff can move a trader between plans and grant admin access.
+
+    ``plan_expires_at`` uses unset-vs-null semantics: absent means "do not touch",
+    an epoch-ms timestamp means "the granted plan ends then", and ``null`` means
+    "no expiry". ``plan_expires_days`` is the convenience form — the admin picks a
+    duration and the desk computes the date.
+    """
 
     plan: Literal["free", "plus", "pro", "premium"] | None = None
     is_admin: bool | None = None
+    plan_expires_at: int | None = None
+    plan_expires_days: int | None = Field(default=None, ge=1, le=3650)
+    # Staff can confirm a trader's e-mail out of band (F-09) when the desk has
+    # no SMTP relay configured.
+    email_verified: bool | None = None
 
 
 class SettingsPatch(BaseModel):
@@ -204,8 +334,22 @@ class SettingsPatch(BaseModel):
     notify_plan_level: bool | None = None
 
 
+class ProfilePatch(BaseModel):
+    """The profile page's editable fields.
+
+    ``avatar`` uses unset-vs-null semantics: absent means "do not touch", null
+    means "back to the initials disc", a preset id means "that logo".
+    """
+
+    name: str | None = Field(default=None, max_length=120)
+    avatar: str | None = None
+
+
 class ReferralIn(BaseModel):
     event: Literal["signup"] = "signup"
+    #: The referrer's code. A signup is counted against a code, never against
+    #: the caller's own account — the counter must mean something.
+    code: str | None = Field(default=None, max_length=32)
 
 
 class TelegramLinkIn(BaseModel):

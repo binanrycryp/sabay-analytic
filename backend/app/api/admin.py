@@ -19,6 +19,7 @@ from app.core.plans import plan_catalog
 from app.core.timeutil import day_key, now_ms
 from app.models import Card, Subscription, UsageDaily, User
 from app.schemas import AdminUserPatch
+from app.services import audit
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -35,13 +36,19 @@ AdminUser = Annotated[User, Depends(admin_user)]
 def _user_row(user: User, usage: UsageDaily | None) -> dict:
     plan = normalise_plan(user.plan)
     limits = limits_for(plan)
+    expired = bool(
+        user.plan_expires_at is not None and plan != "free" and user.plan_expires_at < now_ms()
+    )
     return {
         "id": user.id,
         "email": user.email,
         "name": user.name,
         "plan": plan,
+        "plan_expires_at": user.plan_expires_at,
+        "plan_expired": expired,
         "is_admin": bool(user.is_admin),
         "email_verified": bool(user.email_verified),
+        "two_factor_enabled": bool(getattr(user, "two_factor_enabled", False)),
         "created_at": user.created_at,
         "usage": {
             "signals": usage.signals_used if usage else 0,
@@ -71,6 +78,31 @@ def overview(admin: AdminUser, db: DB):
     )
     paid = db.scalars(select(Subscription).where(Subscription.state == "paid")).all()
     revenue = sum(sub.amount for sub in paid)
+    week_ago = now_ms() - 7 * 86_400_000
+    new_traders = int(
+        db.scalar(select(func.count(User.id)).where(User.deleted_at.is_(None), User.created_at >= week_ago)) or 0
+    )
+    expiring_soon = int(
+        db.scalar(
+            select(func.count(User.id)).where(
+                User.deleted_at.is_(None),
+                User.plan != "free",
+                User.plan_expires_at.is_not(None),
+                User.plan_expires_at >= now_ms(),
+                User.plan_expires_at < now_ms() + 7 * 86_400_000,
+            )
+        )
+        or 0
+    )
+    active_today = int(
+        db.scalar(
+            select(func.count(UsageDaily.user_id)).where(
+                UsageDaily.day == today,
+                or_(UsageDaily.signals_used > 0, UsageDaily.credits_used > 0, UsageDaily.analyzer_used > 0),
+            )
+        )
+        or 0
+    )
     return {
         "ok": True,
         "data": {
@@ -80,6 +112,9 @@ def overview(admin: AdminUser, db: DB):
             "cards_24h": cards_today,
             "paid_subscriptions": len(paid),
             "revenue_total": round(revenue, 2),
+            "new_traders_7d": new_traders,
+            "expiring_soon_7d": expiring_soon,
+            "active_today": active_today,
             "plans": plan_catalog(),
             "limits": {
                 plan: {
@@ -147,15 +182,95 @@ def update_user(user_id: str, body: AdminUserPatch, admin: AdminUser, db: DB):
             raise ApiError("conflict", "You cannot remove your own admin access.")
         target.is_admin = bool(body.is_admin)
         changed["is_admin"] = bool(body.is_admin)
+    if body.email_verified is not None:
+        # F-09: staff confirm a mailbox out of band when no SMTP relay is set up.
+        target.email_verified = bool(body.email_verified)
+        changed["email_verified"] = bool(body.email_verified)
+    # The expiry has unset-vs-null semantics, same as the profile avatar: absent
+    # means "leave it", null means "no expiry", a duration means "from today".
+    if body.plan_expires_at is not None or "plan_expires_at" in body.model_fields_set:
+        if body.plan_expires_at is None:
+            target.plan_expires_at = None
+            changed["plan_expires_at"] = None
+        else:
+            if target.plan == "free":
+                raise ApiError("bad_request", "Set a paid plan before giving it an expiry.")
+            target.plan_expires_at = body.plan_expires_at
+            changed["plan_expires_at"] = body.plan_expires_at
+    elif body.plan_expires_days is not None:
+        if target.plan == "free":
+            raise ApiError("bad_request", "Set a paid plan before giving it an expiry.")
+        target.plan_expires_at = now_ms() + body.plan_expires_days * 86_400_000
+        changed["plan_expires_at"] = target.plan_expires_at
+    if body.plan == "free":
+        # A free plan has nothing to expire; a stale date would read as a bug.
+        target.plan_expires_at = None
+    if "plan_expires_at" in changed:
+        # A new expiry date deserves its own 3-day reminder.
+        target.plan_reminded_at = None
     if not changed:
         raise ApiError("bad_request", "Nothing to change.")
 
+    audit.record(db, "admin_user_patch", user_id=admin.id, detail={"target": target.id, "changed": changed})
     db.flush()
     today = day_key(now_ms())
     usage_row = db.get(UsageDaily, {"user_id": target.id, "day": today})
     return {"ok": True, "data": {"user": _user_row(target, usage_row), "changed": changed}}
 
 
+@router.get("/audit")
+def audit_events(
+    admin: AdminUser,
+    db: DB,
+    limit: int = Query(default=100, ge=1, le=500),
+    user_id: str | None = Query(default=None, max_length=32),
+):
+    """Recent security events: logins, verification, admin changes (staff only)."""
+    return {"ok": True, "data": {"events": audit.recent(db, limit=limit, user_id=user_id)}}
+
+
 @router.get("/plans")
 def plans(admin: AdminUser):
     return {"ok": True, "data": {"plans": plan_catalog(), "order": list(PLAN_ORDER)}}
+
+@router.get("/users/export")
+def export_users_csv(admin: AdminUser, db: DB):
+    """The book of traders as CSV: one row per account, plan and expiry included.
+
+    Staff ask for this constantly ("who did we grant what?"), and answering it in
+    the console row by row is not an answer.
+    """
+    import csv
+    import io
+
+    from fastapi.responses import StreamingResponse
+
+    def _cell(value: object) -> object:
+        # F-12: a name like "=HYPERLINK(...)" is a spreadsheet formula when staff
+        # open the export in Excel. Prefix anything formula-like so it stays text.
+        if isinstance(value, str) and value[:1] in ("=", "+", "-", "@", "\t", "\r"):
+            return "'" + value
+        return value
+
+    rows = db.scalars(select(User).where(User.deleted_at.is_(None)).order_by(User.created_at)).all()
+    buffer = io.StringIO()
+    writer = csv.writer(buffer)
+    writer.writerow(["email", "name", "plan", "plan_expires_at", "is_admin", "created_at", "email_verified"])
+    for user in rows:
+        writer.writerow(
+            [
+                _cell(user.email),
+                _cell(user.name),
+                normalise_plan(user.plan),
+                user.plan_expires_at or "",
+                "yes" if user.is_admin else "no",
+                user.created_at,
+                "yes" if user.email_verified else "no",
+            ]
+        )
+    buffer.seek(0)
+    return StreamingResponse(
+        iter([buffer.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": 'attachment; filename="sabay-traders.csv"'},
+    )

@@ -197,7 +197,25 @@ def test_research_providers_report_unavailable_without_credentials(client, accou
     assert news.json()["data"]["items"] == []
 
 
+def _promote_to_admin(account) -> None:
+    """Desk-global learning writes are staff-only; promote the fixture account."""
+    from sqlalchemy import select
+
+    from app.core.db import SessionLocal
+    from app.models import User
+
+    db = SessionLocal()
+    try:
+        user = db.scalar(select(User).where(User.email == account["email"]))
+        assert user is not None
+        user.is_admin = True
+        db.commit()
+    finally:
+        db.close()
+
+
 def test_learning_lifecycle_end_to_end(client, account) -> None:
+    _promote_to_admin(account)
     proposal = {
         "symbol": "XAUUSD",
         "asset_class": "metals",

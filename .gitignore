@@ -100,3 +100,7 @@ homepage/.next-ci/
 
 # session screenshots (working files, not documentation)
 shots/landing/
+
+# local agent tooling state
+.freepi/
+.neon

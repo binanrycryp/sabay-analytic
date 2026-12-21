@@ -24,7 +24,7 @@ export function CapabilityStrip() {
       className="border-y border-white/5 bg-[var(--surface-navy-soft)]/50"
     >
       <div className="mx-auto max-w-7xl px-5 sm:px-8">
-        <dl className="grid grid-cols-2 divide-white/[0.07] py-12 sm:grid-cols-5 sm:divide-x">
+        <dl className="grid grid-cols-2 divide-white/[0.07] py-9 sm:grid-cols-5 sm:divide-x sm:py-12">
           {FACTS.map((f, index) => (
             <div
               key={f.label}

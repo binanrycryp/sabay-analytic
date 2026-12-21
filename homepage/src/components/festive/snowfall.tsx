@@ -3,21 +3,18 @@
 import { useEffect, useRef } from "react";
 
 /**
- * Winter layer — snow falling over every page.
+ * Winter layer — fine snow drifting down every page.
  *
- * One fixed canvas above the page content (pointer-events: none, aria-hidden),
- * mounted once in the root layout so the landing page, the auth screens and the
- * desk all get the same weather. Details that matter:
+ * One fixed canvas (pointer-events: none, aria-hidden), mounted once in the
+ * root layout so the landing page, the auth screens and the desk all share the
+ * same weather. The flakes are kept small, slow and translucent: atmosphere,
+ * not confetti. There are two depths (fine dust and a few closer flakes), all
+ * white in the dark theme and a cool ink-blue on paper. No coloured sparks.
  *
- * - Two depths: small slow flakes plus a few larger, faster ones. Each flake is
- *   a soft radial sprite drawn with drawImage, so a hundred of them cost one
- *   paint call each and no shadow blurs.
- * - `prefers-reduced-motion`: no animation at all — a still scatter of flakes
- *   is painted once (and repainted on resize / theme change), so the season
- *   still shows without movement.
- * - The colour follows the theme: white in the dark theme, a cool ink-blue on
- *   paper (white on cream would be invisible).
- * - Pauses while the tab is hidden; the canvas is DPR-aware and capped at 2x.
+ * - `prefers-reduced-motion`: no animation — a still scatter is painted once.
+ * - Pauses while the tab is hidden; DPR-aware and capped at 2x.
+ * - The Snow switch writes data-winter="off" on <html>; the canvas then stops
+ *   and clears itself.
  */
 
 type Flake = {
@@ -30,14 +27,10 @@ type Flake = {
   sway: number;
   glow: number;
   alpha: number;
-  drag: number;
-  /** 0 = snow, 1 = a warm gold spark (a small share of the flurry). */
-  kind: 0 | 1;
 };
 
-const DARK_RGB = "255,255,255";
-const LIGHT_RGB = "92,124,166";
-const GOLD_RGB = "255,209,102";
+const DARK_RGB = "255,246,228";
+const LIGHT_RGB = "118,104,82";
 
 /** A soft round flake sprite, built once per palette. */
 function makeSprite(rgb: string): HTMLCanvasElement {
@@ -48,7 +41,7 @@ function makeSprite(rgb: string): HTMLCanvasElement {
   if (g) {
     const grad = g.createRadialGradient(16, 16, 0, 16, 16, 16);
     grad.addColorStop(0, `rgba(${rgb},1)`);
-    grad.addColorStop(0.42, `rgba(${rgb},0.78)`);
+    grad.addColorStop(0.4, `rgba(${rgb},0.72)`);
     grad.addColorStop(1, `rgba(${rgb},0)`);
     g.fillStyle = grad;
     g.fillRect(0, 0, 32, 32);
@@ -78,7 +71,7 @@ export function Snowfall() {
     let raf = 0;
     let last = 0;
     let sprite = makeSprite(DARK_RGB);
-    const goldSprite = makeSprite(GOLD_RGB);
+    let alphaScale = 1;
     // The Snow switch writes data-winter="off" on <html>; while it is set the
     // canvas neither paints nor schedules frames, and clears what it left.
     let winterOff = document.documentElement.dataset.winter === "off";
@@ -86,61 +79,38 @@ export function Snowfall() {
     const pickPalette = () => {
       const light = document.documentElement.dataset.theme === "light";
       sprite = makeSprite(light ? LIGHT_RGB : DARK_RGB);
+      // Ink-blue reads heavier on paper than white does on night.
+      alphaScale = light ? 0.86 : 1;
     };
 
-    /** Flake count by viewport area: ~70 on a 1440×900 screen, fewer on phones. */
+    /** Flake count by viewport area: ~44 on a 1440×900 screen, fewer on phones. */
     const targetCount = () => {
-      const byArea = Math.round((width * height) / 18500);
-      return Math.max(26, Math.min(104, byArea));
+      const byArea = Math.round((width * height) / 20000);
+      return Math.max(24, Math.min(84, byArea));
     };
 
     const spawn = (initial: boolean): Flake => {
-      const gold = Math.random() < 0.1;
-      const near = !gold && Math.random() < 0.18;
-      const r = gold
-        ? 0.6 + Math.random() * 0.7
-        : near
-          ? 1.7 + Math.random() * 2.0
-          : 0.7 + Math.random() * 1.2;
+      const near = Math.random() < 0.2;
       return {
         x: Math.random() * (width + 120) - 60,
-        y: initial ? Math.random() * height : -20 - Math.random() * 60,
-        r,
-        vy:
-          (gold ? 16 : near ? 30 : 12) +
-          Math.random() * (gold ? 26 : near ? 36 : 22),
-        drift: (gold ? 8 : near ? 14 : 6) + Math.random() * 16,
+        y: initial ? Math.random() * height : -20 - Math.random() * 40,
+        r: near ? 1.45 + Math.random() * 1.25 : 0.7 + Math.random() * 0.9,
+        vy: (near ? 15 : 7) + Math.random() * (near ? 15 : 11),
+        drift: (near ? 8 : 4) + Math.random() * 9,
         phase: Math.random() * Math.PI * 2,
-        sway: 0.35 + Math.random() * 0.75,
-        glow: gold
-          ? 0.0022 + Math.random() * 0.0026
-          : 0.001 + Math.random() * 0.0016,
-        alpha: gold
-          ? 0.55 + Math.random() * 0.35
-          : near
-            ? 0.42 + Math.random() * 0.36
-            : 0.24 + Math.random() * 0.38,
-        drag: gold ? 0.7 : near ? 1 : 0.45,
-        kind: gold ? 1 : 0,
+        sway: 0.3 + Math.random() * 0.6,
+        glow: 0.0009 + Math.random() * 0.0014,
+        alpha: near ? 0.4 + Math.random() * 0.24 : 0.24 + Math.random() * 0.24,
       };
     };
 
     function paint(t: number) {
       ctx.clearRect(0, 0, width, height);
       for (const f of flakes) {
-        const twinkle =
-          f.kind === 1
-            ? 0.62 + 0.38 * Math.sin(f.phase + t * f.glow)
-            : 0.8 + 0.2 * Math.sin(f.phase + t * f.glow);
-        const size = f.r * (f.kind === 1 ? 6 : 4.6);
-        ctx.globalAlpha = Math.max(0, Math.min(1, f.alpha * twinkle));
-        ctx.drawImage(
-          f.kind === 1 ? goldSprite : sprite,
-          f.x - size / 2,
-          f.y - size / 2,
-          size,
-          size,
-        );
+        const twinkle = 0.82 + 0.18 * Math.sin(f.phase + t * f.glow);
+        const size = f.r * 4.8;
+        ctx.globalAlpha = Math.max(0, Math.min(1, f.alpha * alphaScale * twinkle));
+        ctx.drawImage(sprite, f.x - size / 2, f.y - size / 2, size, size);
       }
       ctx.globalAlpha = 1;
     }
@@ -151,13 +121,10 @@ export function Snowfall() {
       const dt = Math.min(0.05, (t - last) / 1000);
       last = t;
       if (!document.hidden) {
-        const wind = Math.sin(t * 0.00013) * 24 + Math.sin(t * 0.00031) * 8;
+        const wind = Math.sin(t * 0.00013) * 18 + Math.sin(t * 0.00031) * 6;
         for (const f of flakes) {
           f.y += f.vy * dt;
-          f.x +=
-            (Math.sin(f.phase + t * 0.0005 * f.sway) * f.drift +
-              wind * f.drag) *
-            dt;
+          f.x += (Math.sin(f.phase + t * 0.0005 * f.sway) * f.drift + wind) * dt;
           if (f.y - f.r * 4 > height) Object.assign(f, spawn(false));
           else if (f.x < -40) f.x = width + 24;
           else if (f.x > width + 40) f.x = -24;
@@ -266,7 +233,7 @@ export function Snowfall() {
       aria-hidden
       data-winter="snow"
       data-winter-item
-      className="pointer-events-none fixed inset-0 z-[53] block h-full w-full print:hidden"
+      className="pointer-events-none fixed inset-0 z-[45] block h-full w-full print:hidden"
     />
   );
 }

@@ -246,3 +246,25 @@ def test_vision_candles_are_normalised_or_dropped() -> None:
     assert _clean_candles([{"o": 500, "h": 400, "l": 600, "c": 450}], 3000.0, 4000.0) == []
     # unknown span + non-positive price is dropped
     assert _clean_candles([{"o": 0, "h": 0, "l": 0, "c": 0}]) == []
+
+
+def test_decision_gate_refuses_a_market_trade_when_engine_is_not_trade_ready():
+    plan = {
+        "side": "BUY",
+        "entry": 100.0,
+        "stop_loss": 98.0,
+        "tp1": 104.0,
+        "tp2": 107.0,
+        "rr": 2.0,
+        "engine": {"trade_ready": False},
+    }
+    decision, reasons = sa.validate_final_decision(
+        "BUY", plan=plan, risk_status="APPROVED", price=100.0, data_status="LIVE"
+    )
+    assert decision == "NO_SETUP"
+    assert any("trade-ready" in reason for reason in reasons)
+    plan["engine"]["trade_ready"] = True
+    decision, _ = sa.validate_final_decision(
+        "BUY", plan=plan, risk_status="APPROVED", price=100.0, data_status="LIVE"
+    )
+    assert decision == "BUY"

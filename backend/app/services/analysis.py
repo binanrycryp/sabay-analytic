@@ -15,61 +15,76 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from itertools import pairwise
 from typing import Any
 
-from app.services import engine_checks, market
+import numpy as np
+
+from app.core.config import settings as cfg
+from app.engines.indicators.momentum import macd as macd_series
+from app.engines.indicators.momentum import rsi as rsi_series
+from app.engines.indicators.moving_averages import ema as ema_series
+from app.engines.indicators.volatility import atr as atr_series
+from app.services import decision, engine_checks, market, market_intel, structural
+from app.services import snapshot as snap_mod
 
 TF_ORDER = ("5m", "15m", "1h", "4h")
+
+#: The desk's refusal is a statement about the market, not an instruction to the
+#: trader: there is no setup here, so there is nothing to place. "NO TRADE" is
+#: still accepted on the way in, because stored reads and older clients carry it.
+NO_SETUP = "NO_SETUP"
+
+
+def is_refused(direction: str | None) -> bool:
+    """Is this direction a refusal, in either vocabulary?"""
+    return str(direction or "").upper() in {NO_SETUP, "NO_TRADE", "NO TRADE"}
 
 
 # ----------------------------------------------------------------- primitives
 
 
 def _ema(values: list[float], span: int) -> float:
-    k = 2 / (span + 1)
-    out = values[0]
-    for v in values[1:]:
-        out = v * k + out * (1 - k)
-    return out
+    """Last EMA from the shared library (SMA-seeded, same math as the engines)."""
+    arr = ema_series(np.asarray(values, dtype=float), span)
+    finite = arr[np.isfinite(arr)]
+    return float(finite[-1]) if finite.size else float(values[-1])
 
 
 def _ema_series(values: list[float], span: int) -> list[float]:
-    k = 2 / (span + 1)
-    out = [values[0]]
-    for v in values[1:]:
-        out.append(v * k + out[-1] * (1 - k))
-    return out
+    arr = ema_series(np.asarray(values, dtype=float), span)
+    last = float(values[-1])
+    return [float(v) if np.isfinite(v) else last for v in arr]
 
 
 def _rsi(closes: list[float], period: int = 14) -> float:
-    if len(closes) <= period:
-        return 50.0
-    gains = losses = 0.0
-    for i in range(len(closes) - period, len(closes)):
-        delta = closes[i] - closes[i - 1]
-        gains += max(delta, 0.0)
-        losses += max(-delta, 0.0)
-    if losses == 0:
-        return 100.0
-    rs = (gains / period) / (losses / period)
-    return 100 - 100 / (1 + rs)
+    """Wilder RSI from the shared library (50 when the window is too short)."""
+    arr = rsi_series(np.asarray(closes, dtype=float), period)
+    finite = arr[np.isfinite(arr)]
+    return float(finite[-1]) if finite.size else 50.0
 
 
 def _atr(bars: list[dict], period: int = 14) -> float:
-    ranges = []
-    for prev, bar in pairwise(bars):
-        ranges.append(max(bar["h"] - bar["l"], abs(bar["h"] - prev["c"]), abs(bar["l"] - prev["c"])))
-    window = ranges[-period:]
-    return sum(window) / len(window) if window else 0.0
+    """Wilder ATR from the shared library (0 when the window is too short)."""
+    if len(bars) <= period:
+        return 0.0
+    close = np.array([float(b["c"]) for b in bars], dtype=float)
+    high = np.array([float(b["h"]) for b in bars], dtype=float)
+    low = np.array([float(b["l"]) for b in bars], dtype=float)
+    arr = atr_series(high, low, close, period)
+    finite = arr[np.isfinite(arr)]
+    return float(finite[-1]) if finite.size else 0.0
 
 
 def _macd(closes: list[float]) -> tuple[float, float]:
-    fast = _ema_series(closes, 12)
-    slow = _ema_series(closes, 26)
-    line = [f - s for f, s in zip(fast, slow, strict=True)]
-    signal = _ema_series(line, 9)[-1]
-    return line[-1], line[-1] - signal
+    """MACD line and histogram from the shared library (SMA-seeded EMAs)."""
+    arr = np.asarray(closes, dtype=float)
+    line, _signal, hist = macd_series(arr, 12, 26, 9)
+    line_finite = line[np.isfinite(line)]
+    hist_finite = hist[np.isfinite(hist)]
+    return (
+        float(line_finite[-1]) if line_finite.size else 0.0,
+        float(hist_finite[-1]) if hist_finite.size else 0.0,
+    )
 
 
 def _swings(bars: list[dict], span: int = 2) -> tuple[list[float], list[float]]:
@@ -122,98 +137,150 @@ def _frame_read(symbol: str, timeframe: str) -> FrameRead | None:
     )
 
 
-def _ict(symbol: str, timeframe: str, bars: list[dict]) -> dict[str, Any]:
-    highs, lows = _swings(bars)
-    last = bars[-1]
-    prev_bars = bars[-40:]
+def _ict(
+    symbol: str,
+    timeframe: str,
+    bars: list[dict],
+    validation: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """ICT/SMC read adapted from the shared engine library (no look-ahead).
 
-    # Break of structure: the last close vs the most recent confirmed swing.
+    Structure (BOS/CHoCH/MSS, confirmed swings) comes from ``StructureEngine``,
+    liquidity sweeps / FVG / dealing range from ``ICTEngine``, and order blocks /
+    breakers / mitigation from ``SMCEngine`` — the same validators every other
+    surface uses. The legacy keys are kept so the narrative and votes that read
+    them stay compatible.
+    """
+    from datetime import UTC, datetime
+
+    validated = validation or market_intel.validate(symbol, timeframe, bars)
+    structure = validated.get("structure") or {}
+    ict_engine = validated.get("ict") or {}
+    smc = validated.get("smc") or {}
+    external = structure.get("external") or {}
+
+    # Break of structure / change of character from confirmed engine breaks.
+    breaks = [row for row in (external.get("breaks") or []) if row.get("valid", True)]
     bos = "none"
-    if highs and last["c"] > highs[-1]:
-        bos = "bullish BOS"
-    elif lows and last["c"] < lows[-1]:
-        bos = "bearish BOS"
-
-    # Change of character: the most recent swing failure in the other direction.
     choch = "none"
-    if len(highs) >= 2 and len(lows) >= 2:
-        if highs[-1] < highs[-2] and lows[-1] > lows[-2]:
-            choch = "compression (higher low + lower high)"
-        elif highs[-1] > highs[-2] and lows[-1] > lows[-2]:
-            choch = "higher highs and higher lows"
-        elif highs[-1] < highs[-2] and lows[-1] < lows[-2]:
-            choch = "lower highs and lower lows"
-
-    # Fair value gap: a three-candle imbalance that price has not yet filled.
-    fvgs = []
-    for i in range(2, len(bars)):
-        a, c = bars[i - 2], bars[i]
-        if c["l"] > a["h"]:
-            top, bottom, kind = c["l"], a["h"], "bullish FVG"
-        elif c["h"] < a["l"]:
-            top, bottom, kind = a["l"], c["h"], "bearish FVG"
+    mss = "none"
+    if breaks:
+        last_break = breaks[-1]
+        label = f"{last_break.get('direction', '')} {last_break.get('type', 'BOS')}".strip()
+        if last_break.get("type") == "BOS":
+            bos = label
         else:
-            continue
-        filled = (
-            any(b["l"] <= bottom for b in bars[i + 1 :])
-            if kind == "bullish FVG"
-            else any(b["h"] >= top for b in bars[i + 1 :])
-        )
-        if not filled:
-            fvgs.append({"kind": kind, "top": round(top, 6), "bottom": round(bottom, 6), "index": i})
-    fvgs = fvgs[-3:]
-
-    # Order block: the last candle against the move that produced the BOS.
-    ob = None
-    if bos != "none":
-        opposite = "SELL" if "bullish" in bos else "BUY"
-        for i in range(len(bars) - 2, max(0, len(bars) - 30), -1):
-            up = bars[i]["c"] >= bars[i]["o"]
-            if (opposite == "SELL" and not up) or (opposite == "BUY" and up):
-                ob = {
-                    "kind": f"{'bullish' if opposite == 'SELL' else 'bearish'} order block",
-                    "top": round(max(bars[i]["o"], bars[i]["c"]), 6),
-                    "bottom": round(min(bars[i]["o"], bars[i]["c"]), 6),
-                }
+            choch = label
+            mss = label
+    if bos == "none":
+        for row in reversed(breaks):
+            if row.get("type") == "BOS":
+                bos = f"{row.get('direction', '')} BOS".strip()
                 break
 
-    # Liquidity sweep: a wick through a prior extreme that closed back inside.
+    # Fair value gaps still active (from ICTEngine), newest last.
+    fvgs = []
+    for zone in (ict_engine.get("fvg_active") or [])[-3:]:
+        kind = "bullish FVG" if zone.get("direction") == "bullish" else "bearish FVG"
+        fvgs.append(
+            {
+                "kind": kind,
+                "top": round(float(zone.get("zone_high")), 6),
+                "bottom": round(float(zone.get("zone_low")), 6),
+                "index": zone.get("created_index"),
+                "width_atr": zone.get("width_atr"),
+                "created_time": zone.get("created_time"),
+            }
+        )
+
+    # Order block: strongest valid displacement-validated zone from SMCEngine.
+    ob = None
+    zones = [z for z in (smc.get("order_blocks") or []) if z.get("valid", True) and not z.get("invalidated")]
+    if zones:
+        best = max(zones, key=lambda z: float((z.get("strength") or {}).get("score") or 0.0))
+        ob = {
+            "kind": "bullish order block" if best.get("direction") == "bullish" else "bearish order block",
+            "top": round(float(best.get("zone_high")), 6),
+            "bottom": round(float(best.get("zone_low")), 6),
+            "displacement_atr": best.get("displacement_atr"),
+            "mitigated": bool(best.get("mitigated")),
+            "strength": (best.get("strength") or {}).get("score"),
+        }
+
+    # Liquidity sweep: only when the engine saw a sweep on one of the last bars.
     sweep = "none"
-    if highs and last["h"] > highs[-1] and last["c"] < highs[-1]:
-        sweep = "swept highs and closed back below"
-    if lows and last["l"] < lows[-1] and last["c"] > lows[-1]:
-        sweep = "swept lows and closed back above"
+    sweeps = ict_engine.get("sweeps") or []
+    if sweeps and bars:
+        last_bar_iso = datetime.fromtimestamp(int(bars[-1]["t"]) / 1000, tz=UTC).isoformat()
+        prev_iso = (
+            datetime.fromtimestamp(int(bars[-2]["t"]) / 1000, tz=UTC).isoformat() if len(bars) > 1 else None
+        )
+        latest = sweeps[-1]
+        if latest.get("time") in {last_bar_iso, prev_iso}:
+            if latest.get("side") == "buy_side":
+                sweep = "swept highs and closed back below"
+            elif latest.get("side") == "sell_side":
+                sweep = "swept lows and closed back above"
 
-    hi = max(b["h"] for b in prev_bars)
-    lo = min(b["l"] for b in prev_bars)
-    span = hi - lo or 1.0
-    position = (last["c"] - lo) / span
-    discount = position < 0.45
-    premium = position > 0.55
+    # Premium / discount from the engine dealing range, else the 40-bar range.
+    dealing = ict_engine.get("dealing_range") or {}
+    if isinstance(dealing.get("high"), (int, float)) and isinstance(dealing.get("low"), (int, float)):
+        hi = float(dealing["high"])
+        lo = float(dealing["low"])
+        span = hi - lo
+        position = (float(bars[-1]["c"]) - lo) / span if span > 0 else 0.5
+        zone = dealing.get("state") or (
+            "discount" if position < 0.45 else "premium" if position > 0.55 else "equilibrium"
+        )
+    else:
+        prev_bars = bars[-40:]
+        hi = max(b["h"] for b in prev_bars)
+        lo = min(b["l"] for b in prev_bars)
+        span = hi - lo or 1.0
+        position = (bars[-1]["c"] - lo) / span
+        zone = "discount" if position < 0.45 else "premium" if position > 0.55 else "equilibrium"
 
+    highs = [row.get("price") for row in ((external.get("swings") or {}).get("highs") or []) if row.get("price")]
+    lows = [row.get("price") for row in ((external.get("swings") or {}).get("lows") or []) if row.get("price")]
     return {
         "bos": bos,
         "choch": choch,
+        "mss": mss,
         "fvgs": fvgs,
         "order_block": ob,
+        "breaker_blocks": smc.get("breakers") or [],
+        "mitigation_blocks": smc.get("mitigation_blocks") or [],
+        "liquidity_pools": ict_engine.get("liquidity"),
+        "displacement": ict_engine.get("displacement"),
         "liquidity_sweep": sweep,
         "range_position": round(position, 2),
-        "zone": "discount" if discount else "premium" if premium else "equilibrium",
-        "swing_high": round(highs[-1], 6) if highs else None,
-        "swing_low": round(lows[-1], 6) if lows else None,
+        "zone": zone,
+        "swing_high": round(float(highs[-1]), 6) if highs else None,
+        "swing_low": round(float(lows[-1]), 6) if lows else None,
+        "structure_trend": structure.get("trend"),
+        "last_label": structure.get("last_label"),
+        "source": validated.get("version"),
+        "closed_bars_only": True,
+        "lookahead_free": validated.get("lookahead_free", True),
     }
 
 
 def analyze(symbol: str = "XAUUSD", timeframe: str = "15m", risk: str = "Medium") -> dict[str, Any]:
     info = market.symbol_info(symbol)
     tf = timeframe if timeframe in market.TIMEFRAMES else "15m"
-    bars = market.candles(symbol, tf, 260)
+    # Closed bars only, through the same filter the analyzer's snapshot uses: a
+    # forming candle is not evidence, and reading one here put the terminal half a
+    # bar away from the plan the analyzer quoted from the identical feed.
+    bars = snap_mod.closed_bars(market.candles(symbol, tf, 260), tf)
     if len(bars) < 80:
         return {"available": False, "reason": "Not enough real bars for this instrument."}
 
     # A read computed on a stale series is the failure a trader cannot see in the
     # numbers, so it is checked before anything else and vetoes the read outright.
     fresh = engine_checks.freshness(bars, tf, symbol=symbol)
+    dq = decision.assess(
+        symbol, tf, bars=bars, now_ms=market.now_ms(), require_quote=cfg.env != "test"
+    )
 
     closes = [b["c"] for b in bars]
     close = closes[-1]
@@ -222,7 +289,8 @@ def analyze(symbol: str = "XAUUSD", timeframe: str = "15m", risk: str = "Medium"
     rsi = _rsi(closes)
     macd, hist = _macd(closes[-160:])
     atr = _atr(bars[-40:]) or abs(close) * 0.002
-    ict = _ict(symbol, tf, bars)
+    validation = market_intel.validate(symbol, tf, bars)
+    ict = _ict(symbol, tf, bars, validation=validation)
 
     htf = engine_checks.higher_timeframe(symbol, tf)
 
@@ -369,13 +437,55 @@ def analyze(symbol: str = "XAUUSD", timeframe: str = "15m", risk: str = "Medium"
     if fresh["stale"]:
         vetoes.append(
             f"The last {tf} bar is {fresh['age_bars']} bars old (limit {fresh['limit_minutes']:.0f} min); "
-            "a read on a stale series is not a read."
+            "the plan below is published at low quality rather than withheld."
         )
 
-    direction = "NO TRADE" if vetoes else proposed
+    # The vote and the checklist narrate the read; they do not choose the side.
+    # Replayed on real bars, a card built from the vote sum with a 1.5xATR stop and
+    # a 1.5R first target stopped out on ~60% of fills for ~0R expectancy, and it
+    # could print BUY on one bar and SELL on the next. The structural gate is the
+    # only version with a measured edge, so it decides direction and levels.
+    #
+    # One engine decides for every surface: this is the same gate ladder the Chart
+    # Analyzer publishes from (``structural.evaluate_any``), so the terminal, the
+    # chart and the analyzer cannot disagree about what the plan is.
+    # A stale feed has no live price to anchor to — the last close is the honest one.
+    live_price = market.quote(symbol, market.now_ms()) if not fresh["stale"] else None
+    # The higher timeframe is the real next-timeframe closed series (1h for 15m,
+    # 4h for 1h, ...). Same source the engine card and the broadcaster pass, so
+    # the gate gives one answer on every surface.
+    htf_bars = decision.fetch_htf_bars(info.id, tf) if decision.higher_timeframe(tf) else None
+    setup = structural.evaluate_any(
+        symbol=info.id, timeframe=tf, bars=bars, digits=info.digits, price=live_price, htf_bars=htf_bars
+    )
+    if setup.card is None:
+        # The floor of the ladder: even with no readable series there is a price and
+        # an ATR, and a plan can be sized from those two numbers.
+        setup = structural.evaluate_at(price=close, atr=atr, digits=info.digits)
+    # Repair against the same anchor the card was built from: passing the last close
+    # here would drag a market entry back off the quote the plan is priced at.
+    structural_card = setup.card
+    setup_card = structural_card
 
+    direction = (setup_card or {}).get("direction") or NO_SETUP
+    tier = setup.tier if setup_card else ""
+    quality = (setup_card or {}).get("quality") or ("low" if setup_card else "")
     conflicts: list[str] = []
-    if direction != "NO TRADE":
+    if setup_card is None:
+        vetoes.append(f"No setup: {setup.reason}")
+    elif tier and tier != structural.TIER_GATED:
+        # Published anyway, but the trader is told which rung this plan came from.
+        conflicts.append(
+            f"Setup strength: {structural.TIER_LABELS.get(tier, tier)}."
+        )
+    if fresh["stale"] and setup_card is not None:
+        quality = "low"
+        conflicts.append(
+            f"The last {tf} bar is {fresh['age_bars']} bars old (limit {fresh['limit_minutes']:.0f} min); "
+            "the plan is published at low quality rather than withheld."
+        )
+
+    if direction != NO_SETUP:
         if direction == "BUY" and rsi > 68:
             conflicts.append(f"RSI {rsi:.1f} is stretched; a long here buys into momentum that is already spent.")
         if direction == "SELL" and rsi < 32:
@@ -398,51 +508,69 @@ def analyze(symbol: str = "XAUUSD", timeframe: str = "15m", risk: str = "Medium"
     if not conflicts:
         conflicts.append("No material conflict flagged by the four lenses on this bar.")
 
-    # ── levels: the zone is the entry, the stop is sized from it ─────────
-    stop_mult = {"Low": 1.3, "Medium": 1.5, "High": 1.9}.get(risk, 1.5)
-    if direction == "NO TRADE":
+    # ── levels: the structural card supplies them, nothing is re-derived ──
+    if direction == NO_SETUP or setup_card is None:
         entry = stop = tp1 = tp2 = round(close, info.digits)
-        order = {"order_type": "NONE", "entry": entry, "zone": None, "why": "no card, so no order"}
+        order = {"order_type": "NONE", "entry": entry, "zone": None, "why": "no setup, so no order"}
     else:
-        order = engine_checks.zone_entry(direction=direction, close=close, atr=atr, ict=ict, digits=info.digits)
-        entry = order["entry"]
-        risk_distance = atr * stop_mult
-        if order["zone"]:
-            # The stop sits behind the zone that motivated the entry, not at an ATR
-            # multiple that happens to look tidy.
-            edge = order["zone"]["bottom"] if direction == "BUY" else order["zone"]["top"]
-            risk_distance = max(risk_distance, abs(entry - edge) + atr * 0.25)
-        sign = 1 if direction == "BUY" else -1
-        stop = round(entry - sign * risk_distance, info.digits)
-        tp1 = round(entry + sign * risk_distance * 1.5, info.digits)
-        tp2 = round(entry + sign * risk_distance * 2.5, info.digits)
+        entry = setup_card["entry"]
+        stop = setup_card["stop"]
+        tp1 = setup_card["tp1"]
+        tp2 = setup_card["tp2"]
+        order = {
+            # A pullback rung waits at a level; every other rung is filled at price.
+            "order_type": str(setup_card.get("order_type") or "MARKET"),
+            "entry": entry,
+            "zone": None,
+            "why": f"{setup_card['trigger']} trigger — {setup_card['trigger_note']}",
+        }
 
     # ── arithmetic audit: a read cannot talk its way past the numbers ────
-    if direction == "NO TRADE":
-        # Nothing to audit: a refused read has no levels, and printing a list of
-        # failures against levels that were never proposed would be noise.
-        audit = {"ok": None, "checks": [], "failed": [], "skipped": "the read was refused, so it has no levels"}
+    # An objection downgrades the plan instead of deleting it, exactly as it does in
+    # the Chart Analyzer: one repair, then the plan is published with the objection
+    # attached. Withholding is what left the trader with a blank card.
+    audit_refused = False
+    if direction == NO_SETUP:
+        audit = {"ok": None, "checks": [], "failed": [], "skipped": "the read has no levels to audit"}
     else:
         audit = engine_checks.audit_levels(
             direction=direction, entry=entry, stop=stop, tp1=tp1, tp2=tp2, price=close, atr=atr
         )
-    if direction != "NO TRADE" and not audit["ok"]:
-        # Geometry failed its own checks: refuse rather than print a stop on the
-        # wrong side or a target that pays less than the floor.
-        direction = "NO TRADE"
-        conflicts.extend(f"Level check failed: {name}." for name in audit["failed"])
-        entry = stop = tp1 = tp2 = round(close, info.digits)
-        order = {"order_type": "NONE", "entry": entry, "zone": None, "why": "the levels failed their audit"}
+        if not audit["ok"]:
+            repaired = structural.repair(
+                {
+                    "direction": direction,
+                    "entry": entry,
+                    "stop": stop,
+                    "tp1": tp1,
+                    "tp2": tp2,
+                    "order_type": order["order_type"],
+                },
+                price=close,
+                atr=atr,
+                digits=info.digits,
+            )
+            entry, stop, tp1, tp2 = repaired["entry"], repaired["stop"], repaired["tp1"], repaired["tp2"]
+            order["entry"] = entry
+            audit = engine_checks.audit_levels(
+                direction=direction, entry=entry, stop=stop, tp1=tp1, tp2=tp2, price=close, atr=atr
+            )
+            if audit["ok"]:
+                conflicts.append("The entry was moved to the price now to satisfy the level audit.")
+            else:
+                audit_refused = True
+                quality = "low"
+                conflicts.extend(f"Level check failed: {name}." for name in audit["failed"])
 
     score = engine_checks.confidence(
         total=total,
         confluence_block=confluence_block,
         htf_state=htf_state,
-        conflicts=len(conflicts) if direction != "NO TRADE" else len(conflicts),
+        conflicts=len(conflicts),
     )
 
     reasons: list[str] = []
-    if direction != "NO TRADE":
+    if direction != NO_SETUP:
         reasons.append(
             f"{mtf_bias} bias on {bull if mtf_bias == 'BUY' else bear}/{len(frames)} timeframes, "
             f"led by the {max(frames, key=lambda f: abs(f.score)).timeframe}."
@@ -462,12 +590,19 @@ def analyze(symbol: str = "XAUUSD", timeframe: str = "15m", risk: str = "Medium"
                 f"{market.pretty(ict['fvgs'][-1]['top'], info.digits)}."
             )
         reasons.append(
-            f"ATR {market.pretty(atr, info.digits)} sizes a {market.pretty(abs(entry - stop), info.digits)} "
-            f"stop at {stop_mult}x, so tp1 pays {audit['rr_tp1']}R."
+            f"{order['why']}. The stop is {market.pretty(abs(entry - stop), info.digits)} away "
+            f"({setup_card['stop_atr'] if setup_card else '?'}xATR, behind the swing), "
+            f"so tp1 pays {audit['rr_tp1']}R at 2.8R and tp2 at 3.5R."
         )
     else:
-        reasons.append("A no-trade read is a result: the engine would rather print nothing than a coin flip.")
-        reasons.extend(vetoes if vetoes else ["The levels failed their own arithmetic, so there is nothing to publish."])
+        reasons.append(
+            "A read with no setup is a result: the engine would rather print nothing than a coin flip."
+        )
+        reasons.extend(
+            vetoes
+            if vetoes
+            else ["The levels failed their own arithmetic, so there is nothing to publish."]
+        )
 
     invalidation = [
         f"A {tf} close beyond {market.pretty(stop, info.digits)} voids the idea.",
@@ -478,6 +613,9 @@ def analyze(symbol: str = "XAUUSD", timeframe: str = "15m", risk: str = "Medium"
 
     return {
         "available": True,
+        "engine": structural.GATE_ENGINE,
+        "engine_version": structural.ENGINE_VERSION,
+        "engine_label": structural.ENGINE_LABEL,
         "symbol": info.id,
         "timeframe": tf,
         "digits": info.digits,
@@ -496,15 +634,51 @@ def analyze(symbol: str = "XAUUSD", timeframe: str = "15m", risk: str = "Medium"
             "order_type": order["order_type"],
             "entry_zone": order["zone"],
             "proposed": proposed,
+            # Which rung of the shared gate ladder built this plan, and how strong it
+            # is. The same three fields on the Chart Analyzer payload.
+            "tier": tier or None,
+            "tier_label": structural.TIER_LABELS.get(tier) if tier else None,
+            "engine": structural.GATE_ENGINE,
+            "engine_version": structural.ENGINE_VERSION,
+            "engine_label": structural.ENGINE_LABEL,
+            "strength": (setup_card or {}).get("strength"),
+            "grade": (setup_card or {}).get("grade"),
+            "trade_ready": (setup_card or {}).get("trade_ready"),
+            "strength_factors": (setup_card or {}).get("strength_factors") or [],
+            "warnings": (setup_card or {}).get("warnings") or [],
+            "extension_atr": (setup_card or {}).get("extension_atr"),
+            "rsi14": (setup_card or {}).get("rsi14"),
+            "adx14": (setup_card or {}).get("adx14"),
+            "htf_strength": (setup_card or {}).get("htf_strength"),
+            "atr_ratio": (setup_card or {}).get("atr_ratio"),
+            "fresh_cross": (setup_card or {}).get("fresh_cross"),
+            "structure_aligned": (setup_card or {}).get("structure_aligned"),
+            "quality": "low" if (not dq["usable"] or quality == "low") else (quality or None),
+            "audit_refused": audit_refused,
         },
         "main_reasons": reasons,
         "technical": technical,
         "ict": {"summary": ict_evidence, "raw": ict},
+        "technical_validation": validation,
         "mtf": mtf_evidence,
         "mtf_bias": mtf_bias,
+        "setup": {
+            "available": setup.found,
+            "tier": tier or None,
+            "tier_label": structural.TIER_LABELS.get(tier) if tier else None,
+            "quality": quality or None,
+            "reason": setup.reason or None,
+            "trigger": (structural_card or {}).get("trigger"),
+            "trigger_note": (structural_card or {}).get("trigger_note"),
+            "stop_atr": (structural_card or {}).get("stop_atr"),
+            "htf_trend": (structural_card or {}).get("htf_trend"),
+            "swing": (structural_card or {}).get("swing"),
+            "kind": "TRADE_NOW" if setup_card else "NO_SETUP",
+        },
         "htf": {**htf, "agreement": htf_state},
         "confluence": confluence_block,
         "audit": audit,
+        "data_quality": dq,
         "freshness": fresh,
         "conflicts": conflicts,
         "invalidation": invalidation,

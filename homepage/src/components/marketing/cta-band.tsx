@@ -13,7 +13,7 @@ import { Baubles } from "@/components/festive/ornaments";
  */
 export function CtaBand() {
   return (
-    <section id="cta" className="mx-auto max-w-7xl scroll-mt-24 px-5 py-20 sm:px-8 sm:py-28">
+    <section id="cta" className="mx-auto max-w-7xl scroll-mt-24 px-5 py-14 sm:px-8 sm:py-28">
       <div className="d3-stage">
         <div
           data-d3="plunge"

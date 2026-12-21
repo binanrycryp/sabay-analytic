@@ -211,51 +211,60 @@ def test_identity_table_is_wired():
     db.close()
 
 
-def test_start_returns_to_the_origin_that_opened_it(client: TestClient):
-    """The app runs on whatever port the desk is served from, so the bounce must
-    use the browser's own origin instead of a hard-coded one."""
+def test_start_never_redirects_to_a_request_header_origin(client: TestClient):
+    """F-01 regression: Origin/Referer are attacker-controlled. The redirect base
+    is the configured frontend URL, never the browser's claimed origin."""
     settings.google_client_id = ""
     settings.google_client_secret = ""
-    response = client.get(
-        "/api/v1/auth/google/start",
-        headers={"Origin": "http://localhost:4321"},
-        follow_redirects=False,
-    )
-    assert response.status_code == 302
-    assert response.headers["location"].startswith("http://localhost:4321/login?")
+    for headers in (
+        {"Origin": "http://localhost:4321"},
+        {"Referer": "http://evil.example/page"},
+        {"Origin": "javascript:alert(1)"},
+    ):
+        response = client.get("/api/v1/auth/google/start", headers=headers, follow_redirects=False)
+        assert response.status_code == 302
+        assert response.headers["location"].startswith(settings.frontend_url.rstrip("/") + "/login?")
 
 
-def test_callback_returns_to_the_origin_stored_with_the_state(client: TestClient, google_on):
+def test_callback_ignores_origin_headers_and_stored_origin(client: TestClient, google_on):
+    """A spoofed origin at /start must not survive into the callback redirect."""
     started = client.get(
         "/api/v1/auth/google/start?next=/terminal",
-        headers={"Origin": "http://127.0.0.1:4321"},
+        headers={"Origin": "http://evil.example", "Referer": "http://evil.example/x"},
         follow_redirects=False,
     )
     assert started.status_code == 302
-    state = (started.cookies.get("spt_oauth_state") or "").split(":")[0]
+    cookie = started.cookies.get("spt_oauth_state") or ""
+    assert "evil.example" not in cookie.lower()
+    state = (cookie.split(":")[0] if ":" in cookie else __import__("app.api.google", fromlist=["x"])._unpack_state(cookie)[0])
     assert state, "the state cookie must survive /start"
 
     cancelled = client.get(
         "/api/v1/auth/google/callback",
         params={"error": "access_denied", "state": state},
-        headers={"Cookie": f"spt_oauth_state={started.cookies.get('spt_oauth_state') or ''}"},
+        headers={
+            "Cookie": f"spt_oauth_state={cookie}",
+            "Origin": "http://evil.example",
+            "Referer": "http://evil.example/x",
+        },
         follow_redirects=False,
     )
     assert cancelled.status_code == 302
-    assert cancelled.headers["location"].startswith("http://127.0.0.1:4321/login?")
+    assert cancelled.headers["location"].startswith(settings.frontend_url.rstrip("/") + "/login?")
+    assert "evil.example" not in cancelled.headers["location"]
 
 
-def test_origin_header_is_never_used_to_redirect_offsite(client: TestClient):
-    """Only http(s) origins are honoured; anything else falls back to config."""
-    settings.google_client_id = ""
-    settings.google_client_secret = ""
+def test_legacy_state_cookie_with_origin_field_is_ignored(client: TestClient, google_on):
+    """Old cookies carried an `o` field; it must never choose the redirect host."""
     response = client.get(
-        "/api/v1/auth/google/start",
-        headers={"Origin": "javascript:alert(1)"},
+        "/api/v1/auth/google/callback",
+        params={"error": "access_denied"},
+        headers={"Cookie": 'spt_oauth_state="eyJzIjoieCIsIm4iOiIvIiwibyI6Imh0dHA6Ly9ldmlsLmV4YW1wbGUifQ"'},
         follow_redirects=False,
     )
     assert response.status_code == 302
-    assert response.headers["location"].startswith(settings.frontend_url)
+    assert response.headers["location"].startswith(settings.frontend_url.rstrip("/") + "/login?")
+    assert "evil.example" not in response.headers["location"]
 
 
 def test_full_callback_round_trip_issues_a_handoff(client: TestClient, google_on, monkeypatch):
@@ -269,16 +278,16 @@ def test_full_callback_round_trip_issues_a_handoff(client: TestClient, google_on
 
     started = client.get(
         "/api/v1/auth/google/start?next=/terminal",
-        headers={"Origin": "http://localhost:3106"},
+        headers={"Origin": "http://evil.example"},
         follow_redirects=False,
     )
     raw_cookie = started.cookies.get("spt_oauth_state") or ""
     from app.api.google import _unpack_state
 
-    parsed_state, parsed_next, parsed_origin = _unpack_state(raw_cookie)
+    parsed_state, parsed_next, parsed_link = _unpack_state(raw_cookie)
+    assert parsed_link is None
     assert parsed_state
     assert parsed_next == "/terminal"
-    assert parsed_origin == "http://localhost:3106"
 
     account = google_oauth.GoogleAccount(
         sub=f"sub-{new_token()[:10]}",
@@ -297,5 +306,6 @@ def test_full_callback_round_trip_issues_a_handoff(client: TestClient, google_on
     )
     assert callback.status_code == 302, callback.text
     location = callback.headers["location"]
-    assert location.startswith("http://localhost:3106/login?handoff=")
+    assert location.startswith(settings.frontend_url.rstrip("/") + "/login?handoff=")
     assert "error=" not in location
+    assert "evil.example" not in location

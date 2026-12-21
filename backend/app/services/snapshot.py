@@ -29,8 +29,9 @@ Nothing here is allowed to look forward: a snapshot is closed to the last
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Iterable
 from dataclasses import dataclass, field
-from typing import Any, Iterable, Literal
+from typing import Any, Literal
 
 from app.services import market
 
@@ -64,7 +65,8 @@ def bars_hash(bars: list[dict[str, Any]]) -> str:
     """A short fingerprint of the series, so two reads can be compared."""
     digest = hashlib.sha1()
     for bar in bars:
-        digest.update(f"{bar['t']}:{bar.get('o')}:{bar.get('h')}:{bar.get('l')}:{bar.get('c')}:{bar.get('v', 0)}".encode())
+        row = f"{bar['t']}:{bar.get('o')}:{bar.get('h')}:{bar.get('l')}:{bar.get('c')}:{bar.get('v', 0)}"
+        digest.update(row.encode())
     return digest.hexdigest()[:16]
 
 
@@ -188,7 +190,10 @@ def data_quality(snap: MarketSnapshot, now: int | None = None) -> dict[str, Any]
     usable = not stale and snap.data_status not in {"OFFLINE", "UNAVAILABLE"}
     reason = None
     if stale:
-        reason = f"the last {snap.timeframe} bar is {age_minutes / minutes:.1f} bars old; the provider is not publishing"
+        reason = (
+            f"the last {snap.timeframe} bar is {age_minutes / minutes:.1f} bars old; "
+            "the provider is not publishing"
+        )
     elif snap.data_status in {"OFFLINE", "UNAVAILABLE"}:
         reason = f"the provider reports {snap.data_status.lower()} for this instrument"
     return {

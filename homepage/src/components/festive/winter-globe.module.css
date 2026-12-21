@@ -1,49 +1,151 @@
-/* The snow globe on the terminal's idle rail. Every colour is a literal so it
-   reads identically on the night desk and on paper; motion stops under
-   reduced-motion and the whole piece disappears when Snow is toggled off
-   (the wrapper carries data-winter-item). */
+/* The snow globe on the terminal's idle rail — cut from ice. Every colour is
+   a token with a light-theme counterpart, so the globe reads cold on the dark
+   rail and on paper alike. Motion stops under reduced-motion and the whole
+   piece disappears when Snow is toggled off (the wrapper carries
+   data-winter-item). */
 
 .globe {
+  --ice-light: #f5ecd6;
+  --ice-mid: #e3c98f;
+  --ice-deep: #8a6a22;
+  --ice-glass: rgba(255, 244, 220, 0.05);
+  --ice-stroke: rgba(227, 201, 143, 0.55);
+  --ice-snow: rgba(244, 236, 216, 0.4);
+  --ice-tree: #5a6470;
+  --ice-tree-top: #8d979e;
+  --ice-snow-cap: rgba(250, 246, 234, 0.92);
+  --ice-shadow: rgba(190, 160, 100, 0.22);
+
   display: block;
   width: 100%;
   height: auto;
   overflow: visible;
+  animation: globeFloat 7.5s ease-in-out infinite alternate;
+  transform-origin: 50% 92%;
+  will-change: transform;
 }
 
-.glow {
-  filter: blur(10px);
-  opacity: 0.75;
+@keyframes globeFloat {
+  0% {
+    transform: translateY(0) rotate(-0.7deg);
+  }
+  100% {
+    transform: translateY(-3.5px) rotate(0.7deg);
+  }
+}
+
+:global(html[data-theme="light"]) .globe {
+  --ice-light: #8a6a22;
+  --ice-mid: #8a6a22;
+  --ice-deep: #6f5418;
+  --ice-glass: rgba(160, 130, 70, 0.06);
+  --ice-stroke: rgba(122, 92, 30, 0.55);
+  --ice-snow: rgba(160, 130, 70, 0.2);
+  --ice-tree: #5a6470;
+  --ice-tree-top: #7d878e;
+  --ice-snow-cap: #ffffff;
+  --ice-shadow: rgba(90, 70, 30, 0.16);
+}
+
+.shadow {
+  fill: var(--ice-shadow);
+  filter: blur(3px);
+}
+
+.glass {
+  fill: var(--ice-glass);
+  stroke: var(--ice-stroke);
+  stroke-width: 1.3;
+}
+
+.glassStroke {
+  stroke: var(--ice-stroke);
+  stroke-width: 1.1;
+  opacity: 0.65;
+}
+
+.snow {
+  fill: var(--ice-snow);
+}
+
+.trees {
+  opacity: 0.92;
+}
+
+.snowCap {
+  fill: var(--ice-snow-cap);
+  opacity: 0.94;
+}
+
+.trunk {
+  fill: var(--ice-tree);
+  opacity: 0.85;
+}
+
+.star {
+  fill: var(--ice-light);
+  animation: globeTwinkle 3.4s ease-in-out infinite alternate;
+  transform-origin: 100px 84px;
 }
 
 .flake {
-  animation: globeFall 7s linear infinite;
+  fill: var(--ice-light);
+  opacity: 0;
+  animation: globeFall 8s linear infinite;
+}
+
+.rim {
+  stroke: var(--ice-light);
+  opacity: 0.55;
+  animation: globeRim 5.6s ease-in-out infinite alternate;
+}
+
+@keyframes globeRim {
+  from {
+    opacity: 0.38;
+  }
+  to {
+    opacity: 0.85;
+  }
+}
+
+.collar {
+  fill: var(--surface-2);
+  stroke: var(--ice-stroke);
+  stroke-width: 1;
+}
+
+.base {
+  fill: var(--surface-2);
+  stroke: var(--ice-stroke);
+  stroke-width: 1;
+}
+
+.baseGlint {
+  fill: var(--ice-mid);
+  opacity: 0.4;
 }
 
 @keyframes globeFall {
   0% {
-    transform: translateY(-14px);
+    transform: translateY(0);
     opacity: 0;
   }
-  12% {
-    opacity: 0.95;
-  }
-  86% {
+  14% {
     opacity: 0.9;
   }
+  84% {
+    opacity: 0.8;
+  }
   100% {
-    transform: translateY(118px);
+    transform: translateY(104px);
     opacity: 0;
   }
-}
-
-.star {
-  animation: globeTwinkle 2.8s ease-in-out infinite alternate;
-  transform-origin: 100px 56px;
 }
 
 @keyframes globeTwinkle {
   from {
-    opacity: 0.72;
+    opacity: 0.7;
     transform: scale(0.92);
   }
   to {
@@ -52,27 +154,15 @@
   }
 }
 
-.rim {
-  animation: globeGlint 6s ease-in-out infinite alternate;
-}
-
-@keyframes globeGlint {
-  from {
-    opacity: 0.5;
-  }
-  to {
-    opacity: 0.95;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
+  .globe,
   .flake,
   .star,
   .rim {
     animation: none;
   }
   .flake {
-    opacity: 0.85;
+    opacity: 0.6;
   }
 }
 

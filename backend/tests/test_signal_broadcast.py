@@ -181,6 +181,75 @@ def empty_signals(client: TestClient):
         db.commit()
 
 
+class _FakeGated:
+    """A gated setup stand-in for the broadcast tests.
+
+    publish_from_scan now refuses to post anything that is not behind the
+    structural gate. These tests are about storage, dedupe, cooldown and the
+    message body — not about the gate itself — so the gate is stubbed to hand
+    back the scan row's own levels, which is what the old tests assumed.
+    """
+
+    found = True
+    tier = "gated"
+    card = {
+        "entry": 47668.97,
+        "stop": 47883.48,
+        "tp1": 47347.20,
+        "tp2": 47025.44,
+        "trigger": "swing",
+        "stop_atr": 2.0,
+    }
+
+
+@pytest.fixture(autouse=True)
+def _gate_always_gated(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.services import desk_broadcast
+
+    monkeypatch.setattr(desk_broadcast, "_gated_setup", lambda symbol, timeframe, side: _FakeGated())
+
+
+@pytest.fixture(autouse=True)
+def _gated(monkeypatch: pytest.MonkeyPatch):
+    """The structural gate is stubbed here.
+
+    These tests are about the broadcast (one post per bar, cooldown, the message
+    text), not about the gate: the gate gets its own test below. The stub returns a
+    gated setup carrying the same levels the scan row claims.
+    """
+    from app.services import desk_broadcast, structural
+
+    def fake(symbol: str, timeframe: str, side: str):
+        row = _scan_row(symbol=symbol, timeframe=timeframe)
+        card = {
+            "direction": side,
+            "order_type": "MARKET",
+            "entry": row["entry"],
+            "stop": row["stop"],
+            "tp1": row["tp1"],
+            "tp2": row["tp2"],
+            "stop_distance": abs(row["entry"] - row["stop"]),
+            "stop_atr": 2.0,
+            "trigger": "breakout",
+            "atr": abs(row["entry"] - row["stop"]) / 2.0,
+            "ema20": row["entry"],
+            "ema50": row["entry"],
+            "swing": row["stop"],
+            "range_high": row["entry"],
+            "range_low": row["stop"],
+            "htf_trend": "down" if side == "SELL" else "up",
+            "stop_capped": False,
+            "trigger_note": "price closed beyond the 20-bar extreme",
+            "tier": structural.TIER_GATED,
+            "tier_label": structural.TIER_LABELS[structural.TIER_GATED],
+            "quality": "high",
+        }
+        return structural.Setup(card, "", float(card["atr"]), structural.TIER_GATED)
+
+    monkeypatch.setattr(desk_broadcast, "_gated_setup", fake)
+    return fake
+
+
 def _scan_row(symbol: str = "BTCUSDT", timeframe: str = "15m", bar: int = 1_700_000_000_000, score: float = 0.75):
     # Above desk_broadcast.MIN_STRENGTH (0.72) on purpose: a row under the desk's own
     # threshold is *meant* to be skipped, and a fixture under it makes every "this
@@ -339,3 +408,30 @@ def test_stop_hit_is_announced(client: TestClient, sent, empty_signals, account)
 
     stop_messages = [text for _chat, text in sent if "stopped out" in text]
     assert stop_messages and "-1.00R" in stop_messages[-1]
+
+
+def test_an_ungated_setup_is_never_announced(client: TestClient, sent, empty_signals, monkeypatch) -> None:
+    """A strategy score alone is not a signal: only the gate may publish."""
+    from app.services import desk_broadcast, structural
+
+    # The gate says: no gated setup on this pair right now.
+    monkeypatch.setattr(desk_broadcast, "_gated_setup", lambda *a, **k: None)
+    with SessionLocal() as db:
+        assert desk_broadcast.publish_from_scan(db, [_scan_row(symbol="BTCUSDT", bar=8_888)]) == []
+
+    # A weaker rung is a plan, not a broadcast either.
+    weak_card = {
+        "direction": "SELL",
+        "entry": 1.0,
+        "stop": 2.0,
+        "tp1": 0.5,
+        "tp2": 0.1,
+        "trigger": "momentum",
+    }
+    monkeypatch.setattr(
+        desk_broadcast,
+        "_gated_setup",
+        lambda *a, **k: structural.Setup(weak_card, "", 0.5, structural.TIER_MOMENTUM),
+    )
+    with SessionLocal() as db:
+        assert desk_broadcast.publish_from_scan(db, [_scan_row(symbol="BTCUSDT", bar=8_889)]) == []

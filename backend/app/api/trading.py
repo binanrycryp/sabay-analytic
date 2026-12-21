@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter
-from sqlalchemy import func, select
+import threading
 
-from app.core.config import limits_for
+from fastapi import APIRouter
+from sqlalchemy import func, or_, select
+
+from app.core.config import limits_for, settings
 from app.core.deps import DB, CurrentUser, OptionalUser
 from app.core.errors import ApiError
 from app.core.plans import require_feature, require_feature_optional
@@ -42,6 +44,15 @@ def _serialize_trade(t: Trade) -> dict:
 def _serialize_signal(s: Signal) -> dict:
     import json
 
+    try:
+        why = json.loads(s.why_json or "{}")
+        if not isinstance(why, dict):
+            why = {}
+    except (TypeError, ValueError):
+        why = {}
+    warnings_raw = why.get("warnings")
+    warnings = [str(item) for item in warnings_raw] if isinstance(warnings_raw, list) else []
+
     return {
         "id": s.id,
         "symbol": s.symbol,
@@ -62,6 +73,18 @@ def _serialize_signal(s: Signal) -> dict:
         #: Provenance. "seed" rows are the demo history the desk shipped with; a chart
         #: must be able to tell them apart from the record the desk actually made.
         "source": s.source,
+        "order_type": s.order_type,
+        "tp2": why.get("tp2"),
+        "exit_policy": why.get("exit_policy"),
+        "tier": why.get("tier"),
+        "tier_label": why.get("tier_label"),
+        "engine": why.get("engine"),
+        "engine_version": why.get("engine_version"),
+        "engine_label": why.get("engine_label"),
+        "strength": why.get("strength"),
+        "grade": why.get("grade"),
+        "trade_ready": why.get("trade_ready"),
+        "warnings": warnings,
     }
 
 
@@ -78,8 +101,14 @@ def list_signals(
     limit: int = 30,
 ):
     require_feature_optional(user, "signals")
-    grading.sweep_signals(db)
+    # Read-only: the background grader owns writes; a GET must not grade.
+    # Scope matches the desk rule: a user sees desk-wide signals plus their own,
+    # never another account's private reads (which also stops cross-account spam).
     stmt = select(Signal)
+    if user is None:
+        stmt = stmt.where(Signal.user_id.is_(None))
+    else:
+        stmt = stmt.where(or_(Signal.user_id == user.id, Signal.user_id.is_(None)))
     if symbol:
         stmt = stmt.where(Signal.symbol == symbol.upper())
     if timeframe:
@@ -90,8 +119,21 @@ def list_signals(
         stmt = stmt.where(Signal.state.in_(("sl", "tp1_sl")))
     elif result == "unfilled":
         stmt = stmt.where(Signal.state.in_(("not_filled", "timed_out", "pending")))
-    rows = db.scalars(stmt.order_by(Signal.opened_at.desc()).limit(max(1, min(limit, 100)))).all()
-    return {"ok": True, "data": {"signals": [_serialize_signal(s) for s in rows], "count": len(rows)}}
+    # How many match the filter, independent of the page size: the page used to show
+    # the number it was handed (100) as "Published · all time".
+    total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
+    live_stmt = stmt.where(or_(Signal.source.is_(None), Signal.source != "seed"))
+    live_total = db.scalar(select(func.count()).select_from(live_stmt.subquery())) or 0
+    rows = db.scalars(stmt.order_by(Signal.opened_at.desc()).limit(max(1, min(limit, 500)))).all()
+    return {
+        "ok": True,
+        "data": {
+            "signals": [_serialize_signal(s) for s in rows],
+            "count": len(rows),
+            "total": total,
+            "live_total": live_total,
+        },
+    }
 
 
 @router.post("/signals/sweep")
@@ -346,9 +388,30 @@ def delete_alert(alert_id: str, user: CurrentUser, db: DB):
 # ── track record (public) ──────────────────────────────────────────────────
 
 
+#: The public record is desk-wide (one result for every viewer) and changes only
+#: when the grader settles a trade. Computing it loads every signal row, so a
+#: short shared cache turns a burst of dashboard loads into one query without
+#: showing a stale record (the grader runs on a 60 s clock anyway).
+_TRACK_TTL_MS = 10_000
+_track_cache: dict[str, tuple[int, dict]] = {}
+_track_lock = threading.Lock()
+
+
 @router.get("/track-record")
 def track_record(db: DB, window: str = "all"):
-    grading.sweep_signals(db)
+    # Read-only: the background grader owns writes; a GET must not grade.
     if window not in ("7d", "30d", "all"):
         raise ApiError("bad_request", "window must be one of 7d, 30d, all")
-    return {"ok": True, "data": grading.track_record(db, window)}
+    if settings.env == "test":
+        return {"ok": True, "data": grading.track_record(db, window)}
+    now = now_ms()
+    cached = _track_cache.get(window)
+    if cached is not None and now - cached[0] < _TRACK_TTL_MS:
+        return {"ok": True, "data": cached[1]}
+    with _track_lock:
+        cached = _track_cache.get(window)
+        if cached is not None and now - cached[0] < _TRACK_TTL_MS:
+            return {"ok": True, "data": cached[1]}
+        data = grading.track_record(db, window)
+        _track_cache[window] = (now, data)
+    return {"ok": True, "data": data}

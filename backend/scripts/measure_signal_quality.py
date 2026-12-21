@@ -63,7 +63,7 @@ class Row:
 
 
 def _context(symbol: str, timeframe: str, cut_ms: int) -> dict[str, Any] | None:
-    bars = market.candles(symbol, timeframe, COUNT, end_ts=cut_ms)
+    bars = market.candles(symbol, timeframe, COUNT, end_ts=cut_ms, allow_tape=False)
     if not bars:
         return None
     closed = [bar for bar in bars if int(bar["t"]) < cut_ms]
@@ -132,6 +132,7 @@ def _collect() -> list[Row]:
                     id="probe",
                     symbol=symbol,
                     timeframe=timeframe,
+                    kind="TRADE_NOW",
                     direction=top["side"],
                     entry=float(top["entry"]),
                     stop=float(top["stop_loss"]),
@@ -140,7 +141,21 @@ def _collect() -> list[Row]:
                     state="pending",
                     filled=False,
                 )
-                grade = grading.grade_signal(signal, at_ms=int(ctx["bars"][-1]["t"]) + 24 * 3600 * 1000)
+                cut = int(ctx["bars"][-1]["t"])
+                horizon = grading.horizon_ms(timeframe)
+                forward = market.candles(
+                    symbol,
+                    timeframe,
+                    max(40, grading.HORIZON_BARS + 10),
+                    end_ts=cut + horizon,
+                    allow_tape=False,
+                )
+                grade = grading.grade_signal(
+                    signal,
+                    at_ms=cut + horizon,
+                    forward_bars=[bar for bar in forward if int(bar["t"]) > cut],
+                    order_type="MARKET",
+                )
                 regime = str(getattr(outcome.regime, "regime", "-"))
                 aligned = (regime == "TRENDING_UP" and top["side"] == "BUY") or (
                     regime == "TRENDING_DOWN" and top["side"] == "SELL"

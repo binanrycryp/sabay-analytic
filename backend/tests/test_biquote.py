@@ -42,20 +42,25 @@ def _tick(**overrides: Any) -> dict[str, Any]:
 
 @pytest.fixture(autouse=True)
 def _clean_state() -> None:
-    """Each test starts from an empty adapter."""
+    """Each test starts from an empty adapter (every configured instrument)."""
     with biquote._S.lock:
-        biquote._S.tick = None
-        biquote._S.ticks.clear()
-        biquote._S.bars.clear()
-        biquote._S.ticks_total = 0
-        biquote._S.ticks_rejected = 0
-        biquote._S.ticks_duplicate = 0
-        biquote._S.ticks_out_of_order = 0
-        biquote._S.candles_total = 0
-        biquote._S.candles_rejected = 0
+        for state in biquote._SYMBOLS.values():
+            state.tick = None
+            state.ticks.clear()
+            state.bars.clear()
+            state.ticks_total = 0
+            state.ticks_rejected = 0
+            state.ticks_duplicate = 0
+            state.ticks_out_of_order = 0
+            state.candles_total = 0
+            state.candles_rejected = 0
+            state.last_candle_at = None
+            state.last_candle_interval = None
+            state.rest_market_state = ""
+            state.rest_market_at = 0
         biquote._S.connection = "DISCONNECTED"
-        biquote._S.rest_market_state = ""
-        biquote._S.rest_market_at = 0
+        biquote._S.subscribed = False
+        biquote._S.last_error = None
     yield
 
 
@@ -88,7 +93,7 @@ class TestTickValidation:
     @pytest.mark.parametrize(
         "overrides",
         [
-            {"symbol": "EURUSD"},  # wrong instrument
+            {"symbol": "AUDUSD"},  # instrument the adapter is not configured for
             {"bid": 0},  # no bid
             {"ask": 0},
             {"bid": None},
@@ -357,17 +362,24 @@ class TestSnapshot:
 
 # ------------------------------------------------------- feed integration
 class TestFeedIntegration:
-    def test_xauusd_is_routed_to_biquote(self) -> None:
+    def test_gold_and_fx_are_routed_to_biquote(self) -> None:
         assert feed.FEED["XAUUSD"].provider == "biquote"
+        assert feed.FEED["EURUSD"].provider == "biquote"
+        assert feed.FEED["GBPUSD"].provider == "biquote"
         assert feed.FEED["BTCUSDT"].provider == "binance"
-        assert feed.FEED["EURUSD"].provider == "yahoo"
+        assert feed.FEED["NAS100"].provider == "yahoo"
 
     def test_fallback_is_labelled_not_merged(self) -> None:
-        alt = feed._fallback_info(feed.FEED["XAUUSD"])
-        assert alt is not None
-        assert alt.provider == "yahoo"
-        assert alt.ticker == "GC=F"
-        assert "delay" in alt.note.lower()
+        gold = feed._fallback_info(feed.FEED["XAUUSD"])
+        assert gold is not None
+        assert gold.provider == "yahoo"
+        assert gold.ticker == "GC=F"
+        assert "delay" in gold.note.lower()
+        for symbol, yahoo_ticker in (("EURUSD", "EURUSD=X"), ("GBPUSD", "GBPUSD=X")):
+            alt = feed._fallback_info(feed.FEED[symbol])
+            assert alt is not None
+            assert alt.provider == "yahoo"
+            assert alt.ticker == yahoo_ticker
 
     def test_chart_bars_carry_provider_and_status(self, monkeypatch: pytest.MonkeyPatch) -> None:
         start = int(time.time() // 60 * 60) - 600
@@ -392,7 +404,7 @@ class TestFeedIntegration:
         monkeypatch.setattr(
             biquote,
             "bars",
-            lambda tf, count=300: {
+            lambda tf, count=300, symbol=None: {
                 "candles": candles,
                 "forming": forming,
                 "provider": "biquote",
@@ -413,8 +425,8 @@ class TestFeedIntegration:
         assert feed.candles("XAUUSD", "1m", 30) is not None
 
     def test_feed_falls_back_with_label_when_adapter_is_empty(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(biquote, "bars", lambda tf, count=300: None)
-        monkeypatch.setattr(biquote, "quote", lambda: None)
+        monkeypatch.setattr(biquote, "bars", lambda tf, count=300, symbol=None: None)
+        monkeypatch.setattr(biquote, "quote", lambda symbol=None: None)
         # No yahoo network call: the desk must simply report nothing rather than
         # inventing bars for this symbol.
         monkeypatch.setattr(feed, "_cached_chart", lambda info, tf, count: None)
@@ -445,7 +457,7 @@ class TestFeedIntegration:
         monkeypatch.setattr(
             biquote,
             "bars",
-            lambda tf, count=300: {
+            lambda tf, count=300, symbol=None: {
                 "candles": daily,
                 "forming": None,
                 "provider": "biquote",
@@ -465,6 +477,96 @@ class TestFeedIntegration:
         for bar in weekly["candles"]:
             assert bar["h"] >= max(bar["o"], bar["c"])
             assert bar["l"] <= min(bar["o"], bar["c"])
+
+
+# ------------------------------------------------------------ multi-symbol
+class TestMultiSymbol:
+    def _fx_tick(self, symbol: str, mid: float = 1.0667, ts: str = "2026-12-08T12:00:00Z") -> dict[str, Any]:
+        tick = biquote._normalise_tick(
+            _tick(
+                symbol=symbol,
+                bid=mid - 0.00005,
+                ask=mid + 0.00005,
+                mid=mid,
+                spread=0.0001,
+                source="ScoreCM.com",
+                exchange="FOREX",
+                timestamp=ts,
+                marketState="open",
+                dayDiffPercent=-0.55,
+                description="Euro vs US Dollar",
+            )
+        )
+        assert tick is not None
+        return tick
+
+    def test_forex_symbols_are_validated(self) -> None:
+        assert biquote._normalise_tick(_tick(symbol="EURUSD")) is not None
+        assert biquote._normalise_tick(_tick(symbol="GBPUSD")) is not None
+        assert biquote._normalise_tick(_tick(symbol="USDJPY")) is None
+
+    def test_states_are_isolated_per_symbol(self) -> None:
+        gold = biquote._normalise_tick(_tick())
+        eur = self._fx_tick("EURUSD", mid=1.0667)
+        gbp = self._fx_tick("GBPUSD", mid=1.2771)
+        assert gold is not None
+        assert biquote._ingest_tick(gold) is True
+        assert biquote._ingest_tick(eur) is True
+        assert biquote._ingest_tick(gbp) is True
+
+        quote_eur = biquote.quote("EURUSD")
+        assert quote_eur is not None
+        assert quote_eur["ticker"] == "EURUSD"
+        assert quote_eur["price"] == pytest.approx(1.0667)
+        assert quote_eur["bid"] == pytest.approx(1.06665)
+        assert biquote.quote("XAUUSD")["price"] == pytest.approx(2400.20)
+        assert biquote.quote("GBPUSD")["price"] == pytest.approx(1.2771)
+
+        # Each instrument owns its own forming bar; gold never leaks into FX.
+        assert biquote._state("EURUSD").bars["1m"].forming["symbol"] == "EURUSD"
+        assert biquote._state("EURUSD").bars["1m"].forming["c"] == pytest.approx(1.0667)
+        assert biquote._state("XAUUSD").bars["1m"].forming["symbol"] == "XAUUSD"
+        assert biquote._state("XAUUSD").ticks_total == 1
+        assert biquote._state("EURUSD").ticks_total == 1
+
+    def test_duplicates_are_tracked_per_symbol(self) -> None:
+        eur = self._fx_tick("EURUSD")
+        assert biquote._ingest_tick(eur) is True
+        assert biquote._ingest_tick(dict(eur)) is False
+        assert biquote.quote("EURUSD") is not None
+        # A duplicate EURUSD tick does not mark the XAUUSD tick as duplicate.
+        assert biquote._normalise_tick(_tick(timestamp="2026-12-08T12:00:01Z")) is not None
+        assert biquote._ingest_tick(biquote._normalise_tick(_tick(timestamp="2026-12-08T12:00:01Z"))) is True
+        assert biquote._state("XAUUSD").ticks_duplicate == 0
+        assert biquote._state("EURUSD").ticks_duplicate == 1
+
+    def test_snapshot_reports_every_symbol(self) -> None:
+        assert biquote._ingest_tick(self._fx_tick("EURUSD", mid=1.0667)) is True
+        snap = biquote.snapshot("EURUSD")
+        assert snap["symbol"] == "EURUSD"
+        assert snap["mid"] == pytest.approx(1.0667)
+        assert snap["symbols_configured"] == list(biquote.SYMBOLS)
+        assert set(snap["symbols"]) >= {"XAUUSD", "EURUSD", "GBPUSD"}
+        assert snap["symbols"]["EURUSD"]["mid"] == pytest.approx(1.0667)
+        assert snap["symbols"]["XAUUSD"]["mid"] is None
+        # Default snapshot still describes the primary instrument.
+        assert biquote.snapshot()["symbol"] == biquote.SYMBOL
+
+    def test_candle_event_routes_to_its_symbol(self) -> None:
+        assert biquote._ingest_candle(
+            {
+                "symbol": "EURUSD",
+                "interval": "1m",
+                "openTime": "2026-12-08T12:00:00Z",
+                "open": 1.0665,
+                "high": 1.0670,
+                "low": 1.0662,
+                "close": 1.0668,
+                "tickVolume": 12,
+            }
+        )
+        assert biquote._state("EURUSD").bars["1m"].closed[0]["symbol"] == "EURUSD"
+        assert "1m" not in biquote._state("XAUUSD").bars
 
 
 # ------------------------------------------------------- worker lifecycle
@@ -543,7 +645,8 @@ class TestWorkerLifecycle:
         methods = [name for name, _ in sends]
         assert methods.count("Subscribe") == 1
         assert methods.count("SubscribeCandles") == len(biquote.TIMEFRAMES)
-        assert sends[0][1] == [["XAUUSD"]]
+        assert sends[0][1] == [list(biquote.SYMBOLS)]
+        assert "XAUUSD" in biquote.SYMBOLS and "EURUSD" in biquote.SYMBOLS and "GBPUSD" in biquote.SYMBOLS
         assert biquote._S.subscribed is True
 
     def test_disconnect_resets_subscription_state(self) -> None:

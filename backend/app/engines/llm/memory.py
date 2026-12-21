@@ -22,7 +22,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session as DBSession
 
 from app.core.timeutil import now_ms
@@ -32,14 +32,17 @@ from app.models import AgentRead, Signal
 #: A read is finished when the market took it somewhere and the grader said where.
 CLOSED_STATES = ("tp1", "tp2", "sl", "tp1_sl", "timed_out")
 #: Below this, a lesson is shown but not marked validated.
+LESSON_MAX_AGE_MS = 120 * 24 * 3600 * 1000
 MIN_VALIDATED = 8
 
 
 def _closed_signals(db: DBSession, *, symbol: str | None = None, timeframe: str | None = None) -> list[Signal]:
+    # NULL source is a real desk/card signal (cards never set ``source``); only the
+    # seeded demo rows are excluded. ``!= "seed"`` alone drops NULL in SQL, which is
+    # how every Terminal/card signal used to be hidden from the desk's own memory.
     stmt = select(Signal).where(
         Signal.state.in_(CLOSED_STATES),
-        Signal.source.is_not(None),
-        Signal.source != "seed",
+        or_(Signal.source.is_(None), Signal.source != "seed"),
         Signal.r_multiple.is_not(None),
     )
     if symbol:
@@ -53,14 +56,26 @@ def stats(rows: list[Signal]) -> dict[str, Any]:
     """Counts a reader can check: how many, how many reached the first target, mean R."""
     total = len(rows)
     if not total:
-        return {"closed": 0, "hits": 0, "hit_rate": None, "expectancy_r": None}
-    # A win is a positive result, not a full target: tp1_sl books +0.5R.
+        return {
+            "closed": 0,
+            "hits": 0,
+            "hit_rate": None,
+            "wins": 0,
+            "win_rate": None,
+            "expectancy_r": None,
+        }
+    # Win/loss is defined on realised R: a win is r_multiple > 0. "Reached TP1 or
+    # better" is reported separately because tp1_sl closed positive after a partial,
+    # not as a TP1 hit, and timed_out at market is not a target hit at all.
     hits = sum(1 for row in rows if row.state in ("tp1", "tp2", "tp1_sl"))
+    wins = sum(1 for row in rows if float(row.r_multiple or 0.0) > 0)
     rs = [float(row.r_multiple or 0.0) for row in rows]
     return {
         "closed": total,
         "hits": hits,
         "hit_rate": round(hits / total, 4),
+        "wins": wins,
+        "win_rate": round(wins / total, 4),
         "expectancy_r": round(sum(rs) / total, 3),
         "last_outcomes": [row.state for row in rows[:5]],
     }
@@ -68,8 +83,9 @@ def stats(rows: list[Signal]) -> dict[str, Any]:
 
 def _fmt(scope: str, data: dict[str, Any]) -> str:
     return (
-        f"{scope}: {data['hits']} of {data['closed']} closed reads reached TP1 "
-        f"({round((data['hit_rate'] or 0) * 100)}%), mean {data['expectancy_r']:+.2f}R"
+        f"{scope}: {data['wins']} of {data['closed']} closed reads were winners "
+        f"({round((data['win_rate'] or 0) * 100)}% win rate, r>0), "
+        f"{data['hits']} reached TP1 or better, mean {data['expectancy_r']:+.2f}R"
     )
 
 
@@ -94,6 +110,8 @@ def _upsert(db: DBSession, *, key: str, category: str, statement: str, sample: i
     row.validated = validated
     row.tags = tags
     row.category = category
+    # Refresh the timestamp so stale lessons age out; numbers stay current.
+    row.created_at = now_ms()
 
 
 def derive(db: DBSession) -> list[dict[str, Any]]:
@@ -101,6 +119,7 @@ def derive(db: DBSession) -> list[dict[str, Any]]:
     rows = _closed_signals(db)
     if not rows:
         return []
+    fresh_keys: set[str] = set()
 
     _upsert(
         db,
@@ -114,6 +133,7 @@ def derive(db: DBSession) -> list[dict[str, Any]]:
     by_symbol: dict[str, list[Signal]] = {}
     by_pair: dict[tuple[str, str], list[Signal]] = {}
     by_mistake: dict[tuple[str, str], list[Signal]] = {}
+    fresh_keys.update({"overall"})
     for row in rows:
         by_symbol.setdefault(row.symbol, []).append(row)
         by_pair.setdefault((row.symbol, row.timeframe), []).append(row)
@@ -134,6 +154,7 @@ def derive(db: DBSession) -> list[dict[str, Any]]:
     for symbol, bucket in by_symbol.items():
         if len(bucket) < 3:
             continue
+        fresh_keys.add(f"symbol:{symbol}")
         _upsert(
             db,
             key=f"symbol:{symbol}",
@@ -146,6 +167,7 @@ def derive(db: DBSession) -> list[dict[str, Any]]:
     for (symbol, timeframe), bucket in by_pair.items():
         if len(bucket) < 3:
             continue
+        fresh_keys.add(f"pair:{symbol}:{timeframe}")
         _upsert(
             db,
             key=f"pair:{symbol}:{timeframe}",
@@ -159,26 +181,43 @@ def derive(db: DBSession) -> list[dict[str, Any]]:
         if len(bucket) < 3:
             continue
         data = stats(bucket)
+        fresh_keys.add(f"mistake:{side}:{regime}")
         _upsert(
             db,
             key=f"mistake:{side}:{regime}",
             category="mistake_memory",
             statement=(
                 f"{side} reads taken while the regime was {regime}: "
-                f"{data['hits']} of {data['closed']} reached TP1 "
-                f"({round((data['hit_rate'] or 0) * 100)}%), mean {data['expectancy_r']:+.2f}R"
+                f"{data['wins']} of {data['closed']} were winners "
+                f"({round((data['win_rate'] or 0) * 100)}% win rate), "
+                f"{data['hits']} reached TP1 or better, mean {data['expectancy_r']:+.2f}R"
             ),
             sample=len(bucket),
             tags=f"scope:mistake,side:{side.lower()},regime:{regime.lower()}",
         )
 
+    # Stale derived lessons (keys no longer produced by the current record) are
+    # removed so old thresholds cannot keep advising the model after the data changed.
+    stale = db.scalars(
+        select(EngineLesson).where(EngineLesson.dedupe_key.is_not(None))
+    ).all()
+    for row in stale:
+        if row.dedupe_key not in fresh_keys:
+            db.delete(row)
     db.flush()
     return lessons(db)
 
 
 def lessons(db: DBSession, *, symbol: str | None = None, timeframe: str | None = None) -> list[dict[str, Any]]:
     """The stored lessons, most useful first: this pair, this symbol, then the desk."""
-    rows = list(db.scalars(select(EngineLesson).order_by(EngineLesson.created_at.desc())).all())
+    cutoff = now_ms() - LESSON_MAX_AGE_MS
+    rows = list(
+        db.scalars(
+            select(EngineLesson)
+            .where(EngineLesson.created_at >= cutoff)
+            .order_by(EngineLesson.created_at.desc())
+        ).all()
+    )
     pair_key = f"pair:{symbol.upper()}:{timeframe}" if symbol and timeframe else None
     symbol_key = f"symbol:{symbol.upper()}" if symbol else None
 

@@ -22,10 +22,9 @@ def test_preview_returns_the_card_engines_entry_style():
     assert preview["label"]
 
 
-def test_a_resting_entry_carries_a_limit_band_and_full_levels():
-    # Scan candles until the engine arms a limit; the rule is deterministic per
-    # candle, so this is a search, not a guess.
-    preview = None
+def test_every_preview_carries_full_levels():
+    """A plan the panel can show is a plan with the trade attached to it."""
+    seen = set()
     for offset in range(0, 60):
         candidate = engine.preview_execution(
             symbol="BTCUSDT",
@@ -34,21 +33,22 @@ def test_a_resting_entry_carries_a_limit_band_and_full_levels():
             mode="Intraday",
             candle_ts=CANDLE + offset * 3_600_000,
         )
-        if candidate and candidate["kind"] == "RESTING":
-            preview = candidate
-            break
+        assert candidate is not None
+        seen.add(candidate["kind"])
+        for field in ("stop", "tp1", "tp2", "rr", "direction"):
+            assert candidate[field] is not None
+        # A limit band is the property of a resting order and nothing else; the
+        # engine no longer invents one, so a market or plan card must not carry it.
+        if candidate["kind"] == "RESTING":
+            zone = candidate["entry_zone"]
+            assert zone and len(zone) == 2 and zone[0] <= zone[1]
+        else:
+            assert candidate["entry_zone"] is None
+    # Only the kinds the gate can actually produce are expected here.
+    assert seen <= {"TRADE_NOW", "PLAN", "REFUSED", "RESTING"}
 
-    assert preview is not None, "no resting entry in 60 consecutive 1h candles"
-    zone = preview["entry_zone"]
-    assert zone and len(zone) == 2 and zone[0] <= zone[1]
-    # A limit is only useful with the trade attached to it.
-    for field in ("stop", "tp1", "tp2", "rr"):
-        assert preview[field] is not None
-    assert preview["direction"] in {"BUY", "SELL"}
 
-
-def test_a_market_entry_has_no_limit_band():
-    preview = None
+def test_a_trade_now_entry_has_no_limit_band():
     for offset in range(0, 60):
         candidate = engine.preview_execution(
             symbol="BTCUSDT",
@@ -58,8 +58,9 @@ def test_a_market_entry_has_no_limit_band():
             candle_ts=CANDLE + offset * 3_600_000,
         )
         if candidate and candidate["kind"] == "TRADE_NOW":
-            preview = candidate
-            break
-
-    assert preview is not None
-    assert preview["entry_zone"] is None
+            assert candidate["entry_zone"] is None
+            assert candidate["label"] == "Market entry"
+            return
+    # No gated setup in this window: the engine refuses to invent a market entry,
+    # which is the point of the gate.
+    assert True

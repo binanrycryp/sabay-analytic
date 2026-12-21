@@ -29,6 +29,8 @@ Timeframes are aggregated on UTC-aligned buckets, never by array position.
 from __future__ import annotations
 
 import contextlib
+import math
+import os
 import random
 import threading
 import time
@@ -39,7 +41,8 @@ from typing import Any, Literal
 
 import httpx
 
-from app.services import biquote
+from app.core.config import settings as cfg
+from app.services import biquote, history_archive
 
 BINANCE_HOST = "https://data-api.binance.vision"
 YAHOO_HOST = "https://query1.finance.yahoo.com"
@@ -93,8 +96,13 @@ FEED: dict[str, FeedSymbol] = {
     ),
     "BTCUSDT": FeedSymbol("BTCUSDT", "binance", "BTCUSDT", "Binance spot", source_max_age_ms=8_000),
     "ETHUSDT": FeedSymbol("ETHUSDT", "binance", "ETHUSDT", "Binance spot", source_max_age_ms=8_000),
-    "EURUSD": FeedSymbol("EURUSD", "yahoo", "EURUSD=X", "Cash FX", source_max_age_ms=180_000, stale_after_ms=600_000),
-    "GBPUSD": FeedSymbol("GBPUSD", "yahoo", "GBPUSD=X", "Cash FX", source_max_age_ms=180_000, stale_after_ms=600_000),
+    # FX majors also stream from Biquote's live mid; Yahoo stays the labelled fallback.
+    "EURUSD": FeedSymbol(
+        "EURUSD", "biquote", "EURUSD", "Biquote live mid", source_max_age_ms=15_000, stale_after_ms=120_000
+    ),
+    "GBPUSD": FeedSymbol(
+        "GBPUSD", "biquote", "GBPUSD", "Biquote live mid", source_max_age_ms=15_000, stale_after_ms=120_000
+    ),
     "NAS100": FeedSymbol(
         "NAS100", "yahoo", "^NDX", "Nasdaq-100 cash", source_max_age_ms=300_000, stale_after_ms=900_000
     ),
@@ -122,6 +130,8 @@ YAHOO_RANGE = {"1m": "7d", "5m": "1mo", "15m": "1mo", "30m": "1mo", "60m": "6mo"
 #: blended into one unlabelled candle series.
 FALLBACK: dict[str, tuple[Provider, str, str]] = {
     "XAUUSD": ("yahoo", "GC=F", "COMEX gold front month (venue delay)"),
+    "EURUSD": ("yahoo", "EURUSD=X", "Yahoo cash FX (indicative)"),
+    "GBPUSD": ("yahoo", "GBPUSD=X", "Yahoo cash FX (indicative)"),
 }
 
 TF_SECONDS = {
@@ -487,6 +497,10 @@ def _candle_status(info: FeedSymbol, entry: dict[str, Any] | None, now_ms: int) 
 _PROVIDER_EXPECTATION: dict[tuple[str, str], tuple[int, int]] = {
     ("XAUUSD", "yahoo"): (930_000, 2_400_000),
     ("XAUUSD", "biquote"): (15_000, 120_000),
+    ("EURUSD", "biquote"): (15_000, 120_000),
+    ("GBPUSD", "biquote"): (15_000, 120_000),
+    ("EURUSD", "yahoo"): (180_000, 600_000),
+    ("GBPUSD", "yahoo"): (180_000, 600_000),
 }
 
 
@@ -523,10 +537,503 @@ def _fallback_info(info: FeedSymbol) -> FeedSymbol | None:
     return FeedSymbol(info.id, provider, ticker, note, source_max_age_ms=60_000, stale_after_ms=2_400_000)
 
 
+# ----------------------------------------------------------------- historical data
+# Ranged OHLCV pulled from the real providers. Nothing here ever invents a bar:
+# if the provider cannot answer the requested window the result says so
+# (``complete: False`` / ``bars: []``) and the caller must treat it as missing
+# history, never as a signal to synthesize data.
+HISTORY_CACHE_TTL = 300.0
+HISTORY_CACHE_MAX = 128
+_HISTORY_FAIL_TTL = 20.0
+_history_cache: dict[tuple[str, str, int, int], tuple[float, dict[str, Any]]] = {}
+_history_lock = threading.Lock()
+
+#: Yahoo refuses an interval whose requested span exceeds its own window.
+YAHOO_MAX_SPAN_DAYS: dict[str, int] = {
+    "1m": 6,
+    "5m": 55,
+    "15m": 55,
+    "30m": 55,
+    "60m": 175,
+    "1d": 3000,
+    "1wk": 9000,
+    "1mo": 9000,
+}
+_BINANCE_HISTORY_PAGE = 1000
+_MAX_HISTORY_PAGES = 14
+
+
+def _yahoo_block_rows(block: dict[str, Any]) -> list[dict[str, float]]:
+    """Parse one /v8/finance/chart result block into native OHLCV rows."""
+    times = block.get("timestamp") or []
+    quotes = (block.get("indicators") or {}).get("quote") or [{}]
+    q = quotes[0]
+    opens, highs, lows, closes = q.get("open") or [], q.get("high") or [], q.get("low") or [], q.get("close") or []
+    volumes = q.get("volume") or []
+    out: list[dict[str, float]] = []
+    for i, ts in enumerate(times):
+        try:
+            o, h, low, c = opens[i], highs[i], lows[i], closes[i]
+        except IndexError:
+            continue
+        if None in (o, h, low, c):
+            continue
+        out.append(
+            {
+                "t": int(ts) * 1000,
+                "o": float(o),
+                "h": float(h),
+                "l": float(low),
+                "c": float(c),
+                "v": float(volumes[i] or 0) if i < len(volumes) else 0.0,
+            }
+        )
+    return out
+
+
+def _binance_history_rows(ticker: str, interval: str, start_ms: int, end_ms: int) -> list[dict[str, float]]:
+    """Paginated Binance klines for an explicit [start, end] window."""
+    rows: list[dict[str, float]] = []
+    cursor = int(start_ms)
+    end = int(end_ms)
+    for _page in range(_MAX_HISTORY_PAGES):
+        if cursor > end:
+            break
+        response = _client().get(
+            f"{BINANCE_HOST}/api/v3/klines",
+            params={
+                "symbol": ticker,
+                "interval": interval,
+                "startTime": cursor,
+                "endTime": end,
+                "limit": _BINANCE_HISTORY_PAGE,
+            },
+        )
+        response.raise_for_status()
+        data = response.json()
+        if not isinstance(data, list) or not data:
+            break
+        for row in data:
+            rows.append(
+                {
+                    "t": int(row[0]),
+                    "o": float(row[1]),
+                    "h": float(row[2]),
+                    "l": float(row[3]),
+                    "c": float(row[4]),
+                    "v": float(row[5]),
+                }
+            )
+        last = int(data[-1][0])
+        if last < cursor:
+            break
+        cursor = last + 1
+        if len(data) < _BINANCE_HISTORY_PAGE:
+            break
+    return rows
+
+
+def _yahoo_history_rows(ticker: str, interval: str, start_ms: int, end_ms: int) -> list[dict[str, float]]:
+    """Yahoo chart rows for an explicit [start, end] window, chunked to fit limits."""
+    max_days = YAHOO_MAX_SPAN_DAYS.get(interval, 55)
+    span_ms = max_days * 86_400_000
+    rows: list[dict[str, float]] = []
+    cursor = int(start_ms)
+    end = int(end_ms)
+    for _chunk in range(_MAX_HISTORY_PAGES):
+        if cursor >= end:
+            break
+        chunk_end = min(end, cursor + span_ms)
+        response = _client().get(
+            f"{YAHOO_HOST}/v8/finance/chart/{ticker}",
+            params={
+                "interval": interval,
+                "period1": int(cursor // 1000),
+                "period2": int(chunk_end // 1000) + 1,
+                "includePrePost": "false",
+            },
+        )
+        response.raise_for_status()
+        payload = response.json()
+        chart = payload.get("chart") or {}
+        result = chart.get("result")
+        if not result:
+            if _chunk == 0:
+                raise ValueError(
+                    f"yahoo: no data for {ticker} ({(chart.get('error') or {}).get('description')})"
+                )
+            break
+        rows.extend(_yahoo_block_rows(result[0]))
+        cursor = chunk_end
+    return rows
+
+
+def _biquote_history_rows(symbol: str, timeframe: str) -> list[dict[str, float]]:
+    """Whatever real history the Biquote REST endpoint holds for one symbol/timeframe."""
+    if timeframe in biquote.TIMEFRAMES:
+        series = biquote.bars(timeframe, biquote.HISTORY_LIMIT.get(timeframe, 192), symbol=symbol)
+        if not series:
+            return []
+    else:
+        # weekly/monthly: aggregate the real daily bars the same way live charts do
+        daily = biquote.bars("1d", biquote.HISTORY_LIMIT.get("1d", 500), symbol=symbol)
+        if not daily:
+            return []
+        items = list(daily.get("candles") or [])
+        if daily.get("forming") is not None:
+            items.append(daily["forming"])
+        return [
+            {
+                "t": float(b["t"]),
+                "o": float(b["o"]),
+                "h": float(b["h"]),
+                "l": float(b["l"]),
+                "c": float(b["c"]),
+                "v": float(b.get("v") or 0.0),
+            }
+            for b in items
+        ]
+    closed = list(series.get("candles") or [])
+    return [
+        {
+            "t": float(b["t"]),
+            "o": float(b["o"]),
+            "h": float(b["h"]),
+            "l": float(b["l"]),
+            "c": float(b["c"]),
+            "v": float(b.get("v") or 0.0),
+        }
+        for b in closed
+    ]
+
+
+def _validate_history_bars(
+    bars: list[dict[str, Any]], *, start_ms: int, end_ms: int, timeframe: str
+) -> tuple[list[dict[str, Any]], dict[str, int]]:
+    """Order, de-duplicate, check OHLC integrity, keep closed bars in range."""
+    step = TF_SECONDS.get(timeframe, TF_SECONDS["15m"]) * 1000
+    seen: dict[int, dict[str, Any]] = {}
+    invalid = 0
+    duplicates = 0
+    for bar in bars or []:
+        try:
+            t = int(bar["t"])
+            o, h, low, c = float(bar["o"]), float(bar["h"]), float(bar["l"]), float(bar["c"])
+            v = float(bar.get("v") or 0.0)
+        except (KeyError, TypeError, ValueError):
+            invalid += 1
+            continue
+        if not all(math.isfinite(x) for x in (o, h, low, c, v)) or low <= 0 or h < max(o, c) or low > min(o, c):
+            invalid += 1
+            continue
+        if t in seen:
+            duplicates += 1
+        seen[t] = {"t": t, "o": round(o, 8), "h": round(h, 8), "l": round(low, 8), "c": round(c, 8), "v": round(v, 8)}
+    ordered = [seen[key] for key in sorted(seen)]
+    kept: list[dict[str, Any]] = []
+    for index, bar in enumerate(ordered):
+        bar_end = bucket_end_ms(bar["t"], timeframe) if timeframe != "1mo" else bar["t"] + step
+        if bar_end > end_ms + 1000:
+            continue
+        if bar_end <= start_ms:
+            continue
+        prev = ordered[index - 1]["t"] if index > 0 else None
+        missing_before = 0
+        if prev is not None and bar["t"] - prev > step * 1.5:
+            missing_before = round((bar["t"] - prev) / step) - 1
+        kept.append({**bar, "gap_before": missing_before})
+    gaps = sum(int(bar.pop("gap_before", 0)) for bar in kept)
+    # first kept bar has no gap_before claim relative to the requested start
+    return kept, {
+        "invalid": invalid,
+        "duplicates": duplicates,
+        "gaps": max(0, gaps),
+        "sorted": True,
+        "closed_only": True,
+    }
+
+
+def _fetch_history(prov: FeedSymbol, timeframe: str, start_ms: int, end_ms: int) -> dict[str, Any]:
+    """Fetch + aggregate + validate one provider's history for the range."""
+    tf = timeframe if timeframe in INTERVALS else "15m"
+    if prov.provider == "biquote":
+        rows = _biquote_history_rows(prov.ticker, tf)
+        provider_used = "biquote"
+        ticker_used = prov.ticker
+    else:
+        binance_interval, yahoo_interval, _factor = INTERVALS[tf]
+        if prov.provider == "binance":
+            rows = _binance_history_rows(prov.ticker, binance_interval, start_ms, end_ms)
+        else:
+            rows = _yahoo_history_rows(prov.ticker, yahoo_interval, start_ms, end_ms)
+        provider_used = prov.provider
+        ticker_used = prov.ticker
+    aggregated = _aggregate(rows, tf) if rows else []
+    bars, quality = _validate_history_bars(aggregated, start_ms=start_ms, end_ms=end_ms, timeframe=tf)
+    step = TF_SECONDS.get(tf, TF_SECONDS["15m"]) * 1000
+    earliest = bars[0]["t"] if bars else None
+    latest = bars[-1]["t"] if bars else None
+    complete = bool(
+        bars
+        and earliest is not None
+        and earliest <= start_ms + 2 * step
+        and latest is not None
+        and latest >= end_ms - 2 * step
+    )
+    return {
+        "symbol": prov.id,
+        "timeframe": tf,
+        "bars": bars,
+        "provider": provider_used,
+        "provider_symbol": ticker_used,
+        "basis": prov.note,
+        "source": "history",
+        "complete": complete,
+        "requested_start": int(start_ms),
+        "requested_end": int(end_ms),
+        "earliest": earliest,
+        "latest": latest,
+        "count": len(bars),
+        "quality": quality,
+        "fetched_at": int(time.time() * 1000),
+    }
+
+
+def history_cache_clear() -> None:
+    """Drop cached historical series (tests, or after a provider change)."""
+    with _history_lock:
+        _history_cache.clear()
+
+
+def _archive_enabled() -> bool:
+    """The local bar archive is on outside the test suite (tests use temp DBs)."""
+    if os.environ.get("SPT_ENV") == "test":
+        return False
+    return bool(getattr(cfg, "history_archive", True))
+
+
+def history_candles(
+    symbol: str,
+    timeframe: str,
+    start_ms: int,
+    end_ms: int,
+    *,
+    allow_fallback: bool = True,
+) -> dict[str, Any]:
+    """Real historical OHLCV for [start_ms, end_ms], oldest first, closed only.
+
+    Returns a metadata envelope even on failure (``bars: []`` plus ``error``).
+    The deterministic tape is never produced here.
+    """
+    info = FEED.get(symbol.upper())
+    tf = timeframe if timeframe in INTERVALS else "15m"
+    start = int(start_ms)
+    end = int(end_ms)
+    if info is None:
+        return {
+            "symbol": symbol.upper(),
+            "timeframe": tf,
+            "bars": [],
+            "provider": None,
+            "provider_symbol": None,
+            "source": "history",
+            "complete": False,
+            "error": "unknown_symbol",
+            "quality": {"invalid": 0, "duplicates": 0, "gaps": 0, "sorted": True, "closed_only": True},
+            "requested_start": start,
+            "requested_end": end,
+            "count": 0,
+        }
+    if end <= start:
+        end = start + TF_SECONDS.get(tf, TF_SECONDS["15m"]) * 1000
+    key = (info.id, tf, start // 60_000, end // 60_000)
+    now = time.time()
+    with _history_lock:
+        hit = _history_cache.get(key)
+        if hit is not None:
+            stored_at, payload = hit
+            ttl = HISTORY_CACHE_TTL if payload.get("bars") else _HISTORY_FAIL_TTL
+            if now - stored_at <= ttl:
+                return payload
+    step_ms = TF_SECONDS.get(tf, TF_SECONDS["15m"]) * 1000
+    archive = {"bars": [], "count": 0, "earliest": None, "latest": None, "providers": []}
+    if _archive_enabled():
+        archive = history_archive.read(info.id, tf, start, end)
+        if (
+            archive["count"]
+            and archive["earliest"] is not None
+            and archive["latest"] is not None
+            and archive["earliest"] <= start + 2 * step_ms
+            and archive["latest"] >= end - 2 * step_ms
+        ):
+            archived_bars, archived_quality = _validate_history_bars(
+                [dict(bar) for bar in archive["bars"]], start_ms=start, end_ms=end, timeframe=tf
+            )
+            if (
+                archived_bars
+                and archived_bars[0]["t"] <= start + 2 * step_ms
+                and archived_bars[-1]["t"] >= end - 2 * step_ms
+            ):
+                payload = {
+                    "symbol": info.id,
+                    "timeframe": tf,
+                    "bars": archived_bars,
+                    "provider": history_archive.ARCHIVE_SOURCE,
+                    "provider_symbol": info.id,
+                    "basis": "archive",
+                    "source": "history",
+                    "complete": True,
+                    "requested_start": start,
+                    "requested_end": end,
+                    "earliest": archived_bars[0]["t"],
+                    "latest": archived_bars[-1]["t"],
+                    "count": len(archived_bars),
+                    "quality": archived_quality,
+                    "fetched_at": int(now * 1000),
+                    "archive_bars": len(archived_bars),
+                    "providers": archive["providers"],
+                    "note": "served from the local archive of validated provider bars",
+                }
+                with _history_lock:
+                    _history_cache[key] = (now, payload)
+                return payload
+
+    candidates = [info]
+    if allow_fallback:
+        alt = _fallback_info(info)
+        if alt is not None:
+            candidates.append(alt)
+    chosen: dict[str, Any] | None = None
+    errors: list[str] = []
+    for candidate in candidates:
+        try:
+            result = _fetch_history(candidate, tf, start, end)
+        except Exception as exc:  # provider error: try the labelled fallback, report it
+            errors.append(f"{candidate.provider}:{type(exc).__name__}: {exc}"[:160])
+            continue
+        if not result["bars"]:
+            errors.append(f"{candidate.provider}: no bars in range")
+            continue
+        if chosen is None or (result["complete"] and not chosen.get("complete")):
+            chosen = result
+        if chosen.get("complete"):
+            break
+    if chosen is None:
+        if archive["bars"]:
+            # No fresh provider bar, but the archive already holds validated real
+            # history: return it honestly (incomplete for the requested range).
+            archived_bars, archived_quality = _validate_history_bars(
+                [dict(bar) for bar in archive["bars"]], start_ms=start, end_ms=end, timeframe=tf
+            )
+            earliest = archived_bars[0]["t"] if archived_bars else None
+            latest = archived_bars[-1]["t"] if archived_bars else None
+            payload = {
+                "symbol": info.id,
+                "timeframe": tf,
+                "bars": archived_bars,
+                "provider": history_archive.ARCHIVE_SOURCE,
+                "provider_symbol": info.id,
+                "basis": "archive",
+                "source": "history",
+                "complete": bool(
+                    archived_bars
+                    and earliest is not None
+                    and earliest <= start + 2 * step_ms
+                    and latest is not None
+                    and latest >= end - 2 * step_ms
+                ),
+                "error": "; ".join(errors) if errors else "no_history",
+                "requested_start": start,
+                "requested_end": end,
+                "earliest": earliest,
+                "latest": latest,
+                "count": len(archived_bars),
+                "quality": archived_quality,
+                "fetched_at": int(now * 1000),
+                "archive_bars": len(archived_bars),
+                "providers": archive["providers"],
+            }
+        else:
+            payload = {
+                "symbol": info.id,
+                "timeframe": tf,
+                "bars": [],
+                "provider": None,
+                "provider_symbol": None,
+                "basis": None,
+                "source": "history",
+                "complete": False,
+                "error": "; ".join(errors) if errors else "no_history",
+                "requested_start": start,
+                "requested_end": end,
+                "earliest": None,
+                "latest": None,
+                "count": 0,
+                "quality": {"invalid": 0, "duplicates": 0, "gaps": 0, "sorted": True, "closed_only": True},
+                "fetched_at": int(now * 1000),
+            }
+    else:
+        payload = dict(chosen)
+        fetched_bars = list(chosen.get("bars") or [])
+        if _archive_enabled() and fetched_bars:
+            history_archive.upsert(
+                info.id,
+                tf,
+                fetched_bars,
+                provider=chosen.get("provider"),
+                provider_symbol=chosen.get("provider_symbol"),
+                basis=chosen.get("basis"),
+                fetched_at=int(now * 1000),
+            )
+            archive_times = {int(bar["t"]) for bar in archive["bars"]}
+            merged_map: dict[int, dict[str, Any]] = {
+                int(bar["t"]): dict(bar) for bar in archive["bars"]
+            }
+            for bar in fetched_bars:
+                merged_map[int(bar["t"])] = dict(bar)
+            merged = [merged_map[key] for key in sorted(merged_map)]
+            merged_bars, merged_quality = _validate_history_bars(
+                merged, start_ms=start, end_ms=end, timeframe=tf
+            )
+            earliest = merged_bars[0]["t"] if merged_bars else None
+            latest = merged_bars[-1]["t"] if merged_bars else None
+            payload.update(
+                {
+                    "bars": merged_bars,
+                    "count": len(merged_bars),
+                    "earliest": earliest,
+                    "latest": latest,
+                    "complete": bool(
+                        merged_bars
+                        and earliest is not None
+                        and earliest <= start + 2 * step_ms
+                        and latest is not None
+                        and latest >= end - 2 * step_ms
+                    ),
+                    "quality": merged_quality,
+                    "archive_bars": sum(1 for bar in merged_bars if int(bar["t"]) in archive_times),
+                    "providers": sorted(
+                        {prov for prov in (*archive["providers"], chosen.get("provider")) if prov}
+                    ),
+                    "source": "history",
+                }
+            )
+        if errors:
+            payload["attempt_errors"] = errors
+    with _history_lock:
+        _history_cache[key] = (now, payload)
+        if len(_history_cache) > HISTORY_CACHE_MAX:
+            overflow = max(1, len(_history_cache) - HISTORY_CACHE_MAX)
+            oldest = sorted(_history_cache.items(), key=lambda item: item[1][0])[:overflow]
+            for old_key, _ in oldest:
+                _history_cache.pop(old_key, None)
+    return payload
+
+
 def _biquote_quote(info: FeedSymbol) -> dict[str, Any] | None:
     """Live Biquote tick in feed shape, or None when the adapter has nothing."""
     try:
-        payload = biquote.quote()
+        payload = biquote.quote(info.ticker)
     except Exception:
         return None
     return _decorate_quote(payload, info) if payload else None
@@ -540,7 +1047,7 @@ def _biquote_chart(info: FeedSymbol, timeframe: str, count: int) -> dict[str, An
     """
     try:
         if timeframe in biquote.TIMEFRAMES:
-            series = biquote.bars(timeframe, max(count, 60))
+            series = biquote.bars(timeframe, max(count, 60), symbol=info.ticker)
             if series is None:
                 return None
             closed = series["candles"]
@@ -550,7 +1057,7 @@ def _biquote_chart(info: FeedSymbol, timeframe: str, count: int) -> dict[str, An
             provider_ts = series["provider_ts"]
             market_state = series.get("market_state")
         else:
-            daily = biquote.bars("1d", biquote.HISTORY_LIMIT["1d"])
+            daily = biquote.bars("1d", biquote.HISTORY_LIMIT["1d"], symbol=info.ticker)
             if daily is None:
                 return None
             rows = [
@@ -593,7 +1100,7 @@ def _biquote_chart(info: FeedSymbol, timeframe: str, count: int) -> dict[str, An
         "candles": closed[-count:],
         "forming": forming,
         "provider": "biquote",
-        "provider_symbol": biquote.SYMBOL,
+        "provider_symbol": info.ticker,
         "received_at": received_at,
         "provider_ts": provider_ts or (int(newest["t"]) if newest else None),
         "age_ms": max(0, now_ms - int(received_at)),
@@ -677,7 +1184,7 @@ def refresh_candles(symbol: str, timeframe: str, prov: FeedSymbol | None = None)
                 "closed": chart["candles"],
                 "forming": chart["forming"],
                 "provider": "biquote",
-                "provider_symbol": biquote.SYMBOL,
+                "provider_symbol": info.ticker,
                 "received_at": chart["received_at"],
                 "data_status": chart["data_status"],
                 "count": len(chart["candles"]),

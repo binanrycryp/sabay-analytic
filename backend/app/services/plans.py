@@ -15,9 +15,10 @@ Only LIVE transitions cost a daily signal. Plans that die are free by design.
 from __future__ import annotations
 
 import hashlib
+import json
 from typing import Any, cast
 
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session as DBSession
 
 from app.core.config import limits_for
@@ -26,7 +27,7 @@ from app.core.errors import ApiError
 from app.core.security import new_id
 from app.core.timeutil import day_key, floor_candle, hhmm, now_ms
 from app.models import Alert, Card, CardEvent, NewsEvent, Signal, Trade, User
-from app.services import engine, market, usage
+from app.services import decision, engine, market, pipeline, structural, usage
 
 
 def _unit(*parts: object) -> float:
@@ -82,6 +83,16 @@ def strategy_summary(engine_id: str | None) -> dict[str, Any] | None:
     return {"id": resolved, "name": metadata.name, "category": metadata.category}
 
 
+def _loads(raw: str | None) -> list[str]:
+    import json
+
+    try:
+        value = json.loads(raw or "[]")
+    except (TypeError, ValueError):
+        return []
+    return [str(item) for item in value] if isinstance(value, list) else []
+
+
 def serialize_card(card: Card, *, cached: bool = False, snapshot: dict | None = None) -> dict[str, Any]:
     import json
 
@@ -109,6 +120,16 @@ def serialize_card(card: Card, *, cached: bool = False, snapshot: dict | None = 
         "structure": card.structure,
         "smart_money": card.smart_money,
         "reasoning": card.reasoning,
+        "tier": getattr(card, "tier", None),
+        "tier_label": getattr(card, "tier_label", None),
+        "engine": structural.GATE_ENGINE,
+        "engine_version": structural.ENGINE_VERSION,
+        "engine_label": structural.ENGINE_LABEL,
+        "strength": getattr(card, "strength", None),
+        "grade": getattr(card, "grade", None),
+        "trade_ready": getattr(card, "trade_ready", None),
+        "warnings": _loads(getattr(card, "warnings_json", None)),
+        "exit_policy": "half at TP1, stop to entry, runner to TP2",
         "state": card.state,
         "rechecks_used": card.rechecks_used,
         "rechecks_left": max(0, cfg.rechecks_per_card_per_day - card.rechecks_used),
@@ -142,6 +163,157 @@ def _strategy_verdict(symbol: str, timeframe: str) -> dict[str, Any] | None:
         return strategy_context(symbol, timeframe, bars=bars)
     except Exception:  # never let the strategy layer block a card
         return None
+
+
+#: States that mean a trade signal is still live on the desk.
+ACTIVE_TRADE_STATES = ("pending", "open", "tp1")
+TRADE_KINDS = ("TRADE_NOW", "signal")
+#: Every state where a signal (trade OR plan) is still waiting/open and must not
+#: be duplicated by a near-identical read.
+ACTIVE_SIGNAL_STATES = ("not_filled", "pending", "open", "tp1")
+PUBLISHED_KINDS = ("TRADE_NOW", "signal", "PLAN", "RESTING")
+
+
+def open_portfolio_positions(db: DBSession, user_id: str | None) -> list[dict[str, object]]:
+    """Open published trades this scope holds, as portfolio exposure rows."""
+    stmt = select(Signal).where(
+        Signal.kind.in_(TRADE_KINDS),
+        Signal.state.in_(ACTIVE_TRADE_STATES),
+        or_(Signal.source.is_(None), Signal.source != "seed"),
+    )
+    if user_id is None:
+        stmt = stmt.where(Signal.user_id.is_(None))
+    else:
+        stmt = stmt.where(or_(Signal.user_id == user_id, Signal.user_id.is_(None)))
+    rows = db.scalars(stmt).all()
+    return [{"symbol": row.symbol, "side": row.direction, "risk_percent": 1.0} for row in rows]
+
+
+def active_trade_signal(
+    db: DBSession,
+    symbol: str,
+    *,
+    user_id: str | None = None,
+    exclude_card_id: str | None = None,
+    exclude_signal_id: str | None = None,
+) -> Signal | None:
+    """The one active trade signal for a symbol (per scope), if any.
+
+    The desk keeps at most one open trade per instrument: a new TRADE_NOW is not
+    published while an earlier one is still pending/open/at TP1. A user sees the
+    desk-wide signals plus their own; the broadcaster checks the global scope.
+    """
+    stmt = select(Signal).where(
+        Signal.symbol == symbol.upper(),
+        Signal.kind.in_(TRADE_KINDS),
+        Signal.state.in_(ACTIVE_TRADE_STATES),
+    )
+    if user_id is None:
+        stmt = stmt.where(Signal.user_id.is_(None))
+    else:
+        stmt = stmt.where(or_(Signal.user_id == user_id, Signal.user_id.is_(None)))
+    if exclude_card_id is not None:
+        stmt = stmt.where(or_(Signal.card_id.is_(None), Signal.card_id != exclude_card_id))
+    if exclude_signal_id is not None:
+        stmt = stmt.where(Signal.id != exclude_signal_id)
+    return db.scalar(stmt.order_by(Signal.opened_at.desc()).limit(1))
+
+
+
+
+def active_signal_for(
+    db: DBSession,
+    symbol: str,
+    timeframe: str,
+    direction: str,
+    *,
+    user_id: str | None = None,
+) -> Signal | None:
+    """The active signal for one pair, timeframe and direction in this scope.
+
+    Plans and trades share the same anti-spam rule: while one is still waiting or
+    open, another read of the same side is a refresh/suppression, never a second
+    feed row. Global desk signals are visible to users but never mutated by a
+    user's read; callers check ``signal.user_id`` before refreshing.
+    """
+    stmt = select(Signal).where(
+        Signal.symbol == symbol.upper(),
+        Signal.timeframe == timeframe,
+        Signal.direction == direction.upper(),
+        Signal.kind.in_(PUBLISHED_KINDS),
+        Signal.state.in_(ACTIVE_SIGNAL_STATES),
+        or_(Signal.source.is_(None), Signal.source != "seed"),
+    )
+    if user_id is None:
+        stmt = stmt.where(Signal.user_id.is_(None))
+    else:
+        stmt = stmt.where(or_(Signal.user_id == user_id, Signal.user_id.is_(None)))
+    return db.scalar(stmt.order_by(Signal.opened_at.desc()).limit(1))
+
+
+def signal_for_card(db: DBSession, user: User, card: Card) -> Signal | None:
+    """The feed row a card owns, including a row refreshed by this newer card."""
+    existing = db.scalar(select(Signal).where(Signal.card_id == card.id))
+    if existing is not None:
+        return existing
+    candidate = active_signal_for(db, card.symbol, card.timeframe, card.direction, user_id=user.id)
+    if (
+        candidate is not None
+        and candidate.user_id == user.id
+        and candidate.kind in ("PLAN", "RESTING")
+        and not candidate.filled
+    ):
+        return candidate
+    return None
+
+
+def signal_meta(card: Card, *, extra: dict | None = None) -> dict:
+    """The provenance block stored in ``why_json`` for a card signal."""
+    meta = {
+        "engine": structural.GATE_ENGINE,
+        "engine_version": structural.ENGINE_VERSION,
+        "engine_label": structural.ENGINE_LABEL,
+        "tp2": card.tp2,
+        "exit_policy": "half at TP1, stop to entry, runner to TP2",
+        "tier": getattr(card, "tier", None),
+        "tier_label": getattr(card, "tier_label", None),
+        "strength": getattr(card, "strength", None),
+        "grade": getattr(card, "grade", None),
+        "trade_ready": getattr(card, "trade_ready", None),
+        "warnings": _loads(getattr(card, "warnings_json", None)),
+    }
+    if extra:
+        meta.update(extra)
+    return meta
+
+
+def recent_opposite_signal(
+    db: DBSession,
+    symbol: str,
+    direction: str,
+    *,
+    user_id: str | None = None,
+) -> Signal | None:
+    """The most recent published signal in the opposite direction, if inside the flip cooldown.
+
+    BUY then SELL minutes apart on the same symbol is the whipsaw pattern that made
+    the feed unreadable (and chopped the record). Opposite-direction publication on
+    a symbol waits ``signal_flip_cooldown_minutes`` after the previous signal.
+    """
+    window_ms = int(cfg.signal_flip_cooldown_minutes) * 60_000
+    cutoff = now_ms() - window_ms
+    stmt = select(Signal).where(
+        Signal.symbol == symbol.upper(),
+        Signal.direction != direction,
+        Signal.opened_at >= cutoff,
+        Signal.kind.in_(("TRADE_NOW", "signal", "PLAN", "RESTING")),
+        or_(Signal.source.is_(None), Signal.source != "seed"),
+    )
+    if user_id is None:
+        stmt = stmt.where(Signal.user_id.is_(None))
+    else:
+        stmt = stmt.where(or_(Signal.user_id == user_id, Signal.user_id.is_(None)))
+    return db.scalar(stmt.order_by(Signal.opened_at.desc()).limit(1))
 
 
 def create_card(
@@ -193,7 +365,12 @@ def create_card(
             structure_stop=structure_stop,
             structure_note=structure_note,
         )
-        tolerance = 10 ** -market.symbol_info(symbol).digits
+        # Engine revisions move levels by whole ATR bands, not by a tick. A live
+        # feed can wobble a freshly-formed bar by a few points between two reads
+        # inside the same candle (FX 5 decimals, indices 1 decimal); tolerating
+        # that noise keeps an unchanged read cached instead of re-pricing it.
+        anchor = max(abs(existing.entry or 0.0), abs(existing.stop or 0.0), 1.0)
+        tolerance = max(10 ** -market.symbol_info(symbol).digits, anchor * 5e-5)
         switched = existing.playbook != requested
         stale = switched or any(
             abs((getattr(existing, field) or 0.0) - getattr(fresh, field)) > tolerance
@@ -280,6 +457,40 @@ def create_card(
         cautions.append(f"Pre-news window around {blackout.name}: reference levels only, size down.")
 
     now = now_ms()
+    # The single decision pipeline runs over the priced card before anything is
+    # persisted or published: data quality, technical/ICT/SMC validation, risk
+    # (strict inputs), final geometry. A risk rejection refuses the read; warnings
+    # (missing spread/sizing inputs) travel as cautions and the read stays a plan.
+    try:
+        pipeline_trace = pipeline.evaluate_card(
+            symbol,
+            timeframe,
+            result,
+            open_positions=open_portfolio_positions(db, user.id),
+        )
+    except Exception as exc:  # defensive: a trace failure must not publish blind
+        pipeline_trace = {
+            "publishable": False,
+            "risk_status": "NOT_EVALUATED",
+            "risk_warnings": [str(exc)[:120]],
+            "risk_errors": [],
+        }
+    if result.kind == "TRADE_NOW" and not bool(getattr(result, "trade_ready", True)):
+        result.kind = "PLAN"
+        cautions.append(
+            "Gated setup withheld from publication: price is extended from the mean or momentum is "
+            "exhausted — this card stays a plan until a pullback forms."
+        )
+    if pipeline_trace.get("risk_status") == "REJECTED" and not result.refused:
+        result.refused = True
+        result.kind = "REFUSED"
+        result.refusal_reason = "risk_validation: " + "; ".join(pipeline_trace.get("risk_errors") or [])[:160]
+        cautions.append(
+            "Risk validation rejected this plan: "
+            + "; ".join(pipeline_trace.get("risk_errors") or [])[:160]
+        )
+    elif pipeline_trace.get("risk_warnings"):
+        cautions.append("Risk validation: " + "; ".join(pipeline_trace["risk_warnings"][:2])[:200])
     card = Card(
         id=new_id("crd"),
         user_id=user.id,
@@ -307,6 +518,12 @@ def create_card(
         structure=result.structure,
         smart_money=result.smart_money,
         reasoning=result.reasoning,
+        tier=getattr(result, "tier", None) or None,
+        tier_label=getattr(result, "tier_label", None) or None,
+        strength=float(getattr(result, "strength", 0.0) or 0.0) or None,
+        grade=getattr(result, "grade", None) or None,
+        trade_ready=bool(getattr(result, "trade_ready", True)),
+        warnings_json=json.dumps(list(getattr(result, "warnings", []) or [])),
         state="CANCELLED" if result.kind == "REFUSED" else ("LIVE" if result.kind == "TRADE_NOW" else "ARMED"),
         rechecks_used=0,
         recheck_day=day_key(now),
@@ -373,28 +590,129 @@ def create_card(
             card.cautions_json = _json.dumps(existing)
             _event(db, card, "lane_benched", lane.get("reason") or "lane benched")
 
-    if card.kind == "TRADE_NOW" and not (lane or {}).get("benched"):
+    # One active trade signal per symbol: a second setup waits as a plan until the
+    # open trade resolves (TP1/stp/close).
+    if card.kind == "TRADE_NOW":
+        active = active_trade_signal(db, card.symbol, user_id=user.id, exclude_card_id=card.id)
+        if active is not None:
+            card.kind = "PLAN"
+            existing = list(json.loads(card.cautions_json or "[]"))
+            existing.append(
+                f"An active signal on {card.symbol} is still open — "
+                "this read stays a plan until it resolves."
+            )
+            card.cautions_json = json.dumps(existing[:3])
+            _event(db, card, "active_signal_open", f"active signal {active.id} on {card.symbol}")
+
+    # Flip-flop guard: an opposite-direction signal published moments ago blocks a
+    # new publication (and a new trade credit) on this symbol until the cooldown ends.
+    opposite = recent_opposite_signal(db, card.symbol, card.direction, user_id=user.id)
+    flip_blocked = opposite is not None
+    if flip_blocked and opposite is not None:
+        if card.kind == "TRADE_NOW":
+            card.kind = "PLAN"
+        existing = list(json.loads(card.cautions_json or "[]"))
+        age_minutes = max(0, round((now_ms() - int(opposite.opened_at or 0)) / 60_000))
+        existing.append(
+            f"Opposite {opposite.direction} signal on {card.symbol} was published "
+            f"{age_minutes} min ago — this read stays a plan and is not added to the feed "
+            f"during the {int(cfg.signal_flip_cooldown_minutes)} min flip cooldown."
+        )
+        card.cautions_json = json.dumps(existing[:4])
+        _event(db, card, "flip_cooldown", f"opposite {opposite.direction} signal {opposite.id}")
+
+    # Anti-spam / one-active-setup rule. A repeated read of the same pair, timeframe
+    # and side either refreshes the single active plan row (same setup, newer levels)
+    # or is suppressed while an active trade/plan is already live. It never appends
+    # another near-identical row to the feed.
+    refresh_signal: Signal | None = None
+    duplicate_suppressed = False
+    if not flip_blocked:
+        active_same = active_signal_for(db, card.symbol, card.timeframe, card.direction, user_id=user.id)
+        if active_same is not None:
+            mine = active_same.user_id == user.id
+            refreshable = mine and not active_same.filled and active_same.kind in ("PLAN", "RESTING")
+            if refreshable:
+                refresh_signal = active_same
+            else:
+                duplicate_suppressed = True
+                if card.kind == "TRADE_NOW":
+                    card.kind = "PLAN"
+                existing = list(json.loads(card.cautions_json or "[]"))
+                existing.insert(
+                    0,
+                    f"An active {active_same.kind} {active_same.direction} signal on "
+                    f"{card.symbol} {card.timeframe} is still {active_same.state} — this read "
+                    "updates the plan on screen and is not added as another signal.",
+                )
+                card.cautions_json = json.dumps(existing[:4])
+                _event(
+                    db,
+                    card,
+                    "duplicate_suppressed",
+                    f"active {active_same.kind} {active_same.direction} signal {active_same.id}",
+                )
+
+    if card.kind == "TRADE_NOW" and not (lane or {}).get("benched") and not flip_blocked and not duplicate_suppressed:
         snap = usage.consume_signal(db, user)
-        _publish_signal(db, user, card)
+        if refresh_signal is not None:
+            # A newly gated trade upgrades the waiting plan row in place: one signal,
+            # no duplicate feed entry, credit spent once.
+            _refresh_signal(db, user, card, refresh_signal, now, promoted=True)
+        else:
+            _publish_signal(db, user, card)
     else:
-        # Arm the plan-level alert unless the user turned it off.
+        if card.kind == "TRADE_NOW":
+            # A benched lane is a plan, not a trade: it is recorded as a plan so the
+            # track record cannot count it as a published signal.
+            card.kind = "PLAN"
+        # Every priced plan the desk produces is recorded in the Signals feed, with
+        # its own kind and its tier in the cautions. It spends no signal credit and
+        # the track record counts only TRADE_NOW rows, but the trader sees the
+        # terminal's plan in Signals — which is where it used to never appear.
+        # A repeated setup refreshes that row instead of appending a duplicate, and
+        # during the flip cooldown the row is withheld so the feed never shows BUY
+        # and SELL side by side; the card itself is still returned above.
+        if not flip_blocked and not duplicate_suppressed:
+            if refresh_signal is not None:
+                _refresh_signal(db, user, card, refresh_signal, now, promoted=False)
+            else:
+                _publish_signal(db, user, card)
+        # Arm the plan-level alert unless the user turned it off. A refreshed plan
+        # reuses its armed alert instead of stacking one per read.
         from app.core.deps import settings_for
 
         prefs = settings_for(db, user)
-        if prefs.notify_plan_level:
-            db.add(
-                Alert(
-                    id=new_id("alr"),
-                    user_id=user.id,
-                    symbol=card.symbol,
-                    kind="Plan level",
-                    level=card.alert_at,
-                    state="armed",
-                    card_id=card.id,
-                    created_at=now,
+        if not flip_blocked and not duplicate_suppressed and prefs.notify_plan_level:
+            existing_alert = db.scalar(
+                select(Alert)
+                .where(
+                    Alert.user_id == user.id,
+                    Alert.symbol == card.symbol,
+                    Alert.kind == "Plan level",
+                    Alert.state == "armed",
                 )
+                .order_by(Alert.created_at.desc())
+                .limit(1)
             )
-            _event(db, card, "alert_armed", f"alert armed at {card.alert_at}")
+            if existing_alert is not None:
+                existing_alert.level = card.alert_at
+                existing_alert.card_id = card.id
+                _event(db, card, "alert_updated", f"alert already armed at {card.alert_at}")
+            else:
+                db.add(
+                    Alert(
+                        id=new_id("alr"),
+                        user_id=user.id,
+                        symbol=card.symbol,
+                        kind="Plan level",
+                        level=card.alert_at,
+                        state="armed",
+                        card_id=card.id,
+                        created_at=now,
+                    )
+                )
+                _event(db, card, "alert_armed", f"alert armed at {card.alert_at}")
 
     db.flush()
     return card, False, snap.as_dict()
@@ -425,6 +743,11 @@ def _regime_for(symbol: str, timeframe: str) -> str | None:
 
 
 def _publish_signal(db: DBSession, user: User, card: Card) -> Signal:
+    # One row per card: publishing again (a recheck that finds price at the level,
+    # a second Analyze on the same candle) returns the row that already exists.
+    existing = db.scalar(select(Signal).where(Signal.card_id == card.id))
+    if existing is not None:
+        return existing
 
     signal = Signal(
         id=new_id("sig"),
@@ -435,20 +758,82 @@ def _publish_signal(db: DBSession, user: User, card: Card) -> Signal:
         kind=card.kind,
         direction=card.direction,
         entry=card.entry,
-        target=card.tp2,
+        # The graded target is the *first* target: TP1 is 2.8R. Grading covers the
+        # desk's scale-out: half banked at TP1, stop to entry, runner to TP2 (3.5R).
+        target=card.tp1,
         stop=card.stop,
         conviction=card.conviction,
         cautions_json=card.cautions_json,
         playbook=card.playbook,
         regime=_regime_for(card.symbol, card.timeframe),
         state="not_filled",
+        order_type="MARKET" if card.kind == "TRADE_NOW" else "LIMIT",
         opened_at=now_ms(),
         closed_at=None,
         r_multiple=None,
         filled=False,
+        why_json=json.dumps(signal_meta(card)),
+        # Only a published TRADE_NOW is announced. A plan lives in the Signals feed
+        # for the trader to see; it must not wake a phone or sit in the broadcast
+        # queue ahead of a real signal.
+        notified_at=None if card.kind == "TRADE_NOW" else now_ms(),
     )
     db.add(signal)
     _event(db, card, "signal_published", signal.id)
+    return signal
+
+
+def _refresh_signal(
+    db: DBSession,
+    user: User,
+    card: Card,
+    signal: Signal,
+    now: int,
+    *,
+    promoted: bool,
+) -> Signal:
+    """Merge a repeated setup into its one active feed row instead of spamming.
+
+    An unfilled plan keeps its identity (and first publication time) and adopts the
+    latest levels. A newly gated setup on the same side promotes that same row to
+    TRADE_NOW. The row is never duplicated.
+    """
+    try:
+        old_meta = json.loads(signal.why_json or "{}")
+        if not isinstance(old_meta, dict):
+            old_meta = {}
+    except (TypeError, ValueError):
+        old_meta = {}
+    meta = signal_meta(
+        card,
+        extra={
+            "first_published_at": old_meta.get("first_published_at") or int(signal.opened_at or now),
+            "refresh_count": int(old_meta.get("refresh_count") or 0) + 1,
+            "refreshed_at": now,
+        },
+    )
+    if promoted:
+        meta.update({"promoted_from_plan": True, "promoted_at": now})
+    signal.kind = "TRADE_NOW" if promoted else card.kind
+    signal.direction = card.direction
+    signal.entry = card.entry
+    signal.target = card.tp1
+    signal.stop = card.stop
+    signal.conviction = card.conviction
+    signal.cautions_json = card.cautions_json
+    signal.playbook = card.playbook
+    signal.regime = _regime_for(card.symbol, card.timeframe)
+    signal.order_type = "MARKET" if promoted else "LIMIT"
+    signal.opened_at = now
+    signal.state = "pending" if promoted else "not_filled"
+    signal.filled = False
+    signal.closed_at = None
+    signal.r_multiple = None
+    signal.notified_at = None if promoted else now
+    signal.result_notified_at = None
+    signal.result_state = None
+    signal.why_json = json.dumps(meta)
+    _event(db, card, "signal_promoted" if promoted else "signal_refreshed", signal.id)
     return signal
 
 
@@ -480,12 +865,86 @@ def recheck(db: DBSession, user: User, card: Card) -> dict[str, Any]:
     at_level = abs(price - card.entry) <= max(
         abs(card.entry - card.stop) * 0.25, market.symbol_info(card.symbol).base * 0.0006
     )
-    roll = _unit(card.id, card.rechecks_used, now // 60_000)
+    confirmed = False
+    reject_reason: str | None = None
+    if at_level:
+        # Structural revalidation replaces the old hash roll: the setup must still
+        # exist on the current closed series, in the same direction, and the market
+        # data must pass the publication gate.
+        gate = decision.publication_gate(card.symbol, card.timeframe, now_ms=now)
+        if not gate["allowed"]:
+            reject_reason = f"data quality: {gate.get('block_reason')}"
+        else:
+            bars = market.candles(card.symbol, card.timeframe, 260)
+            htf = (
+                decision.fetch_htf_bars(card.symbol, card.timeframe)
+                if decision.higher_timeframe(card.timeframe)
+                else None
+            )
+            setup = structural.evaluate_any(
+                symbol=card.symbol,
+                timeframe=card.timeframe,
+                bars=bars,
+                digits=market.symbol_info(card.symbol).digits,
+                price=price,
+                htf_bars=htf,
+            )
+            valid_tiers = {
+                structural.TIER_GATED,
+                structural.TIER_ALIGNED_TRIGGER,
+                structural.TIER_PULLBACK,
+                structural.TIER_ENGINE,
+            }
+            if not setup.found or setup.card is None:
+                reject_reason = f"structural re-validation: {setup.reason or 'no setup'}"
+            elif setup.card["direction"] != card.direction:
+                reject_reason = (
+                    f"structural re-validation reads {setup.card['direction']} against the {card.direction} plan"
+                )
+            elif setup.tier not in valid_tiers:
+                reject_reason = f"structural re-validation is only {setup.tier}"
+            elif setup.tier == structural.TIER_GATED and not setup.card.get("trade_ready", True):
+                reject_reason = "structural re-validation is extended or momentum-exhausted"
+            else:
+                confirmed = True
 
-    if at_level and roll < 0.55:
+    if at_level and confirmed and card.kind in ("PLAN", "RESTING", "TRADE_NOW"):
+        opposite = recent_opposite_signal(db, card.symbol, card.direction, user_id=user.id)
+        if opposite is not None:
+            card.state = "STILL"
+            note = f"opposite {opposite.direction} signal is still in its flip cooldown on {card.symbol}"
+            _event(db, card, "recheck_still", note)
+            db.flush()
+            return {
+                "outcome": "still",
+                "message": f"still a plan — {note}; wait for the cooldown before a new trade.",
+                "card": serialize_card(card, snapshot=usage.snapshot(db, user).as_dict()),
+                "rechecks_left": max(0, cfg.rechecks_per_card_per_day - card.rechecks_used),
+            }
+        existing_signal = signal_for_card(db, user, card)
+        active = active_trade_signal(
+            db,
+            card.symbol,
+            user_id=user.id,
+            exclude_card_id=card.id,
+            exclude_signal_id=existing_signal.id if existing_signal is not None else None,
+        )
+        if active is not None:
+            card.state = "STILL"
+            note = f"active signal {active.id} is still open on {card.symbol}"
+            _event(db, card, "recheck_still", note)
+            db.flush()
+            return {
+                "outcome": "still",
+                "message": f"still a plan — {note}; wait for it to resolve before a new trade.",
+                "card": serialize_card(card, snapshot=usage.snapshot(db, user).as_dict()),
+                "rechecks_left": max(0, cfg.rechecks_per_card_per_day - card.rechecks_used),
+            }
         card.state = "LIVE"
-        _event(db, card, "recheck_live", f"price {price} confirmed at {card.entry}")
-        signal = _publish_signal(db, user, card)
+        card.kind = "TRADE_NOW"
+        _event(db, card, "recheck_live", f"price {price} confirmed at {card.entry} by structural re-validation")
+        signal = _promote_signal(db, user, card, existing_signal)
+        # Credits are consumed only after the promotion actually succeeded.
         snap = usage.consume_signal(db, user)
         db.flush()
         return {
@@ -496,7 +955,10 @@ def recheck(db: DBSession, user: User, card: Card) -> dict[str, Any]:
         }
 
     card.state = "STILL"
-    _event(db, card, "recheck_still", f"price {price} did not confirm")
+    note = f"price {price} did not confirm"
+    if reject_reason:
+        note = f"{note}: {reject_reason}"
+    _event(db, card, "recheck_still", note)
     db.flush()
     return {
         "outcome": "still",
@@ -504,6 +966,45 @@ def recheck(db: DBSession, user: User, card: Card) -> dict[str, Any]:
         "card": serialize_card(card, snapshot=usage.snapshot(db, user).as_dict()),
         "rechecks_left": max(0, cfg.rechecks_per_card_per_day - card.rechecks_used),
     }
+
+
+def _promote_signal(db: DBSession, user: User, card: Card, existing: Signal | None) -> Signal:
+    """Turn the card's plan row into a real TRADE_NOW signal, exactly once.
+
+    The card's Signal row was created when the plan was born (kind=PLAN). On
+    promotion it is upgraded in place — kind TRADE_NOW, MARKET, fresh pending
+    state, notifications cleared so the broadcaster announces it — and its
+    two take-profit levels are kept (target=TP1, why_json.tp2=TP2).
+    """
+    now = now_ms()
+    meta = signal_meta(card, extra={"promoted_from_plan": True, "promoted_at": now})
+    if existing is None:
+        existing = signal_for_card(db, user, card)
+    if existing is None:
+        signal = _publish_signal(db, user, card)
+        signal.why_json = json.dumps(meta)
+        return signal
+    existing.kind = "TRADE_NOW"
+    existing.order_type = "MARKET"
+    existing.state = "pending"
+    existing.filled = False
+    existing.opened_at = now
+    existing.closed_at = None
+    existing.r_multiple = None
+    existing.direction = card.direction
+    existing.entry = card.entry
+    existing.target = card.tp1
+    existing.stop = card.stop
+    existing.conviction = card.conviction
+    existing.cautions_json = card.cautions_json
+    existing.playbook = card.playbook
+    existing.user_id = user.id
+    existing.notified_at = None
+    existing.result_notified_at = None
+    existing.result_state = None
+    existing.why_json = json.dumps(meta)
+    _event(db, card, "signal_promoted", existing.id)
+    return existing
 
 
 def expire_due(db: DBSession, user: User) -> int:

@@ -134,11 +134,11 @@ export function LockedSurface({ feature, compact = false }: { feature: PlanFeatu
             ) : null}
 
             <div className="mt-7 flex flex-wrap items-center gap-2.5">
-              <Link href="/subscription" className={s.primary}>
+              <Link href="/dashboard/subscription" className={s.primary}>
                 <Sparkles className="h-3.5 w-3.5" aria-hidden />
                 {unlock === "pro" ? "Unlock with Pro — $25/mo" : "See plans"}
               </Link>
-              <Link href="/terminal" className={s.ghost}>
+              <Link href="/dashboard/terminal" className={s.ghost}>
                 Back to the terminal
                 <ArrowUpRight className="h-3.5 w-3.5" aria-hidden />
               </Link>

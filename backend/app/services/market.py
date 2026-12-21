@@ -15,9 +15,11 @@ from __future__ import annotations
 
 import hashlib
 import math
+import os
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
+from app.core.config import settings as cfg
 from app.core.timeutil import TZ
 from app.services import feed
 
@@ -67,12 +69,57 @@ def _unit(*parts: object) -> float:
     return int.from_bytes(digest[:8], "big") / 2**64
 
 
+#: Common spellings that map onto a desk symbol. USOIL is the name the UI uses
+#: for WTI crude (USO), GOLD/BTC/ETH are common shorthand.
+SYMBOL_ALIASES: dict[str, str] = {
+    "GOLD": "XAUUSD",
+    "XAU": "XAUUSD",
+    "BTC": "BTCUSDT",
+    "BTCUSD": "BTCUSDT",
+    "ETH": "ETHUSDT",
+    "ETHUSD": "ETHUSDT",
+    "EUR": "EURUSD",
+    "GBP": "GBPUSD",
+    "US100": "NAS100",
+    "NASDAQ": "NAS100",
+    "USOIL": "USO",
+    "WTI": "USO",
+    "CL": "USO",
+    "CRUDE": "USO",
+}
+
+
+def canonical_symbol(symbol: str) -> str:
+    upper = str(symbol or "").strip().upper().replace("/", "")
+    return SYMBOL_ALIASES.get(upper, upper)
+
+
 def symbol_info(symbol: str) -> SymbolInfo:
-    return SYMBOLS.get(symbol.upper(), SYMBOLS["XAUUSD"])
+    return SYMBOLS.get(canonical_symbol(symbol), SYMBOLS["XAUUSD"])
 
 
 def now_ms() -> int:
     return int(datetime.now(tz=UTC).timestamp() * 1000)
+
+
+def spread(symbol: str, at_ms: int | None = None) -> float | None:
+    """Current bid/ask spread in price units, or None when the feed has none.
+
+    Never invented: a provider that does not publish bid/ask returns None and the
+    risk validator reports the input as missing instead of guessing a number.
+    """
+    if at_ms is not None and at_ms < now_ms() - LIVE_WINDOW_MS:
+        return None
+    live = feed.quote(symbol)
+    if not live:
+        return None
+    raw = live.get("spread")
+    if isinstance(raw, (int, float)) and float(raw) >= 0:
+        return float(raw)
+    bid, ask = live.get("bid"), live.get("ask")
+    if isinstance(bid, (int, float)) and isinstance(ask, (int, float)) and ask >= bid:
+        return float(ask) - float(bid)
+    return None
 
 
 def quote(symbol: str, at_ms: int | None = None) -> float:
@@ -164,27 +211,128 @@ def feed_status() -> dict:
     return feed.status()
 
 
-def candles(symbol: str, timeframe: str, count: int, end_ts: int | None = None) -> list[dict]:
+def tape_allowed(allow_tape: bool | None = None) -> bool:
+    """Whether the synthetic tape may answer a historical request.
+
+    Production (dev/prod) never serves the tape on a candle request: missing
+    history is reported as missing, never invented. Unit tests keep the old
+    deterministic fixture unless they pass ``allow_tape=False`` explicitly.
+    """
+    if allow_tape is not None:
+        return bool(allow_tape)
+    return str(cfg.env) == "test" and bool(getattr(cfg, "test_tape", True))
+
+
+def _round_bars(bars: list[dict], symbol: str, count: int) -> list[dict]:
+    step = symbol_info(symbol).digits + 2
+    return [
+        {
+            "t": int(bar["t"]),
+            "o": round(float(bar["o"]), step),
+            "h": round(float(bar["h"]), step),
+            "l": round(float(bar["l"]), step),
+            "c": round(float(bar["c"]), step),
+            **({"v": round(float(bar.get("v") or 0.0), 4)} if bar.get("v") is not None else {}),
+        }
+        for bar in bars[-count:]
+    ]
+
+
+def history(
+    symbol: str,
+    timeframe: str,
+    count: int,
+    end_ts: int | None = None,
+    *,
+    allow_fallback: bool = True,
+) -> dict:
+    """Real historical closed OHLCV plus its quality/source metadata.
+
+    Always asks the provider (never the tape). Returns ``bars: []`` with
+    ``complete: False`` when the provider cannot supply the window.
+    """
+    info = symbol_info(symbol)
+    tf = timeframe if timeframe in TIMEFRAMES else "15m"
+    minutes = TIMEFRAME_MINUTES.get(tf, 15)
+    step = minutes * 60_000
+    end = int(end_ts) if end_ts is not None else now_ms()
+    # Ask one extra bar on each side so the last closed bucket is complete.
+    start = end - (max(1, int(count)) + 1) * step
+    meta = feed.history_candles(info.id, tf, start, end, allow_fallback=allow_fallback)
+    bars = _round_bars(meta.get("bars") or [], info.id, int(count))
+    return {
+        **meta,
+        "bars": bars,
+        "count": len(bars),
+        "symbol": info.id,
+        "timeframe": tf,
+    }
+
+
+def _merge_live_with_history(symbol: str, timeframe: str, live: list[dict], count: int) -> list[dict]:
+    """Fill a short live window with older real bars from history/archive.
+
+    A provider's live cache can hold fewer bars than the caller asked for (Biquote
+    publishes ~190 15m bars). Returning only those silently shortened every engine
+    and backtest window; this merges earlier real bars from the ranged history /
+    local archive, keeping the live bars on overlapping timestamps.
+    """
+    if not live:
+        return []
+    first_t = min(int(bar["t"]) for bar in live)
+    meta = history(symbol, timeframe, max(count, 60), first_t)
+    older = [dict(bar) for bar in (meta.get("bars") or []) if int(bar["t"]) < first_t]
+    if not older:
+        return []
+    merged: dict[int, dict] = {int(bar["t"]): dict(bar) for bar in older}
+    for bar in live:
+        merged[int(bar["t"])] = dict(bar)
+    return [merged[key] for key in sorted(merged)][-max(1, count) :]
+
+
+def candles(
+    symbol: str,
+    timeframe: str,
+    count: int,
+    end_ts: int | None = None,
+    *,
+    allow_tape: bool | None = None,
+) -> list[dict]:
     """Closed candles, oldest first.
 
-    No `end_ts` (or one inside the live window) asks the real feed. A historical
-    `end_ts` — grading a past signal, running a backtest — is served by the
-    deterministic tape, because that is the only series that exists for the past.
+    No `end_ts` (or one inside the live window) asks the live feed cache. A
+    historical `end_ts` (grading a past signal, running a backtest) is answered
+    by **real provider history** (`feed.history_candles`). If the provider
+    cannot supply it the list is empty unless ``allow_tape`` is true (an
+    explicit test/demo fixture); the synthetic tape never silently substitutes
+    for missing market history.
     """
+    info = symbol_info(symbol)
+    tf = timeframe if timeframe in TIMEFRAMES else "15m"
     if end_ts is None or abs(end_ts - now_ms()) <= LIVE_WINDOW_MS:
-        live = feed.candles(symbol, timeframe, max(count, 60))
-        if live and len(live) >= min(count, 20):
-            return [
-                {
-                    "t": int(bar["t"]),
-                    "o": round(float(bar["o"]), symbol_info(symbol).digits + 2),
-                    "h": round(float(bar["h"]), symbol_info(symbol).digits + 2),
-                    "l": round(float(bar["l"]), symbol_info(symbol).digits + 2),
-                    "c": round(float(bar["c"]), symbol_info(symbol).digits + 2),
-                }
-                for bar in live[-count:]
-            ]
-    return _tape_candles(symbol, timeframe, count, end_ts)
+        live = feed.candles(info.id, tf, max(count, 60))
+        if live:
+            if len(live) >= count or tape_allowed(allow_tape) or os.environ.get("SPT_ENV") == "test":
+                if len(live) >= min(count, 20):
+                    return _round_bars(live, info.id, count)
+            else:
+                # Short live cache: fill older bars from real history / the archive so
+                # a 260-bar engine or 500-bar backtest is not silently truncated.
+                merged = _merge_live_with_history(symbol, tf, live, count)
+                if merged:
+                    return _round_bars(merged, info.id, count)
+            if len(live) >= min(count, 20):
+                return _round_bars(live, info.id, count)
+    if tape_allowed(allow_tape):
+        return _tape_candles(info.id, tf, count, end_ts)
+    meta = history(symbol, tf, count, end_ts, allow_fallback=True)
+    return list(meta.get("bars") or [])
+
+
+def tape_candles(symbol: str, timeframe: str, count: int, end_ts: int | None = None) -> list[dict]:
+    """The deterministic demo/test series, only ever called explicitly."""
+    info = symbol_info(symbol)
+    return _tape_candles(info.id, timeframe, count, end_ts)
 
 
 def _round_bar(bar: dict, digits: int) -> dict:

@@ -1,0 +1,68 @@
+/* Plan cards on /subscription: the same snow lip the desk panels wear, so the
+   billing page joins the season without changing its vault look. Scoped to
+   winter being on — the Snow switch removes it with everything else. */
+
+.card {
+  position: relative;
+  overflow: hidden;
+}
+
+/* the seasonal banner: a warm champagne wash with a gold hairline along the top */
+.gift {
+  position: relative;
+  overflow: hidden;
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+  background:
+    linear-gradient(110deg, color-mix(in srgb, var(--accent) 11%, transparent), transparent 58%),
+    color-mix(in srgb, var(--accent) 4%, var(--surface-2));
+}
+
+.gift::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--accent) 55%, transparent), transparent);
+  pointer-events: none;
+}
+
+.giftIcon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex: none;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.giftBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 36px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 34%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  padding: 0 0.9rem;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent-ink);
+  transition: background 160ms ease, border-color 160ms ease;
+}
+
+.giftBtn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+.giftEyebrow {
+  color: var(--accent-ink);
+}
+
+.giftBtn:disabled {
+  opacity: 0.7;
+  cursor: default;
+}

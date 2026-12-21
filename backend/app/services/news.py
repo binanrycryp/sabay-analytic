@@ -37,7 +37,7 @@ import json
 import re
 import threading
 import time
-import xml.etree.ElementTree as ET
+import xml.etree.ElementTree as StdET
 from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -47,6 +47,8 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+from defusedxml import DefusedXmlException
+from defusedxml import ElementTree as ET
 
 from app.core.config import DATA_DIR
 
@@ -216,8 +218,10 @@ def _tag_for(text: str, fallback: str) -> str:
 def parse_feed(xml_text: str, feed: Feed) -> list[dict[str, Any]]:
     """Parse one RSS/Atom document into desk items. Bad items are skipped."""
     try:
+        # N-03: the feed is untrusted XML — defusedxml rejects entity-expansion
+        # ("billion laughs"), external entities and DTD abuse before parsing.
         root = ET.fromstring(xml_text)
-    except ET.ParseError:
+    except (StdET.ParseError, DefusedXmlException):
         return []
     # RSS 2.0 → channel/item; Atom → entry
     nodes = root.findall("./channel/item") or [

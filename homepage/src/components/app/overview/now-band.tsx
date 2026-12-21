@@ -343,7 +343,7 @@ function YourDay({ me }: { me: Me | null }) {
           <p className="mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-[var(--d3-text-3)]">
             <span>Resets at midnight GMT+7</span>
             <Link
-              href="/subscription"
+              href="/dashboard/subscription"
               className="d3-focus inline-flex items-center gap-1 text-[var(--accent)] hover:underline"
             >
               Manage <ArrowUpRight className="h-3 w-3" />

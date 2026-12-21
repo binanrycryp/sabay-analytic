@@ -1,7 +1,5 @@
 import type { Metadata } from "next";
 import { DeskShell } from "@/components/app/shell";
-import { WinterScene } from "@/components/festive/winter-scene";
-import "@/components/festive/winter-desk.css";
 
 export const metadata: Metadata = {
   title: "Desk",
@@ -10,10 +8,6 @@ export const metadata: Metadata = {
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
-    <>
-      <DeskShell>{children}</DeskShell>
-      {/* the winter night behind the desk chrome — gutters and edges only */}
-      <WinterScene />
-    </>
+    <DeskShell>{children}</DeskShell>
   );
 }

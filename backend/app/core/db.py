@@ -31,11 +31,18 @@ def _integer_as_bigint(element, compiler, **kw):  # pragma: no cover - dialect h
 def _make_engine(url: str):
     if url.startswith("sqlite:///"):
         Path(url.removeprefix("sqlite:///")).parent.mkdir(parents=True, exist_ok=True)
+        # Bounded but roomy pool: a burst of page loads runs several requests per
+        # user in parallel, and the old default (5 + 10 overflow) queued them
+        # until the 30 s pool timeout. LIFO keeps the hot connections hot.
         engine = create_engine(
             url,
             echo=False,
             future=True,
             connect_args={"check_same_thread": False},
+            pool_size=15,
+            max_overflow=30,
+            pool_timeout=15,
+            pool_use_lifo=True,
         )
 
         @event.listens_for(engine, "connect")
@@ -47,13 +54,29 @@ def _make_engine(url: str):
             # writing; 5 s made those writers fail with 'database is locked' and
             # the terminal showed a raw 500 instead of a read.
             cursor.execute("PRAGMA busy_timeout=30000")
+            # WAL + NORMAL is durable enough for this workload and removes an
+            # fsync from every commit (much faster under concurrent writes).
+            cursor.execute("PRAGMA synchronous=NORMAL")
+            cursor.execute("PRAGMA cache_size=-32000")
+            cursor.execute("PRAGMA temp_store=MEMORY")
             cursor.close()
 
         return engine
     # Postgres / Neon: recycle before Neon's idle scale-to-zero drops a pooled
     # connection, and pre-ping so a recycled socket is replaced instead of
-    # raising on the next request.
-    return create_engine(url, echo=False, future=True, pool_pre_ping=True, pool_recycle=240)
+    # raising on the next request. The pool is sized for the threadpool's
+    # concurrency so parallel page loads wait on the DB instead of the pool.
+    return create_engine(
+        url,
+        echo=False,
+        future=True,
+        pool_pre_ping=True,
+        pool_recycle=240,
+        pool_size=10,
+        max_overflow=20,
+        pool_timeout=15,
+        pool_use_lifo=True,
+    )
 
 
 engine = _make_engine(settings.database_url)
@@ -103,12 +126,33 @@ _ADDED_COLUMNS: tuple[tuple[str, str, str], ...] = (
     # evidence that justified the entry.
     ("signals", "result_notified_at", "INTEGER"),
     ("signals", "why_json", "TEXT"),
+    ("signals", "order_type", "VARCHAR(12)"),
     # Added with MAE/MFE capture: how far a trade went for and against before it
     # settled. Nullable: historical rows stay unknown rather than being invented.
     ("signals", "mfe_r", "FLOAT"),
     ("signals", "mae_r", "FLOAT"),
     # Added with per-milestone results: which outcome was already announced.
     ("signals", "result_state", "VARCHAR(16)"),
+    # Added with the profile page: the account logo is a preset id, not a URL.
+    ("users", "avatar", "VARCHAR(120)"),
+    # Added with staff-granted plans: when a granted paid plan ends, or NULL.
+    ("users", "plan_expires_at", "INTEGER"),
+    # Added with UI diagnostics: the shared gate ladder's rung, strength and grade
+    # travel with the stored card instead of disappearing after creation.
+    ("cards", "tier", "VARCHAR(32)"),
+    ("cards", "tier_label", "VARCHAR(120)"),
+    ("cards", "strength", "FLOAT"),
+    ("cards", "grade", "VARCHAR(4)"),
+    ("cards", "trade_ready", "BOOLEAN"),
+    ("cards", "warnings_json", "TEXT"),
+    # Added with the F-02 referral fix: when a referral code paid its reward.
+    ("referrals", "rewarded_at", "INTEGER"),
+    # Self-service security: e-mail 2FA, weak-password upgrade prompt, expiry reminder.
+    ("users", "two_factor_enabled", "BOOLEAN NOT NULL DEFAULT 0"),
+    ("users", "password_weak", "BOOLEAN NOT NULL DEFAULT 0"),
+    ("users", "plan_reminded_at", "INTEGER"),
+    # One verification-code table now serves verify / password_reset / 2fa.
+    ("email_verifications", "purpose", "VARCHAR(24) NOT NULL DEFAULT 'verify'"),
 )
 
 

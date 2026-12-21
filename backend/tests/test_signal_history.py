@@ -59,3 +59,40 @@ def test_signals_can_be_filtered_by_timeframe(client: TestClient, pro_account) -
     body = client.get("/api/v1/signals?symbol=GBPUSD&timeframe=4h&limit=50").json()["data"]["signals"]
     assert body, "the pair must have its own row"
     assert {row["timeframe"] for row in body} == {"4h"}
+
+
+def test_signal_history_limit_is_not_capped_at_one_hundred(client: TestClient, pro_account) -> None:
+    """The Chart asks for the full history; the old cap silently cut it at 100."""
+    for _ in range(105):
+        _signal("NZDUSD", "15m", "BUY", None)
+    response = client.get("/api/v1/signals?symbol=NZDUSD&timeframe=15m&limit=500")
+    assert response.status_code == 200, response.text
+    body = response.json()["data"]["signals"]
+    assert len(body) == 105
+
+
+def test_signal_feed_never_shows_another_accounts_private_reads(client: TestClient, pro_account) -> None:
+    global_id = _signal("AUDUSD", "15m", "BUY", None)
+    with SessionLocal() as db:
+        other = Signal(
+            id=new_id("sig"),
+            user_id="usr_somebody_else",
+            symbol="AUDUSD",
+            timeframe="15m",
+            kind="PLAN",
+            direction="BUY",
+            entry=100.0,
+            target=110.0,
+            stop=95.0,
+            conviction="Standard",
+            playbook="auto",
+            state="pending",
+            opened_at=now_ms(),
+        )
+        db.add(other)
+        db.commit()
+        other_id = other.id
+    rows = client.get("/api/v1/signals?symbol=AUDUSD&limit=100").json()["data"]["signals"]
+    ids = {row["id"] for row in rows}
+    assert global_id in ids
+    assert other_id not in ids, "another account's read must not leak into this account's feed"

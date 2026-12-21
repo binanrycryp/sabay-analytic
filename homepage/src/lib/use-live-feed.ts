@@ -217,9 +217,29 @@ export function useLiveFeed(
       };
     };
 
+    // A stream kept open in a hidden tab occupies a server stream slot and
+    // keeps receiving frames nobody is looking at. Close it when hidden and
+    // reconnect (retrying from 1s) the moment the tab comes back.
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") {
+        closedByUs = true;
+        if (timer) window.clearTimeout(timer);
+        timer = undefined;
+        source?.close();
+        source = null;
+        setFeed((current) => ({ ...current, connected: false }));
+      } else if (closedByUs) {
+        closedByUs = false;
+        retryRef.current = 1000;
+        connect();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+
     connect();
     return () => {
       closedByUs = true;
+      document.removeEventListener("visibilitychange", onVisibility);
       if (timer) window.clearTimeout(timer);
       source?.close();
     };

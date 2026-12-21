@@ -7,11 +7,12 @@ from __future__ import annotations
 
 import json
 from datetime import UTC
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Query
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from app.api.admin import AdminUser
 from app.core.deps import DB, CurrentUser
 from app.core.errors import ApiError
 from app.engines.bootstrap import ENGINE_REGISTRY
@@ -33,6 +34,7 @@ from app.engines.llm.agents import AnalysisRequest, Orchestrator
 from app.engines.llm.providers import router_from_env
 from app.engines.llm.tools import EngineToolCatalog, ToolPolicy
 from app.engines.llm.validation import PublishGate, SignalProposal
+from app.engines.portfolio import PortfolioConfig, validate_portfolio_exposure
 from app.engines.risk import RiskConfig, validate_trading_plan
 from app.engines.schemas import EngineInput, MarketData, TradingPlan
 
@@ -54,6 +56,16 @@ class PlanValidationIn(BaseModel):
     contract: dict[str, Any] | None = None
     account: dict[str, Any] | None = None
     min_reward_risk: float | None = Field(default=None, gt=0)
+
+
+class PortfolioCheckIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    symbol: str
+    side: Literal["BUY", "SELL"]
+    risk_percent: float = Field(gt=0)
+    open_positions: list[dict[str, Any]] = Field(default_factory=list)
+    limits: dict[str, float] | None = None
 
 
 class SignalRecordingIn(BaseModel):
@@ -203,17 +215,29 @@ def learning_memory(
     db: DB,
     symbol: str | None = None,
     timeframe: str | None = None,
-    refresh: bool = Query(default=False, description="re-derive the lessons first"),
 ) -> dict[str, Any]:
     """What the desk has learned about itself, and the exact block the model is given.
 
-    `refresh=true` recomputes the lessons from the graded record first, so the page
-    can show a number that is current rather than one from the last sweep.
+    Read-only (F-11): recomputing the lessons is a write and lives on
+    ``POST /engines/learning/memory/refresh``.
     """
     from app.engines.llm import memory as desk_memory
 
-    if refresh:
-        desk_memory.derive(db)
+    data = desk_memory.snapshot(db, symbol, timeframe)
+    return {"ok": True, "data": data}
+
+
+@router.post("/learning/memory/refresh")
+def learning_memory_refresh(
+    user: CurrentUser,
+    db: DB,
+    symbol: str | None = None,
+    timeframe: str | None = None,
+) -> dict[str, Any]:
+    """Re-derive the lessons from the graded record, then return the snapshot."""
+    from app.engines.llm import memory as desk_memory
+
+    desk_memory.derive(db)
     data = desk_memory.snapshot(db, symbol, timeframe)
     return {"ok": True, "data": data}
 
@@ -231,7 +255,7 @@ def learning_lessons(
 
 
 @router.post("/learning/lessons")
-def learning_add_lesson(body: LessonIn, user: CurrentUser, db: DB) -> dict[str, Any]:
+def learning_add_lesson(body: LessonIn, admin: AdminUser, db: DB) -> dict[str, Any]:
     try:
         lesson = add_lesson(
             db,
@@ -259,9 +283,9 @@ def learning_change_proposal(body: ChangeProposalIn, user: CurrentUser) -> dict[
 
 
 @router.post("/learning/signals")
-def learning_record_signal(body: SignalRecordingIn, user: CurrentUser, db: DB) -> dict[str, Any]:
+def learning_record_signal(body: SignalRecordingIn, admin: AdminUser, db: DB) -> dict[str, Any]:
     try:
-        signal = record_signal(db, body.proposal, body.snapshot, user_id=user.id)
+        signal = record_signal(db, body.proposal, body.snapshot, user_id=admin.id)
     except ValueError as exc:
         raise ApiError("bad_request", str(exc)) from exc
     db.commit()
@@ -269,7 +293,7 @@ def learning_record_signal(body: SignalRecordingIn, user: CurrentUser, db: DB) -
 
 
 @router.post("/learning/signals/{signal_id}/outcome")
-def learning_record_outcome(signal_id: int, body: OutcomeIn, user: CurrentUser, db: DB) -> dict[str, Any]:
+def learning_record_outcome(signal_id: int, body: OutcomeIn, admin: AdminUser, db: DB) -> dict[str, Any]:
     try:
         result = record_outcome(db, signal_id, body.outcome, exit_price=body.exit_price)
     except LookupError as exc:
@@ -281,7 +305,7 @@ def learning_record_outcome(signal_id: int, body: OutcomeIn, user: CurrentUser, 
 
 
 @router.post("/learning/signals/{signal_id}/investigate")
-def learning_investigate(signal_id: int, user: CurrentUser, db: DB) -> dict[str, Any]:
+def learning_investigate(signal_id: int, admin: AdminUser, db: DB) -> dict[str, Any]:
     try:
         report = investigate(db, signal_id)
     except LookupError as exc:
@@ -302,6 +326,22 @@ def validate_plan_endpoint(body: PlanValidationIn, user: CurrentUser) -> dict[st
         account=body.account,
     )
     return {"ok": True, "data": validation.model_dump()}
+
+
+@router.post("/validate/portfolio")
+def validate_portfolio(body: PortfolioCheckIn, user: CurrentUser) -> dict[str, Any]:
+    """Check one candidate trade against correlated-cluster and total risk caps."""
+    try:
+        config = PortfolioConfig(**(body.limits or {})) if body.limits else PortfolioConfig()
+        config.validate()
+    except (TypeError, ValueError) as exc:
+        raise ApiError("bad_request", f"invalid portfolio limits: {exc}") from exc
+    result = validate_portfolio_exposure(
+        new_position={"symbol": body.symbol, "side": body.side, "risk_percent": body.risk_percent},
+        open_positions=body.open_positions,
+        config=config,
+    )
+    return {"ok": True, "data": result}
 
 
 @router.post("/validate/market-data")

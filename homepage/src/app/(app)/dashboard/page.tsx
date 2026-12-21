@@ -27,11 +27,12 @@
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import {
-  ArrowRight, ArrowUpRight, Bell, Flame, Radar, ScanLine, ShieldCheck, Target,
+  ArrowRight, ArrowUpRight, Bell, CircleCheck, CircleMinus, CircleX, Flame, Radar, ScanLine, ShieldCheck, Target,
 } from "lucide-react";
 
 import { Async } from "@/components/app/async";
 import { NowBand } from "@/components/app/overview/now-band";
+import { DeskBrief } from "@/components/app/overview/desk-brief";
 import { Empty, Meter, PageHead, Panel, SectionTitle } from "@/components/app/ui";
 import { PairMark } from "@/components/brand/pair";
 import { Holly } from "@/components/festive/holly";
@@ -108,7 +109,10 @@ function QuoteCell({ quote, isMover }: { quote: LiveQuote; isMover: boolean }) {
   const delayed = quote.data_status && quote.data_status !== "LIVE" ? quote.data_status.toLowerCase() : null;
 
   return (
-    <div className="group relative bg-[var(--d3-surface)] px-4 py-3.5 transition-colors hover:bg-[var(--d3-surface-2)]">
+    <div
+      title={quote.note}
+      className="group relative bg-[var(--d3-surface)] px-4 py-3.5 transition-colors hover:bg-[var(--d3-surface-2)]"
+    >
       {isMover ? (
         <span
           aria-hidden
@@ -222,14 +226,25 @@ function MarketBoard() {
           ))}
           {/* The cell that completes the grid is the way in. */}
           <Link
-            href="/terminal"
-            className="d3-focus group flex flex-col justify-between gap-3 bg-[var(--d3-surface)] px-4 py-3.5 transition-colors hover:bg-[var(--d3-surface-2)]"
+            href="/dashboard/terminal"
+            className="d3-focus group relative flex flex-col justify-between gap-3 overflow-hidden bg-[linear-gradient(135deg,color-mix(in_srgb,var(--accent)_10%,var(--d3-surface)),var(--d3-surface)_58%)] px-4 py-3.5 transition-colors hover:bg-[var(--d3-surface-2)]"
           >
-            <span className="grid h-6 w-6 place-items-center rounded-lg border border-[var(--d3-line)] text-[var(--d3-text-3)] transition-colors group-hover:border-[var(--accent)]/45 group-hover:text-[var(--accent)]">
-              <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
+            <span
+              aria-hidden
+              className="pointer-events-none absolute -top-10 -right-8 h-28 w-28 rounded-full opacity-50 blur-2xl transition-opacity group-hover:opacity-90"
+              style={{ background: "radial-gradient(circle, color-mix(in srgb, var(--accent) 30%, transparent), transparent 68%)" }}
+            />
+            <span className="relative flex items-center justify-between">
+              <span className="grid h-7 w-7 place-items-center rounded-lg border border-[var(--accent)]/35 bg-[var(--accent-soft)] text-[var(--accent)]">
+                <ScanLine className="h-3.5 w-3.5" />
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-md border border-[var(--d3-line)] px-1.5 py-[2px] font-mono text-[10px] tracking-[0.08em] text-[var(--d3-text-3)] uppercase transition-colors group-hover:border-[var(--accent)]/40 group-hover:text-[var(--accent)]">
+                terminal
+                <ArrowRight className="h-2.5 w-2.5 transition-transform group-hover:translate-x-0.5" />
+              </span>
             </span>
-            <span>
-              <span className="block text-[13px] font-medium text-[var(--d3-text)]">Read a chart</span>
+            <span className="relative">
+              <span className="block text-[13.5px] font-semibold text-[var(--d3-text)]">Read a chart</span>
               <span className="mt-0.5 block text-[11.5px] leading-snug text-[var(--d3-text-3)]">
                 Seven instruments, every timeframe, one card.
               </span>
@@ -264,7 +279,7 @@ function entryDigits(value: number): number {
 function LatestCards({ cards }: { cards: ReturnType<typeof useApi<{ cards: Card[]; count: number }>> }) {
   return (
     <Panel className="p-0">
-      <Head title="Latest cards" right={<MoreLink href="/terminal">New read</MoreLink>} />
+      <Head title="Latest cards" right={<MoreLink href="/dashboard/terminal">New read</MoreLink>} />
       <div className="border-t border-[var(--d3-line)]">
         <Async query={cards}>
           {(data) =>
@@ -284,7 +299,7 @@ function LatestCards({ cards }: { cards: ReturnType<typeof useApi<{ cards: Card[
                   return (
                     <li key={card.id}>
                       <Link
-                        href="/terminal"
+                        href="/dashboard/terminal"
                         className="d3-focus group flex items-center gap-3 px-5 py-3.5 transition-colors hover:bg-[var(--d3-surface-2)] sm:gap-4 sm:px-6"
                       >
                         <span
@@ -402,6 +417,27 @@ function RecordBody({ data }: { data: RecordDetail }) {
           </div>
         </div>
 
+        {/* The grading rule, written once: every closed card lands in exactly
+            one of these buckets, and the losses stay on the record. */}
+        <div className="mt-4 grid gap-2 sm:grid-cols-3">
+          {[
+            { icon: CircleCheck, tint: "var(--bull)", title: "Target first", body: "A target reached before the stop grades a win at that R." },
+            { icon: CircleX, tint: "var(--bear)", title: "Stop first", body: "A stop touched before any target grades the full −1R loss." },
+            { icon: CircleMinus, tint: "var(--d3-text-3)", title: "Same minute or expiry", body: "Ambiguous bars count as the stop; expiry closes at the mark." },
+          ].map((rule) => (
+            <div
+              key={rule.title}
+              className="rounded-xl border border-[var(--d3-line)] bg-[var(--d3-surface-2)] px-3.5 py-3"
+            >
+              <p className="flex items-center gap-2 text-[12.5px] font-medium text-[var(--d3-text)]">
+                <rule.icon aria-hidden className="h-3.5 w-3.5 shrink-0" style={{ color: rule.tint }} />
+                {rule.title}
+              </p>
+              <p className="mt-1 text-[11.5px] leading-relaxed text-[var(--d3-text-3)]">{rule.body}</p>
+            </div>
+          ))}
+        </div>
+
         <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 font-mono text-[11px] text-[var(--d3-text-3)]">
           <span>pending {data.pending ?? 0}</span>
           <span>unfilled {data.unfilled ?? 0}</span>
@@ -433,18 +469,44 @@ function RecordBody({ data }: { data: RecordDetail }) {
         ))}
       </div>
 
-      {equity.length >= 2 ? (
-        <div className="mt-3 rounded-xl border border-[var(--d3-line)] bg-[var(--d3-surface-2)] px-4 pt-3 pb-1">
-          <div className="flex items-center justify-between text-[12px] text-[var(--d3-text-3)]">
-            <span className="d3-label text-[10.5px]">Equity · R</span>
-            <span className="font-mono tabular-nums text-[var(--d3-text-2)]">
-              {lastR >= 0 ? "+" : ""}
-              {lastR.toFixed(2)} R
-            </span>
+      {equity.length >= 2 ? (() => {
+        // Drawdown is read straight off the cumulative R curve; the best and
+        // worst steps come from its per-trade deltas.
+        let peak = equity[0];
+        let drawdown = 0;
+        let best = 0;
+        let worst = 0;
+        for (let i = 1; i < equity.length; i++) {
+          peak = Math.max(peak, equity[i]);
+          drawdown = Math.min(drawdown, equity[i] - peak);
+          const step = equity[i] - equity[i - 1];
+          best = Math.max(best, step);
+          worst = Math.min(worst, step);
+        }
+        return (
+          <div className="mt-3 rounded-xl border border-[var(--d3-line)] bg-[var(--d3-surface-2)] px-4 pt-3 pb-2">
+            <div className="flex items-center justify-between text-[12px] text-[var(--d3-text-3)]">
+              <span className="d3-label text-[10.5px]">Equity · R</span>
+              <span className="font-mono tabular-nums text-[var(--d3-text-2)]">
+                {lastR >= 0 ? "+" : ""}
+                {lastR.toFixed(2)} R
+              </span>
+            </div>
+            <EquityArea equity={equity} />
+            <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-[var(--d3-line)] py-2.5 font-mono text-[10.5px] text-[var(--d3-text-3)] tabular-nums">
+              <span>
+                max drawdown <span className="text-[var(--d3-text-2)]">{drawdown === 0 ? "0.00" : drawdown.toFixed(2)} R</span>
+              </span>
+              <span>
+                best trade <span style={{ color: "var(--bull)" }}>+{best.toFixed(2)} R</span>
+              </span>
+              <span>
+                worst trade <span style={{ color: "var(--bear)" }}>{worst.toFixed(2)} R</span>
+              </span>
+            </div>
           </div>
-          <EquityArea equity={equity} />
-        </div>
-      ) : null}
+        );
+      })() : null}
 
       <div className="mt-4">
         <div className="flex justify-between text-[12px] text-[var(--d3-text-3)]">
@@ -507,7 +569,7 @@ function RecordBody({ data }: { data: RecordDetail }) {
 function RecordPanel({ record }: { record: ReturnType<typeof useApi<TrackRecord>> }) {
   return (
     <Panel className="p-0">
-      <Head title="Record · 30 days" right={<MoreLink href="/signals">Full record</MoreLink>} />
+      <Head title="Record · 30 days" right={<MoreLink href="/dashboard/signals">Full record</MoreLink>} />
       <div className="border-t border-[var(--d3-line)] p-5 sm:p-6">
         <Async query={record}>{(data) => <RecordBody data={data} />}</Async>
       </div>
@@ -580,10 +642,10 @@ function PulsePanel({ pulse }: { pulse: ReturnType<typeof useApi<PulsePayload>> 
 /* ── quick actions ─────────────────────────────────────────────────── */
 
 const QUICK = [
-  { href: "/terminal", label: "Analyze a chart", hint: "One card, one direction", icon: Target, color: "var(--accent)", soft: "var(--accent-soft)" },
-  { href: "/signals", label: "Desk feed", hint: "Every published setup", icon: Radar, color: "var(--bull)", soft: "var(--bull-soft)" },
-  { href: "/chart-analyzer", label: "Read a screenshot", hint: "Vision + engine card", icon: ScanLine, color: "var(--info)", soft: "var(--info-soft)" },
-  { href: "/alerts", label: "Price alerts", hint: "Pinged when price arrives", icon: Bell, color: "var(--violet)", soft: "var(--violet-soft)" },
+  { href: "/dashboard/terminal", label: "Analyze a chart", hint: "One card, one direction", icon: Target, color: "var(--accent)", soft: "var(--accent-soft)" },
+  { href: "/dashboard/signals", label: "Desk feed", hint: "Every published setup", icon: Radar, color: "var(--bull)", soft: "var(--bull-soft)" },
+  { href: "/dashboard/chart-analyzer", label: "Read a screenshot", hint: "Vision + engine card", icon: ScanLine, color: "var(--info)", soft: "var(--info-soft)" },
+  { href: "/dashboard/alerts", label: "Price alerts", hint: "Pinged when price arrives", icon: Bell, color: "var(--violet)", soft: "var(--violet-soft)" },
 ] as const;
 
 function QuickActions() {
@@ -683,10 +745,16 @@ export default function DashboardPage() {
         title={when && name ? `${when.greeting}, ${name}.` : "Your desk"}
         sub="Live prices, the newest cards and the honest record. Every number on this page comes from the desk API — nothing is pre-filled."
         right={
-          <Link href="/terminal" className="deck-cta">
-            <Radar className="h-3.5 w-3.5" />
-            Open terminal
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link href="/dashboard/chart-analyzer" className="d3-btn">
+              <ScanLine className="h-3.5 w-3.5" />
+              Read chart
+            </Link>
+            <Link href="/dashboard/terminal" className="deck-cta">
+              <Radar className="h-3.5 w-3.5" />
+              Open terminal
+            </Link>
+          </div>
         }
       />
 
@@ -697,6 +765,8 @@ export default function DashboardPage() {
           <NowBand me={me.data} />
 
           <MarketBoard />
+
+          <DeskBrief />
 
           <div className="grid gap-4 lg:grid-cols-[1.08fr_0.92fr]">
             <LatestCards cards={cards} />

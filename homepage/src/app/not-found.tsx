@@ -95,7 +95,7 @@ export default function NotFound() {
         </div>
       </main>
 
-      <PineHorizon className="pointer-events-none absolute inset-x-0 bottom-0 h-[64px] w-full sm:h-[96px]" />
+      <PineHorizon className="pointer-events-none absolute inset-x-0 bottom-0 h-[112px] w-full sm:h-[168px]" />
     </div>
   );
 }

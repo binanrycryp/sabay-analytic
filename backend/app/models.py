@@ -25,6 +25,20 @@ class User(Base):
     #: Desk staff only: unlocks /admin (plan changes, usage, user lookup).
     is_admin: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     email_verified: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    #: Second factor: sign-in also needs a 6-digit e-mail code when enabled.
+    two_factor_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    #: The stored password fails the current registration policy (legacy account),
+    #: so the UI prompts the owner to change it (RT-06).
+    password_weak: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    #: When the 3-day "your granted plan ends soon" reminder was last delivered.
+    plan_reminded_at: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    #: The account logo: one of AVATAR_PRESETS as ``color/icon`` (e.g. ``gold/candle``),
+    #: or NULL for the default initials disc. Never a URL — nothing to fetch, nothing to leak.
+    avatar: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    #: When a staff-granted paid plan ends (epoch ms), or NULL for "no expiry" —
+    #: which is what every real purchase uses, because subscriptions carry their
+    #: own dates. An expired plan reads as Free everywhere via limits_for().
+    plan_expires_at: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[int] = mapped_column(Integer, nullable=False)
     deleted_at: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
@@ -111,6 +125,13 @@ class Card(Base):
     structure: Mapped[str] = mapped_column(Text, nullable=False)
     smart_money: Mapped[str] = mapped_column(Text, nullable=False)
     reasoning: Mapped[str] = mapped_column(Text, nullable=False)
+    #: Diagnostics from the shared structural gate (nullable for legacy cards).
+    tier: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    tier_label: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    strength: Mapped[float | None] = mapped_column(Float, nullable=True)
+    grade: Mapped[str | None] = mapped_column(String(4), nullable=True)
+    trade_ready: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    warnings_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     state: Mapped[str] = mapped_column(String(20), nullable=False)
     rechecks_used: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     recheck_day: Mapped[str | None] = mapped_column(String(10), nullable=True)
@@ -207,6 +228,9 @@ class Signal(Base):
     #: "RANGE", ...). Nullable on purpose: signals published before this column
     #: existed must stay unknown rather than be back-filled with a guess.
     regime: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    #: Execution type: "MARKET" fills at the publication quote, "LIMIT" only on a
+    #: touch. Nullable for legacy rows; the grader infers from ``kind`` when unset.
+    order_type: Mapped[str | None] = mapped_column(String(12), nullable=True)
     #: Provenance: "seed" for demo history, "live" for a published card. Demo rows
     #: are excluded from lane benching and family weights.
     source: Mapped[str | None] = mapped_column(String(16), nullable=True)
@@ -305,6 +329,27 @@ class Referral(Base):
     code: Mapped[str] = mapped_column(String(24), nullable=False, unique=True)
     signups: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     created_at: Mapped[int] = mapped_column(Integer, nullable=False)
+    # F-02: the moment this code paid its one-time reward, or NULL. Guarded by a
+    # conditional UPDATE so a reward can never be claimed twice, even after the
+    # referrer is later downgraded.
+    rewarded_at: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
+class ReferralSignup(Base):
+    """One counted signup per (referral, referred account).
+
+    F-02: the signups counter used to be a button anyone could press thirty
+    times. A signup now requires the referrer's code, cannot come from the
+    referrer themselves, and is counted once per referred account.
+    """
+
+    __tablename__ = "referral_signups"
+    __table_args__ = (UniqueConstraint("referral_id", "user_id", name="uq_referral_signup"),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    referral_id: Mapped[str] = mapped_column(ForeignKey("referrals.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    created_at: Mapped[int] = mapped_column(Integer, nullable=False)
 
 
 class NewsItem(Base):
@@ -357,6 +402,45 @@ class BacktestRun(Base):
     created_at: Mapped[int] = mapped_column(Integer, nullable=False)
 
 
+class EmailVerification(Base):
+    """One live e-mail verification code per request (F-09).
+
+    The code itself is never stored: only its SHA-256. A code expires after 15
+    minutes, is consumed on the first success, and locks after a handful of
+    wrong guesses so it cannot be brute-forced.
+    """
+
+    __tablename__ = "email_verifications"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    #: Which flow owns this code: ``verify``, ``password_reset`` or ``2fa``.
+    purpose: Mapped[str] = mapped_column(String(24), default="verify", nullable=False)
+    code_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[int] = mapped_column(Integer, nullable=False)
+    expires_at: Mapped[int] = mapped_column(Integer, nullable=False)
+    attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    consumed_at: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
+class LoginThrottle(Base):
+    """Persistent failed-auth throttle with progressive lockout (Phase 6).
+
+    The in-memory minute buckets stop bursts; this table stops the next window.
+    One row per key (``email:<sha256>``, ``ip:<sha256>``): it survives a process
+    restart and is shared across workers, so rotating IPs or restarting the API
+    cannot reset an account's lockout. Rows carry no raw address — only a hash.
+    """
+
+    __tablename__ = "login_throttles"
+
+    key: Mapped[str] = mapped_column(String(80), primary_key=True)
+    failures: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    strikes: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    locked_until: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    updated_at: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
 class GoogleIdentity(Base):
     """Google account linked to a desk user.
 
@@ -403,3 +487,52 @@ class AuditLog(Base):
     action: Mapped[str] = mapped_column(String(40), nullable=False)
     detail: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[int] = mapped_column(Integer, nullable=False)
+
+class HistoryBar(Base):
+    """Validated provider OHLCV persisted for reuse across restarts.
+
+    Additive table owned by the history archive (``services/history_archive.py``).
+    One row per (symbol, timeframe, bar-open ms). Only real provider bars that
+    passed validation are written here; the synthetic tape never reaches it.
+    """
+
+    __tablename__ = "history_bars"
+
+    symbol: Mapped[str] = mapped_column(String(32), primary_key=True)
+    timeframe: Mapped[str] = mapped_column(String(8), primary_key=True)
+    t: Mapped[int] = mapped_column(Integer, primary_key=True)
+    o: Mapped[float] = mapped_column(Float, nullable=False)
+    h: Mapped[float] = mapped_column(Float, nullable=False)
+    l: Mapped[float] = mapped_column(Float, nullable=False)  # noqa: E741 - OHLC column name
+    c: Mapped[float] = mapped_column(Float, nullable=False)
+    v: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    provider: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    provider_symbol: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    basis: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    fetched_at: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class AnalyzerJob(Base):
+    """Durable Chart Analyzer job record (survives a backend restart).
+
+    The live job state still lives in memory for fast progress polling; every
+    transition is mirrored here so a completed read can be retrieved after a
+    restart, and an interrupted run reports itself as interrupted rather than
+    vanishing.
+    """
+
+    __tablename__ = "analyzer_jobs"
+    __table_args__ = (Index("ix_analyzer_jobs_user_started", "user_id", "started"),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    user_id: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    stage: Mapped[str] = mapped_column(String(32), nullable=False, default="queued")
+    stage_label: Mapped[str] = mapped_column(String(120), nullable=False, default="Queued")
+    stage_detail_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
+    steps_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    steps_planned_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    started: Mapped[int] = mapped_column(Integer, nullable=False)
+    finished: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    data_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)

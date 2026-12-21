@@ -114,3 +114,16 @@ def test_analysis_records_its_data_snapshot(client, monkeypatch):
     assert snapshot["closed_bars"] == 60
     assert snapshot["data_status"] == "LIVE"
     assert snapshot["received_at"] <= int(time.time() * 1000)
+
+
+def test_market_plan_is_the_shared_decision_and_costs_no_quota(client, account):
+    """The Chart page reads the same gate-ladder plan Terminal and the Analyzer use."""
+    plan_response = client.get("/api/v1/markets/plan?symbol=XAUUSD&timeframe=15m&risk=Medium")
+    assert plan_response.status_code == 200
+    plan = plan_response.json()["data"]
+    analysis = client.get("/api/v1/markets/analysis?symbol=XAUUSD&timeframe=15m&risk=Medium").json()["data"]
+    decision = analysis["decision"]
+    for key in ("direction", "entry", "stop", "tp1", "tp2", "rr", "tier", "trade_ready"):
+        assert plan[key] == decision.get(key), key
+    assert plan["source"] == "shared structural gate ladder"
+    assert "quota" not in plan

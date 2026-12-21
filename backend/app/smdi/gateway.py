@@ -419,8 +419,27 @@ class _Client:
         return (symbol, frame) in self.subscriptions
 
 
+def _origin_allowed(origin: str | None) -> bool:
+    """Browser WebSocket handshakes must come from our own front-end.
+
+    Non-browser clients send no Origin header and are checked by the session
+    requirement instead. This blocks a hostile page from opening an
+    authenticated socket with a visitor's cookies even if cookie policy changes.
+    """
+    if not origin:
+        return True
+    allowed = set(settings.cors_list)
+    front = settings.frontend_url.rstrip("/")
+    if front:
+        allowed.add(front)
+    return origin.rstrip("/") in allowed
+
+
 @router.websocket("/ws")
 async def market_data_ws(websocket: WebSocket) -> None:
+    if not _origin_allowed(websocket.headers.get("origin")):
+        await websocket.close(code=4403, reason="origin not allowed")
+        return
     service = get_service()
     user_id = _resolve_user(websocket)
     if user_id is None and not _allow_anon():
@@ -545,11 +564,12 @@ async def _handle_client_message(
     try:
         series = await service.subscribe(symbol, timeframes=(tf,))
     except (CatalogError, Exception) as exc:
+        log.warning("ws subscribe %s failed: %s", symbol, type(exc).__name__)
         client.send(
             {
                 "type": "error",
                 "code": "provider_unavailable",
-                "message": str(exc),
+                "message": "The market data provider is not available right now.",
                 "symbol": symbol,
             }
         )

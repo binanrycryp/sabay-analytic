@@ -32,8 +32,8 @@
   --d3-coral-soft: rgba(246, 70, 93, 0.12);
   --d3-ice: #9ec8f0;
 
-  --d3-r: 12px;
-  --d3-r-sm: 10px;
+  --d3-r: 4px;
+  --d3-r-sm: 3px;
 }
 
 /* ── type ──────────────────────────────────────────────────────────────── */
@@ -48,11 +48,11 @@
 }
 
 .d3-h1 {
-  font-family: var(--font-display);
-  font-size: clamp(1.6rem, 2.4vw, 1.95rem);
-  line-height: 1.12;
-  font-weight: 700;
-  letter-spacing: -0.032em;
+  font-family: var(--font-serif);
+  font-size: clamp(1.9rem, 2.9vw, 2.45rem);
+  line-height: 1.04;
+  font-weight: 400;
+  letter-spacing: -0.015em;
   color: var(--d3-text);
 }
 
@@ -177,7 +177,7 @@
   gap: 0.45rem;
   height: 38px;
   padding: 0 1rem;
-  border-radius: 9px;
+  border-radius: 2px;
   border: 1px solid var(--d3-line-2);
   background: color-mix(in srgb, var(--d3-text) 5%, var(--d3-surface-2));
   font-size: 14px;

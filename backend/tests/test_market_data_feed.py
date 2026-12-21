@@ -248,6 +248,9 @@ def test_one_symbol_failure_does_not_block_another(monkeypatch):
 
     monkeypatch.setattr(feed, "_binance_quote_row", selective)
     monkeypatch.setattr(feed, "_yahoo_quote_row", selective)
+    # EURUSD streams from Biquote; when the adapter has nothing it must fall
+    # back to the labelled Yahoo source instead of failing with Binance.
+    monkeypatch.setattr(feed.biquote, "quote", lambda symbol=None: None)
 
     assert feed.refresh_quote("BTCUSDT") is None
     assert feed.refresh_quote("EURUSD")["price"] == 1.08

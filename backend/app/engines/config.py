@@ -356,6 +356,39 @@ CATALOG: dict[str, ParamSpec] = {
             "ratio",
         ),
         _p(
+            "donchian_period",
+            20,
+            "trend",
+            "int",
+            "Donchian channel lookback.",
+            "Channel is taken over the bars before the current one, so a close can break it.",
+            2,
+            500,
+            "bars",
+        ),
+        _p(
+            "supertrend_period",
+            10,
+            "trend",
+            "int",
+            "Supertrend ATR lookback.",
+            "ATR(period) sets the band width around the bar midpoint.",
+            2,
+            200,
+            "bars",
+        ),
+        _p(
+            "supertrend_multiplier",
+            3.0,
+            "trend",
+            "float",
+            "Supertrend ATR multiplier.",
+            "Bands sit this many ATRs from the midpoint; larger means fewer flips.",
+            0.5,
+            20.0,
+            "multiple",
+        ),
+        _p(
             "ichimoku_tenkan",
             9,
             "trend",
@@ -790,6 +823,9 @@ class IndicatorConfig:
     psar_init: float = 0.02
     psar_step: float = 0.02
     psar_max: float = 0.20
+    donchian_period: int = 20
+    supertrend_period: int = 10
+    supertrend_multiplier: float = 3.0
     ichimoku_tenkan: int = 9
     ichimoku_kijun: int = 26
     ichimoku_senb: int = 52
@@ -907,6 +943,8 @@ class IndicatorConfig:
             raise ConfigError("bb_basis supports only 'sma' in this version")
         if self.psar_init > self.psar_max or self.psar_step > self.psar_max:
             raise ConfigError("Parabolic SAR acceleration values must not exceed psar_max")
+        if self.supertrend_multiplier <= 0:
+            raise ConfigError("supertrend_multiplier must be positive")
         if self.ichimoku_tenkan >= self.ichimoku_kijun:
             raise ConfigError("ichimoku_tenkan must be smaller than ichimoku_kijun")
         if self.ichimoku_senb <= self.ichimoku_kijun:

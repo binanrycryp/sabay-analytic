@@ -14,8 +14,9 @@ they can be asserted in tests rather than trusted in a prompt.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field
-from typing import Any, Iterable
+from typing import Any
 
 # The families an indicator actually belongs to. A read may only take one vote per
 # family, however many members of it agree.
@@ -91,11 +92,11 @@ def discount_evidence(rows: Iterable[dict[str, Any] | Any]) -> Discount:
     raw = 0
     for row in rows:
         label = row.get("label") if isinstance(row, dict) else getattr(row, "label", "")
-        vote = 0.0
-        if isinstance(row, dict):
-            vote = float(row.get("vote") or 0.0)
-        else:
-            vote = float(getattr(row, "vote", 0.0) or 0.0)
+        vote = (
+            float(row.get("vote") or 0.0)
+            if isinstance(row, dict)
+            else float(getattr(row, "vote", 0.0) or 0.0)
+        )
         if vote == 0.0:
             continue
         raw += 1

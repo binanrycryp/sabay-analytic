@@ -110,7 +110,7 @@ def test_desk_levels_are_ordered_for_both_sides() -> None:
     buy = desk_llm.desk_levels(read, "BUY")
     assert buy is not None
     assert buy["stop"] < buy["entry"] < buy["tp1"] < buy["tp2"]
-    assert buy["rr"] == 1.0
+    assert buy["rr"] == 2.8
 
     sell = desk_llm.desk_levels(read, "SELL")
     assert sell is not None
@@ -354,7 +354,12 @@ def test_a_second_press_inside_the_same_bar_does_not_spend_the_panel_again(monke
         return pinned_read["read"]
 
     monkeypatch.setattr(analysis_service, "analyze", pinned_analyze)
-    frozen = 1_780_000_000_000
+    # Freeze inside the current 15m bucket, not at some fixed instant: the read now
+    # drops any bar whose bucket has not closed, so a clock in the past would filter
+    # the whole feed and leave nothing to analyse.
+    from app.core.timeutil import now_ms as _now
+
+    frozen = (_now() // 900_000) * 900_000 + 60_000
     monkeypatch.setattr("app.services.market.now_ms", lambda: frozen)
     monkeypatch.setattr(desk_llm, "_router", lambda: Router())
     first = asyncio.run(desk_llm.ai_read("XAUUSD", "15m", "Medium", deep=True))
@@ -364,3 +369,52 @@ def test_a_second_press_inside_the_same_bar_does_not_spend_the_panel_again(monke
     assert second.get("cached") is True
     assert second["panel"] is not None
     assert first.get("cached") is None
+
+
+def test_prompt_states_data_quality_engine_diagnostics_and_skills():
+    payload = read_payload("BUY", 60)
+    payload["decision"].update(
+        {
+            "tier": "gated",
+            "strength": 0.82,
+            "grade": "A",
+            "trade_ready": False,
+            "extension_atr": 2.6,
+            "rsi14": 78.0,
+            "adx14": 27.0,
+            "htf_strength": 1.2,
+            "atr_ratio": 1.1,
+            "fresh_cross": True,
+            "structure_aligned": True,
+            "warnings": ["Entry is 2.6xATR from the 20 EMA"],
+        }
+    )
+    context = {
+        "read": payload,
+        "engines": {"available": False, "reason": "short history"},
+        "macro": {
+            "fear_greed": {"value": 50, "label": "Neutral", "available": True},
+            "regime": {"label": "Neutral", "ema_gap_pct": {"15m": 0.1}},
+            "volatility": {"atr_percent": 0.4, "state": "Normal", "range_position": 50.0},
+            "upcoming": [],
+            "calendar_available": False,
+        },
+        "news": {"available": False, "stale": False, "reason": "none", "items": [], "feeds_failed": []},
+        "data_quality": {
+            "usable": True,
+            "stale": False,
+            "bars": 300,
+            "provider": "yahoo",
+            "data_status": "LIVE",
+            "age_bars": 0.2,
+        },
+        "strategy": None,
+    }
+    text = desk_llm._prompt(context, "XAUUSD", "15m", 2)
+    assert "DATA QUALITY: usable=True stale=False bars=300 provider=yahoo" in text
+    assert "trade_ready=False" in text and "fresh_cross=True" in text
+    assert "ENTRY WARNINGS" not in text
+    assert "ENGINE WARNINGS: Entry is 2.6xATR" in text
+    system = desk_llm.augment_system("chart_analyst", desk_llm.SYSTEM)
+    assert "Entry timing" in system and "Data quality and freshness" in system
+    assert "Multi-timeframe hierarchy" in system and "Liquidity and execution" in system

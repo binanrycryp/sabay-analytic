@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
+import { DatabaseZap, ScanSearch, ShieldOff } from "lucide-react";
 import { FeatureGrid } from "@/components/marketing/feature-sections";
 import { ScrollDepth } from "@/components/marketing/scroll-3d";
 import { PipelineFilm } from "@/components/marketing/pipeline-film";
+import { ReadAnatomy } from "@/components/marketing/read-anatomy";
 import { CapabilityStrip } from "@/components/marketing/capability-strip";
 import { Hero } from "@/components/marketing/hero";
 import { PairSpotlight } from "@/components/marketing/pair-spotlight";
@@ -20,16 +22,22 @@ export const metadata: Metadata = {
 
 const LIMITS = [
   {
+    icon: ShieldOff,
     title: "No order execution",
     body: "There is no broker connection and no order ticket. Analysis ends where your decision begins.",
+    rule: "No broker module exists in the codebase — not disabled, absent.",
   },
   {
+    icon: DatabaseZap,
     title: "No fabricated prices",
     body: "If a data provider fails, the platform returns an explicit error instead of inventing a fallback quote.",
+    rule: "A failed feed surfaces as an error, never as a plausible number.",
   },
   {
+    icon: ScanSearch,
     title: "No black-box scoring",
     body: "Confidence is rule agreement, and every level traces back to candles you can inspect.",
+    rule: "Each rule that fired is listed, named and open to inspection.",
   },
 ];
 
@@ -45,6 +53,7 @@ const SECTIONS = [
   { id: "hero", label: "Start" },
   { id: "features", label: "Features" },
   { id: "how", label: "How it works" },
+  { id: "anatomy", label: "Anatomy" },
   { id: "markets", label: "Markets" },
   { id: "pricing", label: "Pricing" },
   { id: "cta", label: "Get started" },
@@ -61,23 +70,71 @@ export default function HomePage() {
       <FeatureGrid />
       {/* four chapters, played once on screen: models → chart → engine → signal */}
       <PipelineFilm />
+      {/* one finished read, exploded: plan, zones, desks and the rule count */}
+      <ReadAnatomy />
       <PairSpotlight />
 
-      <section className="border-y border-white/[0.07]">
-        <div className="mx-auto max-w-7xl px-5 sm:px-8">
-          <div className="grid gap-8 py-14 sm:grid-cols-3 sm:gap-12">
-            {LIMITS.map((limit, index) => (
-              <div
-                key={limit.title}
-                data-slide="up"
-                style={{ "--slide-i": index } as React.CSSProperties}
-                className="border-t border-white/[0.09] pt-4"
-              >
-                <span aria-hidden className="block h-[2px] w-6 rounded-full bg-gold-400/60" />
-                <h3 className="mt-3.5 text-[17px] font-semibold text-ink-50">{limit.title}</h3>
-                <p className="mt-2 max-w-[38ch] text-[15px] leading-[1.7] text-ink-400">{limit.body}</p>
-              </div>
-            ))}
+      <section
+        id="limits"
+        className="relative scroll-mt-24 overflow-hidden border-y border-[var(--line-1)]"
+      >
+        <span
+          aria-hidden
+          className="pointer-events-none absolute -top-20 left-1/4 h-64 w-[46rem] bg-[radial-gradient(closest-side,rgba(240,185,11,0.06),transparent)]"
+        />
+        <div className="relative mx-auto max-w-7xl px-5 py-14 sm:px-8 sm:py-24">
+          <SectionHead
+            index="05"
+            eyebrow="The limits"
+            title="Three things this desk"
+            accent="will never do."
+            sub="If a limit cannot be checked from the screen, it does not count. Each of these is a rule in the engine, not a line in a brochure."
+          />
+
+          <div className="mt-10 grid gap-4 sm:grid-cols-3">
+            {LIMITS.map((limit, index) => {
+              const Icon = limit.icon;
+              return (
+                <article
+                  key={limit.title}
+                  data-slide="up"
+                  style={{ "--slide-i": index } as React.CSSProperties}
+                  className="group relative flex flex-col overflow-hidden rounded-2xl border border-[rgba(var(--overlay-rgb),0.14)] bg-[linear-gradient(180deg,rgba(var(--overlay-rgb),0.045),rgba(var(--overlay-rgb),0.008))] p-5 transition-all duration-300 hover:-translate-y-1 hover:border-[var(--accent)]/45 sm:p-6"
+                >
+                  <span
+                    aria-hidden
+                    className="pointer-events-none absolute -top-14 -right-10 h-36 w-36 rounded-full bg-[radial-gradient(circle,rgba(240,185,11,0.16),transparent_68%)] opacity-0 blur-2xl transition-opacity duration-500 group-hover:opacity-100"
+                  />
+                  <span
+                    aria-hidden
+                    className="pointer-events-none absolute top-0 right-4 h-2 w-2 -translate-y-1/2 rotate-45 border border-[var(--line-2)] bg-[var(--surface-0)]"
+                  />
+
+                  <div className="relative flex items-center justify-between">
+                    <span className="grid h-10 w-10 place-items-center rounded-xl border border-[var(--line-1)] bg-[rgba(var(--overlay-rgb),0.035)] text-[var(--accent)] transition-colors group-hover:border-[var(--accent)]/40">
+                      <Icon size={17} strokeWidth={1.9} aria-hidden />
+                    </span>
+                    <span className="font-mono text-[12px] tracking-[0.16em] text-[var(--text-6)] tabular-nums">
+                      {String(index + 1).padStart(2, "0")}
+                    </span>
+                  </div>
+
+                  <h3 className="relative mt-4 text-[17px] font-semibold tracking-[-0.015em] text-[var(--text-1)]">
+                    {limit.title}
+                  </h3>
+                  <p className="relative mt-2 max-w-[38ch] text-[14.5px] leading-[1.7] text-[var(--text-3)]">
+                    {limit.body}
+                  </p>
+
+                  <div className="relative mt-auto border-t border-[var(--line-1)] pt-3.5">
+                    <span className="block font-mono text-[10px] tracking-[0.14em] text-[var(--accent)] uppercase">
+                      enforced
+                    </span>
+                    <p className="mt-1.5 text-[12px] leading-relaxed text-[var(--text-3)]">{limit.rule}</p>
+                  </div>
+                </article>
+              );
+            })}
           </div>
         </div>
       </section>
@@ -87,7 +144,7 @@ export default function HomePage() {
 
       <section
         id="pricing"
-        className="relative scroll-mt-24 border-t border-white/[0.06] px-5 py-20 sm:px-8 sm:py-24"
+        className="relative scroll-mt-24 border-t border-white/[0.06] px-5 py-14 sm:px-8 sm:py-24"
       >
         <div
           aria-hidden
@@ -96,7 +153,7 @@ export default function HomePage() {
 
         <div className="relative mx-auto max-w-6xl">
           <SectionHead
-            index="04"
+            index="06"
             eyebrow="Plans"
             title="Start free."
             accent="Upgrade when the routine sticks."
@@ -119,7 +176,6 @@ export default function HomePage() {
           </p>
         </div>
       </section>
-
 
       <CtaBand />
     </>

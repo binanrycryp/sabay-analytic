@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import pytest
 from sqlalchemy import create_engine
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import sessionmaker
 
 from app.core.db import Base
 from app.engines.llm import memory
@@ -266,3 +266,46 @@ def test_excursions_are_captured_so_a_loss_can_be_studied():
     assert outcome["state"] in {"sl", "tp1_sl"}
     assert outcome.get("mfe_r") == 0.6, "the trade was 0.6R in favour before it failed"
     assert outcome.get("mae_r") is not None and outcome["mae_r"] <= -1.0
+
+
+def test_stale_pair_lesson_is_pruned_when_the_sample_drops_below_threshold(db):
+    _clear(db)
+    for i in range(3):
+        _signal(db, symbol="XAUUSD", timeframe="15m", state="tp1", idx=i)
+    db.flush()
+    memory.derive(db)
+    keys = {row["key"] for row in memory.lessons(db)}
+    assert "pair:XAUUSD:15m" in keys
+
+    # The record changes and only one closed read remains on this pair.
+    rows = db.query(Signal).order_by(Signal.opened_at.asc()).all()
+    db.delete(rows[0])
+    db.delete(rows[1])
+    db.flush()
+    memory.derive(db)
+    keys = {row["key"] for row in memory.lessons(db)}
+    assert "pair:XAUUSD:15m" not in keys, "a lesson whose sample fell below threshold must not linger"
+
+
+def test_desk_signal_outcome_reaches_the_learning_record_with_realized_r(db):
+    from app.engines import learning
+
+    _clear(db)
+    row = _signal(db, symbol="ETHUSDT", timeframe="15m", state="tp1_sl", r=1.0, idx=900)
+    db.flush()
+    result = learning.record_from_desk_signal(db, row)
+    assert result is not None
+    assert result["outcome"] == "TP1"
+    assert result["r_multiple"] == 1.0
+    db.flush()
+    assert learning.outcome_counts(db).get("TP1") == 1
+    perf = learning.performance(db)
+    assert perf["closed_signals"] >= 1
+    assert perf["total_r"] == 1.0
+
+    expired = _signal(db, symbol="ETHUSDT", timeframe="15m", state="timed_out", r=0.25, idx=901)
+    db.flush()
+    second = learning.record_from_desk_signal(db, expired)
+    assert second is not None
+    assert second["outcome"] == "EXPIRED"
+    assert second["r_multiple"] == 0.25

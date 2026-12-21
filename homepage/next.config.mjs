@@ -1,6 +1,10 @@
 /** @type {import('next').NextConfig} */
+// The Content-Security-Policy is generated per request (nonce-based, strict
+// `script-src`) in `src/proxy.ts` — a static header here would clash with it.
 const nextConfig = {
   reactStrictMode: true,
+  // F-14: do not advertise the framework in every response.
+  poweredByHeader: false,
   // Keep the dev server and the production build out of each other's files.
   //
   // Both modes used to write chunk files into `.next/`, so running `next dev`
@@ -26,15 +30,42 @@ const nextConfig = {
     ];
   },
 
-  // Baseline response hardening. Kept deliberately non-breaking: no CSP here,
-  // because a policy strict enough to matter needs per-request nonces wired
-  // through the app shell first.
+  // The desk used to live at the root (/terminal, /signals, ...). Every app
+  // screen now sits under /dashboard/*; old bookmarks and shared links are
+  // redirected instead of breaking.
+  async redirects() {
+    const moved = [
+      "terminal",
+      "chart",
+      "signals",
+      "chart-analyzer",
+      "news-signals",
+      "news",
+      "alerts",
+      "backtest",
+      "subscription",
+      "profile",
+      "settings",
+      "admin",
+      "workspace",
+    ];
+    return moved.map((section) => ({
+      source: `/${section}`,
+      destination: `/dashboard/${section}`,
+      permanent: false,
+    }));
+  },
+
+  // Baseline response hardening (F-14: CSP added; nonce-based script-src is the
+  // follow-up once the inline boot scripts move behind middleware).
   async headers() {
     return [
       {
         source: "/:path*",
         headers: [
           { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
+          { key: "X-Permitted-Cross-Domain-Policies", value: "none" },
           { key: "X-Frame-Options", value: "SAMEORIGIN" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           {

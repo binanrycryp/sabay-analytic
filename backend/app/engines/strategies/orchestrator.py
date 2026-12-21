@@ -162,6 +162,35 @@ def _execution_id(snapshot: MarketSnapshot, families: list[str]) -> str:
     return hashlib.sha256(payload.encode()).hexdigest()[:16]
 
 
+def _reading_holders(finding: Any) -> list[str]:
+    """Every strategy that reads the fact this finding reports.
+
+    Confluence publishes **one finding per detector**, because two strategies on the
+    same detector are one vote, not two. That dedupe must not decide *which family*
+    gets to use the fact: `technical.trend` publishing a bullish channel break is a
+    reading that `bo.donchian` (breakout) *and* `trend.donchian` (trend following)
+    both take. Crediting only the first strategy left the other family with one
+    confirmation fewer and silently refused a setup the detector had produced.
+
+    So the finding is credited to every executable strategy that shares its detector
+    **and** its concept — never to a strategy that reads a different concept from the
+    same engine, and never across detectors.
+    """
+    credited = [finding.strategy_id]
+    detector = getattr(finding, "detector", None)
+    concept = getattr(finding, "concept", None)
+    if not detector or not concept:
+        return credited
+    from app.engines.strategies.catalog import all_strategies
+
+    for definition in all_strategies():
+        if definition.id in credited or not definition.executable:
+            continue
+        if definition.detector == detector and concept in definition.concepts:
+            credited.append(definition.id)
+    return credited
+
+
 def run_cycle(
     ctx: dict[str, Any],
     *,
@@ -343,15 +372,17 @@ def run_cycle(
     confirmed: dict[str, list[str]] = {}
     strategies_by_family: dict[str, list[str]] = {}
     for finding in (confluence.independent if confluence else []):
-        from app.engines.strategies.families import family_for_strategy
+        for strategy_id in _reading_holders(finding):
+            from app.engines.strategies.families import family_for_strategy
 
-        family = family_for_strategy(finding.strategy_id)
-        if family is None:
-            continue
-        confirmations.setdefault(family.id, []).append(finding.strategy_id)
-        strategies_by_family.setdefault(family.id, []).append(finding.strategy_id)
-        if getattr(finding, "status", None) == "CONFIRMED":
-            confirmed.setdefault(family.id, []).append(finding.strategy_id)
+            family = family_for_strategy(strategy_id)
+            if family is None:
+                continue
+            if strategy_id not in confirmations.setdefault(family.id, []):
+                confirmations[family.id].append(strategy_id)
+            strategies_by_family.setdefault(family.id, []).append(strategy_id)
+            if getattr(finding, "status", None) == "CONFIRMED":
+                confirmed.setdefault(family.id, []).append(strategy_id)
 
     def _setups() -> SetupsOutcome:
         if outcome.regime is None:

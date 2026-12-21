@@ -289,7 +289,7 @@ function bubblePath(
  * read them. This pushes colliding plates apart while preserving their order, so
  * the vertical position still means "above" or "below".
  */
-function spreadTags(tags: OverlayTag[], minGap = 13): OverlayTag[] {
+function spreadTags(tags: OverlayTag[], minGap = 10): OverlayTag[] {
   if (tags.length < 2) return tags;
   const sorted = [...tags].sort((a, b) => a.y - b.y);
   for (let index = 1; index < sorted.length; index += 1) {
@@ -327,10 +327,9 @@ function drawSignalLabels(
     ctx.textBaseline = "middle";
     ctx.font = `700 ${LABEL.fontSize * vr}px Inter, ui-sans-serif, system-ui, sans-serif`;
 
-    // A plate drawn over a neighbouring label's tail would eat the pointer and
-    // leave a bare rectangle, so a label that would land on top of one already
-    // drawn is skipped. Signals three bars apart at a wide zoom are one signal
-    // to the eye anyway.
+    // Every signal must be visible. A plate that lands on a neighbour is nudged
+    // into the next free vertical lane (alternating up/down) instead of being
+    // dropped; only a stacked pile beyond eight lanes overlaps at the base spot.
     const drawn: { left: number; top: number; right: number; bottom: number }[] = [];
 
     for (const label of labels) {
@@ -375,18 +374,34 @@ function drawSignalLabels(
       const tailAbove = !tailDown;
       const minTop = tailAbove ? margin + pointer : margin;
       const maxTop = tailAbove ? paneHeight - margin - h : paneHeight - margin - h - pointer;
-      const plateTop = Math.min(Math.max(top, minTop), Math.max(minTop, maxTop));
-
-      const box = { left, top: plateTop, right: left + w, bottom: plateTop + h };
-      const overlapped = drawn.some(
-        (other) =>
-          box.left < other.right - 2 &&
-          box.right > other.left + 2 &&
-          box.top < other.bottom - 2 &&
-          box.bottom > other.top + 2,
-      );
-      if (overlapped) continue;
-      drawn.push(box);
+      const clampTop = (value: number) => Math.min(Math.max(value, minTop), Math.max(minTop, maxTop));
+      const baseTop = clampTop(top);
+      const collides = (candidateTop: number) =>
+        drawn.some(
+          (other) =>
+            left < other.right - 2 &&
+            left + w > other.left + 2 &&
+            candidateTop < other.bottom - 2 &&
+            candidateTop + h > other.top + 2,
+        );
+      let plateTop = baseTop;
+      if (collides(plateTop)) {
+        const step = h + 3 * vr;
+        const directions = isBuy ? [1, -1] : [-1, 1];
+        let found = false;
+        for (let lane = 1; lane <= 8 && !found; lane += 1) {
+          for (const direction of directions) {
+            const candidate = clampTop(baseTop + direction * lane * step);
+            if (Math.abs(candidate - baseTop) < 0.5) continue;
+            if (!collides(candidate)) {
+              plateTop = candidate;
+              found = true;
+              break;
+            }
+          }
+        }
+      }
+      drawn.push({ left, top: plateTop, right: left + w, bottom: plateTop + h });
 
       ctx.fillStyle = colour;
       bubblePath(ctx, left, plateTop, w, h, radius, tailHalf, pointer, tailDown);
@@ -701,7 +716,7 @@ export function CandleChart({
               dashed: true,
             });
             rulers.push({ id: "pos-stop", y: yStop, color: bear, label: "", dashed: true });
-            const tagBg = "color-mix(in srgb, var(--surface-1) 78%, transparent)";
+            const tagBg = "color-mix(in srgb, var(--surface-1) 64%, transparent)";
             tags.push({ id: "t-entry", x: right, y: yEntry, text: `ENTRY ${fmt(pos.entry)}`, color: "var(--accent)", bg: tagBg, right: true });
             tags.push({ id: "t-stop", x: right, y: yStop, text: `SL ${fmt(pos.stop)}`, color: bear, bg: tagBg, right: true });
             if (yTp1 !== null) {
@@ -1035,15 +1050,17 @@ export function CandleChart({
           {/* Price tags with a plate behind them, the way the position tool does
               it: a number on the bare candles is unreadable over wicks. */}
           {overlay.tags.map((tag) => {
-            const width = tag.text.length * 5.6 + 8;
+            // Thinner plates (10 px tall, 8 px mono) so the chart labels sit
+            // under the candles instead of competing with the slim position card.
+            const width = tag.text.length * 4.9 + 6;
             const left = tag.right ? tag.x - width : tag.x;
             return (
               <g key={tag.id}>
-                <rect x={left} y={tag.y - 9} width={width} height={13} rx={2} fill={tag.bg} stroke={tag.color} strokeWidth={0.75} />
+                <rect x={left} y={tag.y - 7} width={width} height={10} rx={2} fill={tag.bg} stroke={tag.color} strokeWidth={0.6} />
                 <text
                   x={left + width / 2}
-                  y={tag.y + 1}
-                  fontSize={9}
+                  y={tag.y + 0.5}
+                  fontSize={8}
                   fill={tag.color}
                   textAnchor="middle"
                   fontFamily="ui-monospace, monospace"

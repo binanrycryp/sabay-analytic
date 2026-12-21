@@ -7,6 +7,7 @@ change it. These tests hold that line: ownership is enforced, a repeat delete is
 
 from __future__ import annotations
 
+
 def test_deleting_a_trade_is_owner_only_and_leaves_the_record_alone(client, account):
     """A trader may clear their own book; the graded record is not theirs to edit."""
     first = client.post(

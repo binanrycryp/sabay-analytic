@@ -70,7 +70,12 @@ def test_history_is_newest_first_and_scoped_to_its_account(db: Session) -> None:
     mine = agent_history.recent(db, user_id="u1", limit=10)
     assert [row.decision for row in mine] == ["NO_SETUP", "BUY", "NO_SETUP"]
     assert agent_history.recent(db, user_id="u2", limit=10)[0].decision == "SELL"
-    assert len(agent_history.recent(db, limit=10)) == 4
+    # Anonymous callers see only desk-wide rows (user_id IS NULL), never an
+    # account's history (F-05).
+    assert agent_history.recent(db, limit=10) == []
+    agent_history.record(db, symbol="XAUUSD", timeframe="15m", decision="BUY")
+    anonymous = agent_history.recent(db, limit=10)
+    assert len(anonymous) == 1 and anonymous[0].decision == "BUY"
 
 
 def test_summary_counts_each_decision_without_grading_anything(db: Session) -> None:

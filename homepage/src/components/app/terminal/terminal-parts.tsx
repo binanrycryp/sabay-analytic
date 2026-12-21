@@ -33,16 +33,16 @@ import type { EconEvent } from "@/lib/analysis-types";
 
 const RAIL = [
   { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
-  { href: "/workspace", label: "Workspace", icon: Crosshair },
-  { href: "/chart-analyzer", label: "Analyzer", icon: ScanLine },
-  { href: "/signals", label: "Signals", icon: Radar },
-  { href: "/news", label: "News", icon: Newspaper },
+  { href: "/dashboard/workspace", label: "Workspace", icon: Crosshair },
+  { href: "/dashboard/chart-analyzer", label: "Analyzer", icon: ScanLine },
+  { href: "/dashboard/signals", label: "Signals", icon: Radar },
+  { href: "/dashboard/news", label: "News", icon: Newspaper },
 ];
 
 const RAIL_2 = [
-  { href: "/alerts", label: "Alerts", icon: BellRing },
-  { href: "/backtest", label: "Backtest", icon: FlaskConical },
-  { href: "/settings", label: "Settings", icon: Settings },
+  { href: "/dashboard/alerts", label: "Alerts", icon: BellRing },
+  { href: "/dashboard/backtest", label: "Backtest", icon: FlaskConical },
+  { href: "/dashboard/settings", label: "Settings", icon: Settings },
 ];
 
 export function SabayRail() {

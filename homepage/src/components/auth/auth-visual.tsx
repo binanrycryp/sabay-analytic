@@ -1,8 +1,6 @@
 import Link from "next/link";
 import { ArrowUpRight, Check } from "lucide-react";
 import { LogoMark, Wordmark } from "@/components/brand/logo";
-import { FairyLights } from "@/components/festive/fairy-lights";
-import { PineHorizon } from "@/components/festive/pine-horizon";
 
 /**
  * The left half of the auth screen.
@@ -13,33 +11,21 @@ import { PineHorizon } from "@/components/festive/pine-horizon";
  */
 export function AuthVisual() {
   return (
-    <aside className="relative hidden overflow-hidden border-r border-white/[0.07] bg-[#12161d] lg:flex lg:flex-col lg:justify-between lg:px-12 lg:pt-16 lg:pb-24 xl:px-16 xl:pt-16 xl:pb-28">
-      {/* faint structural rules + one warm bloom, kept quiet under the type */}
+    <aside className="relative hidden overflow-hidden border-r border-white/[0.07] bg-[#0f1114] lg:flex lg:flex-col lg:justify-between lg:px-12 lg:pt-16 lg:pb-24 xl:px-16 xl:pt-16 xl:pb-28">
+      {/* quiet column rules — a printed page, no glows */}
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-0"
+        className="pointer-events-none absolute inset-0 opacity-60"
         style={{
-          backgroundImage: "linear-gradient(90deg, rgba(255,255,255,0.045) 1px, transparent 1px)",
+          backgroundImage: "linear-gradient(90deg, rgba(255,255,255,0.035) 1px, transparent 1px)",
           backgroundSize: "33.333% 100%",
-          maskImage: "linear-gradient(to bottom, transparent, #000 14%, #000 86%, transparent)",
         }}
       />
-      <div
-        aria-hidden
-        className="pointer-events-none absolute -top-48 -right-32 h-[38rem] w-[38rem] rounded-full bg-[radial-gradient(circle,rgba(198,164,103,0.16),transparent_64%)]"
-      />
-      <div
-        aria-hidden
-        className="pointer-events-none absolute -bottom-56 -left-24 h-[34rem] w-[34rem] rounded-full bg-[radial-gradient(circle,rgba(90,217,178,0.10),transparent_66%)]"
-      />
-
-      {/* the season: lights strung along the top, a fir line at the foot */}
-      <FairyLights className="z-[2]" />
 
       <div className="relative flex items-center gap-3">
-        <LogoMark size={36} glow={false} />
+        <LogoMark size={34} glow={false} />
         <span className="flex flex-col">
-          <Wordmark tone="light" className="text-[17px]" />
+          <Wordmark tone="light" layout="inline" size={17} />
           <span className="mt-1.5 font-mono text-[10px] tracking-[0.22em] text-[#7c8794] uppercase">
             Market analysis desk
           </span>
@@ -48,17 +34,19 @@ export function AuthVisual() {
 
       <div className="relative max-w-[34rem] py-10">
         <p className="flex items-center gap-2 font-mono text-[10.5px] tracking-[0.22em] text-[#98a3b0] uppercase">
-          <span className="relative flex h-1.5 w-1.5">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-jade-500 opacity-50" />
-            <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-jade-500" />
-          </span>
+          <span aria-hidden className="h-1 w-1 bg-[#e9bd4f]" />
           Forex · Gold · Bitcoin · Energy
         </p>
 
-        <h1 className="mt-5 font-display text-[2.35rem] leading-[1.05] font-semibold tracking-[-0.038em] text-[#f7f8fb] xl:text-[2.85rem]">
+        <h1
+          className="mt-5 text-[2.7rem] leading-[0.98] tracking-[-0.015em] text-[#f4f1e8] xl:text-[3.4rem]"
+          style={{ fontFamily: "var(--font-serif-face), Georgia, serif", fontWeight: 400 }}
+        >
           Trade the plan,
           <br />
-          <span className="text-[#f0b90b]">not the feeling.</span>
+          <em className="text-[#e9bd4f]" style={{ fontStyle: "italic" }}>
+            not the feeling.
+          </em>
         </h1>
 
         <p className="mt-4 max-w-[30rem] text-[14.5px] leading-[1.68] text-[#a6b1bd]">
@@ -96,7 +84,6 @@ export function AuthVisual() {
         </div>
       </div>
 
-      <PineHorizon className="pointer-events-none absolute inset-x-0 bottom-0 h-[64px] w-full xl:h-[84px]" />
     </aside>
   );
 }
@@ -126,10 +113,13 @@ function TradingWords() {
             0{i + 1}
           </span>
           <div>
-            <blockquote className="text-[13.5px] leading-[1.55] text-[#e4e9ef]">
+            <blockquote
+              className="text-[16px] leading-[1.4] text-[#e4e9ef]"
+              style={{ fontFamily: "var(--font-serif-face), Georgia, serif" }}
+            >
               “{w.line}”
             </blockquote>
-            <figcaption className="mt-1 font-mono text-[9px] tracking-[0.16em] text-[#6f7a76] uppercase">
+            <figcaption className="mt-1 font-mono text-[9px] tracking-[0.16em] text-[#7c8794] uppercase">
               {w.who}
             </figcaption>
           </div>

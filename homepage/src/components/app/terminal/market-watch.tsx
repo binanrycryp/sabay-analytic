@@ -58,7 +58,7 @@ export function MarketWatch({
   }, [items, filter, query]);
 
   return (
-    <aside className="flex min-h-0 w-[196px] shrink-0 flex-col border-r border-[#f2f5f9]/[0.10] bg-[#141a26]">
+    <aside className="hidden min-h-0 w-[196px] shrink-0 flex-col border-r border-[#f2f5f9]/[0.10] bg-[#141a26] lg:flex">
       {/* search */}
       <div className="shrink-0 px-2.5 py-2">
         <label className="flex min-h-7 items-center gap-1.5 rounded-md border border-[#f2f5f9]/[0.10] bg-[#141a26] px-2 py-1.5">

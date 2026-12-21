@@ -72,6 +72,7 @@
   --font-sans: var(--font-ui-face), ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-mono: var(--font-mono-face), ui-monospace, "SF Mono", Consolas, monospace;
   --font-display: var(--font-display-face), var(--font-ui-face), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-serif-face), Georgia, "Times New Roman", serif;
 
   --ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-glide: cubic-bezier(0.16, 1, 0.3, 1);
@@ -6649,4 +6650,185 @@ body {
    drawing itself in JavaScript. Text greetings are not marked and stay. */
 html[data-winter="off"] [data-winter-item] {
   display: none !important;
+}
+
+/* ── Chart analyzer: live read ─────────────────────────────────────────────
+   Motion for the analyzing state. All of it decorates real job progress; the
+   step list and counters come from the status endpoint. Every animation stops
+   under prefers-reduced-motion. */
+
+.ax-grid {
+  background-image:
+    linear-gradient(to right, rgba(242, 245, 249, 0.07) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(242, 245, 249, 0.07) 1px, transparent 1px);
+  background-size: 22px 22px;
+  -webkit-mask-image: radial-gradient(120% 95% at 50% 45%, #000 35%, transparent 88%);
+  mask-image: radial-gradient(120% 95% at 50% 45%, #000 35%, transparent 88%);
+}
+
+.ax-scanbeam {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: 34%;
+  background: linear-gradient(
+    to bottom,
+    transparent 0%,
+    rgba(47, 188, 146, 0.08) 48%,
+    rgba(47, 188, 146, 0.32) 82%,
+    rgba(222, 255, 244, 0.85) 95%,
+    rgba(47, 188, 146, 0) 100%
+  );
+  filter: drop-shadow(0 0 6px rgba(47, 188, 146, 0.5));
+  animation: ax-scan-beam 2.6s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+  will-change: transform;
+}
+
+@keyframes ax-scan-beam {
+  0% {
+    transform: translateY(-120%);
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  86% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(305%);
+    opacity: 0;
+  }
+}
+
+.ax-bar {
+  background-size: 220% 100%;
+  animation: ax-bar 1.7s linear infinite;
+  will-change: background-position;
+}
+
+@keyframes ax-bar {
+  0% {
+    background-position: 170% 0;
+  }
+  100% {
+    background-position: -90% 0;
+  }
+}
+
+.ax-dot {
+  animation: ax-dot 1.15s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes ax-dot {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.4;
+  }
+  30% {
+    transform: translateY(-3px);
+    opacity: 1;
+  }
+}
+
+.ax-node-pulse {
+  animation: ax-node-pulse 1.9s ease-out infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes ax-node-pulse {
+  0% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  70% {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+}
+
+.ax-row-sweep::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 36%;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(47, 188, 146, 0.1), transparent);
+  animation: ax-row-sweep 2.4s ease-in-out infinite;
+  will-change: transform;
+}
+
+@keyframes ax-row-sweep {
+  0% {
+    transform: translateX(-120%);
+  }
+  65%,
+  100% {
+    transform: translateX(330%);
+  }
+}
+
+.ax-pop {
+  animation: ax-pop 0.32s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+@keyframes ax-pop {
+  0% {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+  70% {
+    transform: scale(1.12);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ax-scanbeam,
+  .ax-bar,
+  .ax-dot,
+  .ax-node-pulse,
+  .ax-row-sweep::after,
+  .ax-pop {
+    animation: none !important;
+  }
+}
+
+/* Accent-driven "live" tokens for the analyzer: gold on night, olive-gold on paper */
+.ax-live {
+  color: var(--accent);
+}
+.ax-live-border {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+}
+.ax-live-bg {
+  background-color: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.ax-live-pulse {
+  background-color: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+.ax-live-row {
+  background-color: color-mix(in srgb, var(--bull) 6%, transparent);
+}
+
+/* ── Phone layout rules ─────────────────────────────────────────────────── */
+
+/* The app ticker is a desktop flourish; on a phone the header stays quiet and
+   the page's own prices carry the numbers. */
+@media (max-width: 639px) {
+  .deck-tape {
+    display: none;
+  }
 }

@@ -236,7 +236,7 @@ export function ThinkingBrain() {
                   width={760}
                   height={811}
                   sizes="(min-width: 768px) 21rem, 72vw"
-                  priority={false}
+                  priority
                 />
                 <span className="brain-sweep" />
               </div>

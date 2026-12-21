@@ -21,7 +21,7 @@ from pydantic import BaseModel, Field
 
 from app.engines.llm.json_repair import repair_object
 from app.engines.llm.router import ModelRequest, ModelRouter, ModelUnavailableError, UnavailableRouter
-from app.engines.llm.skills import augment_system, check_decision
+from app.engines.llm.skills import HARD_VIOLATIONS, augment_system, check_decision
 from app.engines.llm.tools import EngineToolCatalog
 from app.engines.llm.validation import PublishDecision, PublishGate, SignalProposal
 from app.engines.schemas import AssetClass, MarketData, Timeframe
@@ -675,7 +675,7 @@ class Orchestrator:
                         role=role.id,
                         system=augment_system(role.id, role.system),
                         prompt=prompt,
-                        max_tokens=1100,
+                        max_tokens=1800,
                         max_latency_ms=6000,
                     )
                 ),
@@ -744,7 +744,7 @@ class Orchestrator:
                         role=role.id,
                         system=augment_system(role.id, role.system),
                         prompt=prompt,
-                        max_tokens=900,
+                        max_tokens=1400,
                         max_latency_ms=6000,
                         exclude_providers=(exclude,),
                     )
@@ -873,12 +873,7 @@ class Orchestrator:
                     "context.calendar",
                 }
                 violations = check_decision(payload, allowed_evidence=allowed)
-                hard = [item for item in violations if item.split(":")[0] in {
-                    "ungrounded_evidence",
-                    "missing_invalidation",
-                    "bad_levels",
-                    "payoff_below_floor",
-                }]
+                hard = [item for item in violations if item.split(":")[0] in HARD_VIOLATIONS]
                 if hard:
                     if notes is not None:
                         notes.append(

@@ -1,9 +1,9 @@
 "use client";
 
+import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { ReactNode } from "react";
 import { useState } from "react";
-import { Holly } from "@/components/festive/holly";
 
 /**
  * Page primitives — Desk v3.
@@ -27,14 +27,7 @@ export function Panel({
   as?: "section" | "div" | "article";
 }) {
   return (
-    <As className={cn("relative overflow-hidden d3-card p-6", className)}>
-      {/* one gold hairline across every panel's top edge — the brand's mark */}
-      <span
-        aria-hidden
-        className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-[#f0b90b]/35 to-transparent"
-      />
-      {children}
-    </As>
+    <As className={cn("relative overflow-hidden d3-card p-6", className)}>{children}</As>
   );
 }
 
@@ -53,23 +46,11 @@ export function PageHead({
   // `items-end` pushed the primary button down beside the description text and
   // made it read as if it belonged to the paragraph.
   return (
-    <header className="app-enter relative flex flex-col gap-5 border-b border-[#f2f5f9]/[0.08] pb-5 lg:flex-row lg:items-start lg:justify-between">
-      <span
-        aria-hidden
-        className="pointer-events-none absolute -top-4 right-0 hidden h-20 w-52 rounded-full bg-[radial-gradient(circle_at_100%_50%,rgba(240,185,11,0.12),transparent_70%)] blur-xl sm:block"
-      />
-      <span
-        aria-hidden
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-[#f0b90b]/25 via-transparent to-transparent"
-      />
-      <div className="relative min-w-0">
-        <p className="flex items-center gap-2.5 d3-label text-[#f0b90b]">
-          <span aria-hidden className="h-px w-6 bg-gradient-to-r from-[#f0b90b]/70 to-transparent" />
+    <header className="app-enter flex flex-col gap-5 border-b border-[var(--d3-line)] pb-5 lg:flex-row lg:items-start lg:justify-between">
+      <div className="min-w-0">
+        <p className="flex items-center gap-2.5 d3-label text-[var(--d3-gold)]">
+          <span aria-hidden className="h-px w-6 bg-[var(--d3-gold)]" />
           {eyebrow}
-          <span aria-hidden className="h-1 w-1 rotate-45 bg-current opacity-60" />
-          <span data-winter-item className="inline-flex">
-            <Holly className="h-3.5 w-3.5" />
-          </span>
         </p>
         <h1 className="d3-h1 mt-2 text-balance">{title}</h1>
         {sub ? <p className="d3-body mt-2.5 max-w-[68ch]">{sub}</p> : null}
@@ -82,11 +63,7 @@ export function PageHead({
 export function SectionTitle({ children, right }: { children: ReactNode; right?: ReactNode }) {
   return (
     <div className="mb-4 flex items-center justify-between gap-3">
-      <h2 className="flex items-center gap-2.5 d3-h2">
-        {/* the tick marks the panel as a desk section, matching the LLM rail */}
-        <span aria-hidden className="h-3.5 w-[3px] shrink-0 rounded-full bg-gradient-to-b from-[#f0b90b] to-[#f0b90b]/30" />
-        {children}
-      </h2>
+      <h2 className="d3-h2">{children}</h2>
       {right}
     </div>
   );
@@ -268,25 +245,34 @@ export function Select({
   options,
   onChange,
   ariaLabel,
+  disabled = false,
 }: {
   value: string;
   options: readonly string[];
   onChange: (v: string) => void;
   ariaLabel: string;
+  disabled?: boolean;
 }) {
   return (
-    <select
-      aria-label={ariaLabel}
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      className="d3-focus h-10 w-full appearance-none rounded-xl border border-white/[0.1] bg-[#141a26] px-3 text-[15px] text-[#d5dbd1] outline-none hover:border-[#f2f5f9]/[0.20]"
-    >
-      {options.map((o) => (
-        <option key={o} value={o} className="bg-[#141a26]">
-          {o}
-        </option>
-      ))}
-    </select>
+    <span className="relative block">
+      <select
+        aria-label={ariaLabel}
+        value={value}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.value)}
+        className="d3-focus h-10 w-full appearance-none rounded-xl border border-white/[0.1] bg-[#141a26] px-3 pr-9 text-[15px] text-[#d5dbd1] outline-none hover:border-[#f2f5f9]/[0.20] disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        {options.map((o) => (
+          <option key={o} value={o} className="bg-[#141a26]">
+            {o}
+          </option>
+        ))}
+      </select>
+      <ChevronDown
+        aria-hidden
+        className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-[#7c8794]"
+      />
+    </span>
   );
 }
 

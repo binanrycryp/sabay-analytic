@@ -26,14 +26,15 @@ import json
 import logging
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 
+from app.core.config import settings as cfg
 from app.core.db import SessionLocal
 from app.core.security import new_id
 from app.core.timeutil import now_ms
 from app.engines.strategies import scan as sweep
 from app.models import Signal
-from app.services import broadcast, grading, notify
+from app.services import broadcast, decision, grading, market, notify, structural
 
 log = logging.getLogger("spt.desk_broadcast")
 
@@ -61,8 +62,46 @@ def _conviction(score: float) -> str:
     return "High" if score >= 0.78 else "Standard"
 
 
+def _gated_setup(symbol: str, timeframe: str, side: str) -> structural.Setup | None:
+    """The shared gate, applied to the sweep's own pair.
+
+    A strategy score is not an edge on its own. This broadcast used to store every
+    score above the floor, ungated, at the strategy's TP1 (1.5R) — 190 signals in
+    five days, 23% win, -93R. The only setups that may be announced now are the ones
+    the structural ladder calls **gated** for the same direction, and the levels are
+    the ladder's own, not the scan's.
+    """
+    try:
+        bars = market.candles(symbol, timeframe, 260)
+        info = market.symbol_info(symbol)
+        # Data quality is a hard precondition: stale/closed/invalid markets do not
+        # publish, and no synthetic history can enter this path.
+        gate = decision.publication_gate(symbol, timeframe, bars=bars)
+        if not gate["allowed"]:
+            return None
+        quote = market.quote(symbol, now_ms())
+        htf_bars = decision.fetch_htf_bars(symbol, timeframe) if decision.higher_timeframe(timeframe) else None
+        setup = structural.evaluate_any(
+            symbol=symbol,
+            timeframe=timeframe,
+            bars=bars,
+            digits=info.digits,
+            price=quote,
+            htf_bars=htf_bars,
+        )
+    except Exception:  # a dead feed is not a reason to invent a signal
+        return None
+    if not setup.found or setup.tier != structural.TIER_GATED or setup.card is None:
+        return None
+    if setup.card.get("direction") != side:
+        return None
+    if not setup.card.get("trade_ready", True):
+        return None
+    return setup
+
+
 def publish_from_scan(db: Any, rows: list[dict[str, Any]]) -> list[Signal]:
-    """Store the strong, new setups as desk signals. Returns what was created."""
+    """Store the strong, new **gated** setups as desk signals. Returns what was created."""
     created: list[Signal] = []
     now = now_ms()
     for row in rows:
@@ -101,11 +140,66 @@ def publish_from_scan(db: Any, rows: list[dict[str, Any]]) -> list[Signal]:
         if already:
             continue
 
+        # One active trade signal per symbol: an open desk signal on this symbol
+        # (any timeframe) blocks a new one until it resolves.
+        from app.services import plans as plans_service
+
+        if plans_service.active_trade_signal(db, symbol, user_id=None) is not None:
+            continue
+
+        # Measured family reliability from closed outcomes now feeds the live scan:
+        # a family with a sufficient sample and a poor measured expectancy is not
+        # published even when a geometry setup appears.
+        try:
+            from app.engines.strategies import reliability as rel
+
+            family = row.get("family") or "gate-ladder"
+            _, family_id = rel.resolve_playbook(family)
+            lookup = family_id or family
+            closed_rows = db.scalars(
+                select(Signal)
+                .where(Signal.state.in_(("tp2", "tp1", "tp1_sl", "sl", "timed_out")))
+                .order_by(Signal.closed_at.desc())
+                .limit(2000)
+            ).all()
+            outcomes = rel.from_signals(closed_rows)
+            family_rows = [o for o in outcomes if o.family_id == lookup]
+            stats = rel.compute(family_rows, key=lookup)
+            weight = rel.ranking_weight(stats)
+            if stats.sufficient and weight < 0.30:
+                continue
+        except Exception:
+            weight = None
+
+        # Flip-flop guard: an opposite-direction desk signal on this symbol inside
+        # the cooldown blocks a new publication even if the last trade is closed.
+        flip_cutoff = now - int(cfg.signal_flip_cooldown_minutes) * 60_000
+        opposite = db.scalar(
+            select(Signal)
+            .where(
+                Signal.symbol == symbol,
+                Signal.direction != side,
+                Signal.opened_at >= flip_cutoff,
+                Signal.kind.in_(("TRADE_NOW", "signal")),
+                Signal.user_id.is_(None),
+                or_(Signal.source.is_(None), Signal.source != "seed"),
+            )
+            .limit(1)
+        )
+        if opposite is not None:
+            continue
+
         # A pair that just spoke stays quiet for the cooldown, even on a new bar.
         if recent_rows:
             last = recent_rows[0]
             if now - int(last.opened_at or 0) < PAIR_COOLDOWN_MS:
                 continue
+
+        # The gate decides: no gated setup on this pair, no signal.
+        gated = _gated_setup(symbol, timeframe, side)
+        if gated is None or gated.card is None or gated.tier != structural.TIER_GATED:
+            continue
+        card = gated.card
 
         signal = Signal(
             id=new_id("sig"),
@@ -115,14 +209,23 @@ def publish_from_scan(db: Any, rows: list[dict[str, Any]]) -> list[Signal]:
             timeframe=timeframe,
             kind="signal",
             direction=side,
-            entry=float(row["entry"]),
-            target=float(row["tp1"]),
-            stop=float(row["stop"]),
+            # The ladder's levels. Target is TP1 (2.8R); TP2 (3.5R) rides along in
+            # why_json for the runner half of the scale-out policy.
+            entry=float(card["entry"]),
+            target=float(card["tp1"]),
+            stop=float(card["stop"]),
             conviction=_conviction(float(score)),
-            cautions_json=json.dumps(row.get("invalidations") or []),
+            cautions_json=json.dumps(
+                [
+                    f"Gated setup: {card['trigger']} trigger, grade {card.get('grade', '?')} "
+                    f"(strength {card.get('strength_score', '?')}/100)",
+                    *(row.get("invalidations") or []),
+                ][:3]
+            ),
             playbook=str(row.get("family") or "auto"),
             regime=row.get("regime"),
             source="desk",
+            order_type="MARKET",
             state="pending",
             # Publication time, not bar time: a 4 h bar is hours old, and a message
             # about it must still count as new when it is sent.
@@ -132,9 +235,21 @@ def publish_from_scan(db: Any, rows: list[dict[str, Any]]) -> list[Signal]:
                     "bar_ms": bar,
                     "why": row.get("why") or [],
                     "score": round(float(score), 3),
-                    "rr": row.get("rr"),
+                    "rr": round(
+                        abs(card["tp1"] - card["entry"]) / max(abs(card["entry"] - card["stop"]), 1e-9), 2
+                    ),
                     "family": row.get("family"),
-                    "tp2": row.get("tp2"),
+                    "tp2": card["tp2"],
+                    "exit_policy": "half at TP1, stop to entry, runner to TP2",
+                    "tier": gated.tier,
+                    "tier_label": structural.TIER_LABELS.get(gated.tier, gated.tier),
+                    "strength": card.get("strength_score"),
+                    "grade": card.get("grade"),
+                    "trade_ready": card.get("trade_ready"),
+                    "warnings": list(card.get("warnings") or []),
+                    "engine": structural.GATE_ENGINE,
+                    "engine_version": structural.ENGINE_VERSION,
+                    "engine_label": structural.ENGINE_LABEL,
                 }
             ),
         )
@@ -178,7 +293,7 @@ def format_result(signal: Signal) -> str:
         "tp2": "TP2 hit - full target",
         "tp1_sl": "TP1 hit, then stopped at entry",
         "sl": "stopped out",
-        "timed_out": "timed out, no fill",
+        "timed_out": "timed out at market",
         "not_filled": "never filled",
     }.get(state, state)
     r = signal.r_multiple

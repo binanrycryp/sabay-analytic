@@ -10,23 +10,53 @@ from __future__ import annotations
 
 import asyncio
 import itertools
+import logging
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Request
 
-from app.core.deps import DB, OptionalUser
-from app.engines.llm import memory as desk_memory
+from app.core.deps import DB, OptionalUser, client_ip
+from app.core.errors import ApiError
 from app.core.timeutil import now_ms
-from app.services import analysis, calendar, desk_ai, desk_llm, engine, event_desk, feed, market, sentiment, usage
+from app.engines.llm import memory as desk_memory
+from app.services import (
+    analysis,
+    calendar,
+    desk_ai,
+    desk_llm,
+    engine,
+    event_desk,
+    feed,
+    market,
+    market_hours,
+    sentiment,
+    usage,
+)
 
 router = APIRouter(prefix="/markets", tags=["markets"])
+log = logging.getLogger("spt.markets")
+
+
+def _require_known_symbol(symbol: str) -> str:
+    """Reject an unknown instrument instead of silently answering XAUUSD (RT-02)."""
+    canonical = market.canonical_symbol(symbol)
+    if canonical not in market.SYMBOLS:
+        raise ApiError("bad_request", "Unknown instrument. Pick one of the symbols on the desk.")
+    return canonical
 
 
 @router.get("/quotes")
-def quotes():
-    """Last price and session change for every symbol on the desk."""
+def quotes(symbol: str | None = Query(default=None, max_length=32)):
+    """Last price and session change for every symbol on the desk.
+
+    Pass ``symbol`` to filter to one instrument; an unknown symbol is a 400 rather
+    than a silent fallback.
+    """
     rows = market.live_quotes()
+    if symbol is not None and str(symbol).strip():
+        wanted = _require_known_symbol(symbol)
+        rows = [row for row in rows if row.get("symbol") == wanted]
     return {
         "ok": True,
         "data": {
@@ -54,6 +84,8 @@ def candles(
     count: int = Query(default=200, ge=20, le=800),
 ):
     """Real OHLC bars for one instrument and timeframe."""
+    if str(symbol).strip():
+        _require_known_symbol(symbol)
     info = market.symbol_info(symbol)
     tf = timeframe if timeframe in market.TIMEFRAMES else "15m"
     chart = market.chart(info.id, tf, count)
@@ -190,12 +222,12 @@ def analysis_read(
     else:
         payload["events"] = []
     # The plan's daily signals are spent here, and only by a tradeable read: a
-    # NO TRADE desk read costs nothing, because there is no card to trade. The
+    # NO_SETUP desk read costs nothing, because there is no card to trade. The
     # key is the closed bar, so pressing Analyze again on the same bar is a
     # refresh rather than a second signal. A plan at zero is refused with 402
     # before the read is handed out, not after.
     if user is not None:
-        if payload["decision"]["direction"] != "NO TRADE":
+        if not analysis.is_refused(payload["decision"]["direction"]):
             quota = usage.consume_signal(db, user, key=f"{info.id}:{timeframe}:{payload.get('as_of')}")
         else:
             quota = usage.snapshot(db, user)
@@ -203,15 +235,75 @@ def analysis_read(
     return {"ok": True, "data": payload}
 
 
+@router.get("/session")
+def market_session(symbol: str = Query(default="XAUUSD")):
+    """Open/closed state and exchange-holiday guard for one instrument."""
+    info = market.symbol_info(symbol)
+    return {
+        "ok": True,
+        "data": market_hours.state(info.id, now_ms(), getattr(info, "session", "")),
+    }
+
+
+@router.get("/plan")
+def market_plan(
+    symbol: str = Query(default="XAUUSD"),
+    timeframe: str = Query(default="15m"),
+    risk: str = Query(default="Medium"),
+):
+    """The one shared structural plan for a pair, without quota or an LLM call.
+
+    Terminal, Chart Analyzer and the Chart page all read this same gate-ladder
+    decision. The chart polls it instead of the strategy sweep so the trade drawn
+    on the glass is the plan the other two surfaces publish.
+    """
+    info = market.symbol_info(symbol)
+    tf = timeframe if timeframe in market.TIMEFRAMES else "15m"
+    payload = analysis.analyze(symbol=info.id, timeframe=tf, risk=risk)
+    decision = payload.get("decision") or {}
+    return {
+        "ok": True,
+        "data": {
+            "symbol": info.id,
+            "timeframe": tf,
+            "as_of": payload.get("as_of"),
+            "direction": decision.get("direction"),
+            "order_type": decision.get("order_type"),
+            "entry": decision.get("entry"),
+            "stop": decision.get("stop"),
+            "tp1": decision.get("tp1"),
+            "tp2": decision.get("tp2"),
+            "rr": decision.get("rr"),
+            "tier": decision.get("tier"),
+            "tier_label": decision.get("tier_label"),
+            "engine": decision.get("engine"),
+            "engine_version": decision.get("engine_version"),
+            "engine_label": decision.get("engine_label"),
+            "trade_ready": decision.get("trade_ready"),
+            "strength": decision.get("strength"),
+            "grade": decision.get("grade"),
+            "source": "shared structural gate ladder",
+        },
+    }
+
+
 @router.post("/ask")
-async def ask_desk(payload: dict):
-    """A real model turn grounded in the live read. Public, rate limited by IP."""
+async def ask_desk(payload: dict, user: OptionalUser = None):
+    """A real model turn grounded in the live read.
+
+    F-07: this route used to have no limiter at all. Signed-in callers get a
+    per-user bucket; anonymous callers share one small anon bucket so the
+    public endpoint stays usable without being an open provider tap.
+    """
     question = str(payload.get("question") or "").strip()[:600]
     symbol = str(payload.get("symbol") or "XAUUSD")
     timeframe = str(payload.get("timeframe") or "15m")
     risk = str(payload.get("risk") or "Medium")
     if not question:
         return {"ok": False, "error": {"code": "empty_question", "message": "Ask something first."}}
+    ask_key = f"ask:{user.id}" if user is not None else "anon:ask"
+    if not desk_ai._allow(ask_key):
+        return {"ok": False, "error": {"code": "rate_limited", "message": "Too many questions; wait a moment."}}
 
     result = await desk_ai.ask(question, symbol, timeframe, risk)
     body = {
@@ -248,33 +340,36 @@ async def analyze_with_llm(db: DB, user: OptionalUser, payload: dict | None = No
     risk = str(body.get("risk") or "Medium")
     if timeframe not in market.TIMEFRAMES:
         return {"ok": False, "error": {"code": "bad_timeframe", "message": f"unsupported timeframe {timeframe!r}"}}
-    if not desk_ai._allow(f"analyze:{symbol}:{timeframe}"):
+    # F-07: anonymous callers share a separate anon bucket; their traffic can
+    # never consume the per-symbol budget signed-in users read with.
+    bucket_key = f"analyze:{symbol}:{timeframe}" if user is not None else f"anon:analyze:{symbol}:{timeframe}"
+    if not desk_ai._allow(bucket_key):
         return {"ok": False, "error": {"code": "rate_limited", "message": "Too many reads; wait a moment."}}
-    note = usage.spend(db, user, "desk_analyze")
-
-    base = analysis.analyze(symbol=symbol, timeframe=timeframe, risk=risk)
-    base["source"] = market.source(symbol)
-    # Market, limit or plan — the card engine decides, and the terminal shows it.
-    base["execution"] = engine.preview_execution(
-        symbol=symbol,
-        timeframe=timeframe,
-        risk=risk,
-        playbook=str(body.get("playbook") or "Auto (AI picks best)"),
-        mode=str(body.get("mode") or "Intraday"),
-    )
-    ai = await desk_llm.ai_read(
-        symbol,
-        timeframe,
-        risk,
-        deep=bool(body.get("deep")),
-        profile=str(body.get("profile") or "") or None,
-        style=str(body.get("style") or "") or None,
-        # Self-learning: the model is told what this desk has measured about its
-        # own closed reads on this pair. None when there is no history, so an
-        # empty memory can never read as a model opinion.
-        memory=desk_memory.prompt_block(db, symbol, timeframe),
-    )
-    return {"ok": True, "data": {"read": base, "ai": ai, "quota": note.as_dict() if note else None}}
+    async with usage.charged(db, user, "desk_analyze") as note:
+        base = await asyncio.to_thread(analysis.analyze, symbol=symbol, timeframe=timeframe, risk=risk)
+        base["source"] = market.source(symbol)
+        # Market, limit or plan — the card engine decides, and the terminal shows it.
+        base["execution"] = await asyncio.to_thread(
+            engine.preview_execution,
+            symbol=symbol,
+            timeframe=timeframe,
+            risk=risk,
+            playbook=str(body.get("playbook") or "Auto (AI picks best)"),
+            mode=str(body.get("mode") or "Intraday"),
+        )
+        ai = await desk_llm.ai_read(
+            symbol,
+            timeframe,
+            risk,
+            deep=bool(body.get("deep")),
+            profile=str(body.get("profile") or "") or None,
+            style=str(body.get("style") or "") or None,
+            # Self-learning: the model is told what this desk has measured about its
+            # own closed reads on this pair. None when there is no history, so an
+            # empty memory can never read as a model opinion.
+            memory=desk_memory.prompt_block(db, symbol, timeframe),
+        )
+        return {"ok": True, "data": {"read": base, "ai": ai, "quota": note.as_dict() if note else None}}
 
 
 # The six-agent panel takes 12-40 s. A single long request dies at the web
@@ -308,7 +403,9 @@ async def _run_panel(
             memory=memory_block,
         )
     except Exception as exc:  # a crashed panel reports itself, it does not hang
-        job.update(status="failed", error=f"{type(exc).__name__}: {exc}"[:200], finished=now_ms())
+        # F-14: log the detail, return a generic message to the caller.
+        log.warning("panel job failed: %s", type(exc).__name__)
+        job.update(status="failed", error="The panel could not finish. Please try again.", finished=now_ms())
         return
     job.update(status="done", ai=ai, finished=now_ms())
 
@@ -322,41 +419,45 @@ async def start_panel(db: DB, user: OptionalUser, payload: dict | None = None) -
     risk = str(body.get("risk") or "Medium")
     if timeframe not in market.TIMEFRAMES:
         return {"ok": False, "error": {"code": "bad_timeframe", "message": f"unsupported timeframe {timeframe!r}"}}
-    if not desk_ai._allow(f"panel:{symbol}:{timeframe}"):
+    bucket_key = f"panel:{symbol}:{timeframe}" if user is not None else f"anon:panel:{symbol}:{timeframe}"
+    if not desk_ai._allow(bucket_key):
         return {"ok": False, "error": {"code": "rate_limited", "message": "Too many panels; wait a moment."}}
-    note = usage.spend(db, user, "panel")
-    _prune_jobs()
-    job_id = uuid.uuid4().hex[:12]
-    _PANEL_JOBS[job_id] = {
-        "status": "running",
-        "started": now_ms(),
-        "symbol": symbol,
-        "timeframe": timeframe,
-        "ai": None,
-        "error": None,
-    }
-    task = asyncio.create_task(
-        _run_panel(job_id, symbol, timeframe, risk, desk_memory.prompt_block(db, symbol, timeframe))
-    )
-    _PANEL_TASKS.add(task)
-    task.add_done_callback(_PANEL_TASKS.discard)
-    return {
-        "ok": True,
-        "data": {
-            "job_id": job_id,
+    async with usage.charged(db, user, "panel") as note:
+        _prune_jobs()
+        job_id = uuid.uuid4().hex[:12]
+        _PANEL_JOBS[job_id] = {
             "status": "running",
+            "started": now_ms(),
+            "user_id": user.id if user is not None else None,
             "symbol": symbol,
             "timeframe": timeframe,
-            "quota": note.as_dict() if note else None,
-        },
-    }
+            "ai": None,
+            "error": None,
+        }
+        memory = desk_memory.prompt_block(db, symbol, timeframe)
+        task = asyncio.create_task(_run_panel(job_id, symbol, timeframe, risk, memory))
+        _PANEL_TASKS.add(task)
+        task.add_done_callback(_PANEL_TASKS.discard)
+        return {
+            "ok": True,
+            "data": {
+                "job_id": job_id,
+                "status": "running",
+                "symbol": symbol,
+                "timeframe": timeframe,
+                "quota": note.as_dict() if note else None,
+            },
+        }
 
 
 @router.get("/panel/{job_id}")
-def panel_status(job_id: str) -> dict:
+def panel_status(job_id: str, user: OptionalUser = None) -> dict:
     """Poll one panel job: running, done (with the full `ai` block) or failed."""
     job = _PANEL_JOBS.get(job_id)
-    if job is None:
+    # F-10: a job an account started is readable only by that account. An
+    # anonymous job (no owner) stays readable by whoever holds its random id.
+    owner = job.get("user_id") if job is not None else None
+    if job is None or (owner is not None and owner != (user.id if user is not None else None)):
         return {"ok": False, "error": {"code": "unknown_job", "message": "that panel job is gone; start a new one"}}
     payload = {
         "job_id": job_id,
@@ -379,12 +480,13 @@ async def best_setup(db: DB, user: OptionalUser, payload: dict | None = None) ->
     risk = str(body.get("risk") or "Medium")
     raw = body.get("timeframes") or ["5m", "15m", "1h"]
     timeframes = tuple(tf for tf in raw if tf in market.TIMEFRAMES)[:3] or ("5m", "15m", "1h")
-    if not desk_ai._allow(f"best:{symbol}"):
+    best_key = f"best:{symbol}" if user is not None else f"anon:best:{symbol}"
+    if not desk_ai._allow(best_key):
         return {"ok": False, "error": {"code": "rate_limited", "message": "Too many scans; wait a moment."}}
-    note = usage.spend(db, user, "best_setup")
-    result = await desk_llm.best_setup(symbol, risk, timeframes)
-    result["quota"] = note.as_dict() if note else None
-    return {"ok": True, "data": result}
+    async with usage.charged(db, user, "best_setup") as note:
+        result = await desk_llm.best_setup(symbol, risk, timeframes)
+        result["quota"] = note.as_dict() if note else None
+        return {"ok": True, "data": result}
 
 
 @router.get("/news")
@@ -417,10 +519,12 @@ async def high_impact_event_read(event_id: str, db: DB, user: OptionalUser) -> d
     row = next((item for item in listing["events"] if item["id"] == event_id), None)
     if row is None:
         return {"ok": False, "error": {"code": "not_found", "message": "That release is not in the current window."}}
-    if not desk_ai._allow(f"event:{event_id}"):
+    event_key = f"event:{event_id}" if user is not None else f"anon:event:{event_id}"
+    if not desk_ai._allow(event_key):
         return {"ok": False, "error": {"code": "rate_limited", "message": "Too many event reads; wait a moment."}}
-    usage.spend(db, user, "event_read")
-    return {"ok": True, "data": {**row, "read": await event_desk.read(row, force=True)}}
+    async with usage.charged(db, user, "event_read"):
+        read = await event_desk.read(row, force=True)
+    return {"ok": True, "data": {**row, "read": read}}
 
 
 @router.get("/news/impact")
@@ -443,13 +547,14 @@ async def news_analyze(db: DB, user: OptionalUser, payload: dict | None = None) 
         impact = desk_llm.news_impact(int(body.get("limit") or 12))
         items = impact.get("items") or []
     focus = [str(symbol) for symbol in (body.get("symbols") or []) if symbol]
-    if not desk_ai._allow("news:analyze"):
+    news_key = "news:analyze" if user is not None else "anon:news:analyze"
+    if not desk_ai._allow(news_key):
         return {"ok": False, "error": {"code": "rate_limited", "message": "Too many news reads; wait a moment."}}
-    note = usage.spend(db, user, "news_read")
-    result = await desk_llm.news_read(items, focus=focus or None)
-    if note is not None:
-        result["quota"] = note.as_dict()
-    return {"ok": True, "data": result}
+    async with usage.charged(db, user, "news_read") as note:
+        result = await desk_llm.news_read(items, focus=focus or None)
+        if note is not None:
+            result["quota"] = note.as_dict()
+        return {"ok": True, "data": result}
 
 
 @router.get("/diagnostics")
@@ -588,17 +693,59 @@ def read(
 
 # ------------------------------------------------------------ Biquote feed
 @router.get("/biquote/status")
-def biquote_status():
+def biquote_status(symbol: str = Query(default="")):
     """Provider, connection, market state and measured freshness (Phases 7-8).
 
     Public on purpose: the same block is what the chart header prints, and a
-    closed market or a stale tick must be visible without an account.
+    closed market or a stale tick must be visible without an account. Pass
+    ``?symbol=`` for a specific instrument; the default is the primary one.
     """
-    return {"ok": True, "data": feed.biquote.snapshot()}
+    resolved = symbol.strip().upper() or None
+    return {"ok": True, "data": feed.biquote.snapshot(resolved)}
+
+
+# N-06: anonymous SSE holders are capped per client and overall so a handful of
+# connections cannot pin every worker task. Single-process app → a plain dict.
+_ACTIVE_STREAMS: dict[str, int] = {}
+MAX_STREAMS_PER_IP = 6
+MAX_STREAMS_TOTAL = 240
+
+
+def _stream_key(request: Request) -> str:
+    """Bucket for one viewer's SSE quota.
+
+    The web app proxies every browser stream through its own server, so all
+    users arrive from loopback. Counting them under the small per-IP cap would
+    lock out the seventh viewer; they share the global cap instead, while any
+    direct internet client still gets its own per-IP bucket.
+    """
+    ip = client_ip(request)
+    if ip in {"127.0.0.1", "::1", "::ffff:127.0.0.1", "local"}:
+        return "proxy"
+    return ip
+
+
+def _reserve_stream(ip: str) -> bool:
+    if sum(_ACTIVE_STREAMS.values()) >= MAX_STREAMS_TOTAL:
+        return False
+    limit = MAX_STREAMS_TOTAL if ip == "proxy" else MAX_STREAMS_PER_IP
+    if _ACTIVE_STREAMS.get(ip, 0) >= limit:
+        return False
+    _ACTIVE_STREAMS[ip] = _ACTIVE_STREAMS.get(ip, 0) + 1
+    return True
+
+
+def _release_stream(ip: str) -> None:
+    remaining = _ACTIVE_STREAMS.get(ip, 1) - 1
+    if remaining <= 0:
+        _ACTIVE_STREAMS.pop(ip, None)
+    else:
+        _ACTIVE_STREAMS[ip] = remaining
 
 
 @router.get("/stream")
 async def stream(
+    request: Request,
     symbol: str = Query(default="XAUUSD"),
     timeframe: str = Query(default="1m"),
 ):
@@ -612,20 +759,30 @@ async def stream(
 
     from fastapi.responses import StreamingResponse
 
+    ip = _stream_key(request)
+    if not _reserve_stream(ip):
+        raise ApiError(
+            "rate_limited",
+            "Too many live market streams are open. Close a chart tab and retry.",
+            {"retry": "stream"},
+        )
+
     info = market.symbol_info(symbol)
     tf = timeframe if timeframe in market.TIMEFRAMES else "1m"
-    use_biquote = info.id == feed.biquote.SYMBOL
+    configured = feed.FEED.get(info.id)
+    use_biquote = configured is not None and configured.provider == "biquote"
 
     async def events():
         last_tick = -1
         last_candle = None
         last_status = None
+        last_snapshot = None
         heartbeat = 0.0
         try:
             while True:
                 now = now_ms()
                 if use_biquote:
-                    snapshot = feed.biquote.snapshot()
+                    snapshot = feed.biquote.snapshot(info.id)
                     if snapshot["data_status"] != last_status:
                         last_status = snapshot["data_status"]
                         status_payload = {
@@ -647,10 +804,10 @@ async def stream(
                             "server_time": snapshot["server_time"],
                         }
                         yield ("event: status\ndata: " + json.dumps(status_payload) + "\n\n").encode()
-                    number = feed.biquote.tick_number()
+                    number = feed.biquote.tick_number(info.id)
                     if number != last_tick:
                         last_tick = number
-                        tick = feed.biquote.latest_tick()
+                        tick = feed.biquote.latest_tick(info.id)
                         if tick is not None:
                             payload = {
                                 "symbol": info.id,
@@ -665,7 +822,7 @@ async def stream(
                             }
                             yield f"event: tick\ndata: {json.dumps(payload)}\n\n".encode()
 
-                    series = feed.biquote.bars(tf, 2)
+                    series = feed.biquote.bars(tf, 2, symbol=info.id)
                     if series is not None:
                         candles = series["candles"]
                         key = (
@@ -704,15 +861,30 @@ async def stream(
                         "candle": ((chart or {}).get("candles") or [None])[-1],
                         "timeframe": tf,
                     }
-                    yield f"event: snapshot\ndata: {json.dumps(payload)}\n\n".encode()
+                    # Polled symbols often have nothing new between loops; only
+                    # send when the price, provider timestamp or bar actually
+                    # changed so idle viewers do not re-render twice a second.
+                    key = (
+                        payload["ts"],
+                        payload["mid"],
+                        payload["candle"]["t"] if payload["candle"] else None,
+                        payload["forming"]["t"] if payload["forming"] else None,
+                    )
+                    if key != last_snapshot:
+                        last_snapshot = key
+                        yield f"event: snapshot\ndata: {json.dumps(payload)}\n\n".encode()
 
-                heartbeat += 0.25
+                heartbeat += 0.5
                 if heartbeat >= 15:
                     heartbeat = 0.0
                     yield b": keep-alive\n\n"
-                await asyncio.sleep(0.25)
+                # 2 Hz is plenty: ticks land on a 1 s forming bar and halving the
+                # wakeups keeps hundreds of concurrent streams cheap.
+                await asyncio.sleep(0.5)
         except asyncio.CancelledError:
             return
+        finally:
+            _release_stream(ip)
 
     return StreamingResponse(
         events(),

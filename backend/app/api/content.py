@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from datetime import UTC, datetime
 from typing import Any
 
@@ -27,6 +28,14 @@ router = APIRouter(tags=["content"])
 chat_router = router_from_env()
 
 _bucket: dict[str, tuple[int, int]] = {}
+
+#: The pulse is derived from hourly closes (EMA20/50 + RSI) for seven symbols —
+#: that is real numpy work per call. A short shared cache turns a burst of
+#: dashboard loads into one computation every few seconds without making the
+#: read stale (an hourly bar moves far slower than the TTL).
+_PULSE_TTL_MS = 10_000
+_pulse_cache: dict[str, Any] = {"at": 0, "data": None}
+_pulse_lock = threading.Lock()
 
 
 @router.get("/news")
@@ -80,55 +89,68 @@ def pulse(user: OptionalUser):
     chart and the engines use, and it says `available: false` when a symbol has
     no usable history — a bias must never be invented.
     """
-    import numpy as np
+    current = now_ms()
+    cached = _pulse_cache["data"]
+    if cached is not None and current - int(_pulse_cache["at"]) < _PULSE_TTL_MS:
+        return {"ok": True, "data": cached}
 
-    from app.engines.indicators.momentum import rsi as rsi_series
-    from app.engines.indicators.moving_averages import ema as ema_series
-    from app.services import market as market_service
+    with _pulse_lock:
+        current = now_ms()
+        cached = _pulse_cache["data"]
+        if cached is not None and current - int(_pulse_cache["at"]) < _PULSE_TTL_MS:
+            return {"ok": True, "data": cached}
 
-    symbols = ("XAUUSD", "BTCUSDT", "ETHUSDT", "EURUSD", "GBPUSD", "NAS100", "USO")
-    rows: list[dict[str, Any]] = []
-    for symbol in symbols:
-        info = market_service.symbol_info(symbol)
-        series = market_service.candles(info.id, "1h", 160)
-        if not series or len(series) < 60:
-            continue
-        close = np.array([bar["c"] for bar in series], dtype=float)
-        fast, slow = ema_series(close, 20), ema_series(close, 50)
-        rsi_last = float(rsi_series(close, 14)[-1])
-        last, ema_fast, ema_slow = float(close[-1]), float(fast[-1]), float(slow[-1])
-        if np.isnan([ema_fast, ema_slow, rsi_last]).any():
-            continue
-        if last > ema_fast > ema_slow:
-            bias = "Up"
-        elif last < ema_fast < ema_slow:
-            bias = "Down"
-        else:
-            bias = "Sideways"
-        rows.append(
-            {
-                "symbol": info.id,
-                "bias": bias,
-                "factors": f"EMA20 {'above' if last > ema_fast else 'below'} price · RSI {rsi_last:.0f}",
-                "note": (
-                    f"1h closes vs EMA20/50: {last:.{info.digits}f} / "
-                    f"{ema_fast:.{info.digits}f} / {ema_slow:.{info.digits}f} · RSI(14) {rsi_last:.1f} · "
-                    f"{len(series)} bars from {series[-1].get('provider', 'feed')}"
-                ),
-                "key_level": round(ema_slow, info.digits),
-                "updated_at": int(series[-1]["t"]),
-            }
-        )
-    return {
-        "ok": True,
-        "data": {
+        import numpy as np
+
+        from app.engines.indicators.momentum import rsi as rsi_series
+        from app.engines.indicators.moving_averages import ema as ema_series
+        from app.services import market as market_service
+
+        symbols = ("XAUUSD", "BTCUSDT", "ETHUSDT", "EURUSD", "GBPUSD", "NAS100", "USO")
+        rows: list[dict[str, Any]] = []
+        for symbol in symbols:
+            info = market_service.symbol_info(symbol)
+            series = market_service.candles(info.id, "1h", 160)
+            if not series or len(series) < 60:
+                continue
+            close = np.array([bar["c"] for bar in series], dtype=float)
+            fast, slow = ema_series(close, 20), ema_series(close, 50)
+            rsi_last = float(rsi_series(close, 14)[-1])
+            last, ema_fast, ema_slow = float(close[-1]), float(fast[-1]), float(slow[-1])
+            if np.isnan([ema_fast, ema_slow, rsi_last]).any():
+                continue
+            if last > ema_fast > ema_slow:
+                bias = "Up"
+            elif last < ema_fast < ema_slow:
+                bias = "Down"
+            else:
+                bias = "Sideways"
+            rows.append(
+                {
+                    "symbol": info.id,
+                    "bias": bias,
+                    "factors": f"EMA20 {'above' if last > ema_fast else 'below'} price · RSI {rsi_last:.0f}",
+                    "note": (
+                        f"1h closes vs EMA20/50: {last:.{info.digits}f} / "
+                        f"{ema_fast:.{info.digits}f} / {ema_slow:.{info.digits}f} · RSI(14) {rsi_last:.1f} · "
+                        f"{len(series)} bars from {series[-1].get('provider', 'feed')}"
+                    ),
+                    "key_level": round(ema_slow, info.digits),
+                    "updated_at": int(series[-1]["t"]),
+                }
+            )
+        data = {
             "available": bool(rows),
             "updated_at": max((row["updated_at"] for row in rows), default=None),
             "source": "computed from 1h bars (EMA20/50, RSI14)",
             "symbols": rows,
             "note": "Trend context, not an entry signal.",
-        },
-    }
+        }
+        # Only cache a real result; an empty outage read is retried next call.
+        if rows:
+            _pulse_cache["at"] = current
+            _pulse_cache["data"] = data
+        return {"ok": True, "data": data}
 
 
 @router.get("/news-signals")
@@ -253,61 +275,74 @@ async def ask(body: ChatIn, user: CurrentUser, db: DB):
     thread = db.get(ChatThread, body.thread_id) if body.thread_id else None
     if body.thread_id and (thread is None or thread.user_id != user.id):
         raise ApiError("not_found", "Conversation not found.")
-    if thread is None:
-        thread = ChatThread(id=new_id("thr"), user_id=user.id, title=body.question[:60], created_at=now_ms())
-        db.add(thread)
+    reason = "a chart snap" if body.chart_snap else "a question"
+    async with usage.charged_amount(db, user, cost, reason) as snap:
+        if thread is None:
+            thread = ChatThread(id=new_id("thr"), user_id=user.id, title=body.question[:60], created_at=now_ms())
+            db.add(thread)
+            db.flush()
+
+        reply = await agent.answer(db, user, body.question, chat_router)
+        context = reply["context"]
+        answer = reply["answer"]
+        if body.chart_snap:
+            answer = (
+                "Chart received. " + answer + " Levels are aligned to your screenshot, not to the desk's feed — "
+                "if the two disagree by more than the spread, trust the screenshot."
+            )
+
+        db.add(
+            ChatMessage(
+                id=new_id("msg"),
+                thread_id=thread.id,
+                role="user",
+                body=body.question,
+                credits=cost,
+                created_at=now_ms(),
+            )
+        )
+        db.add(
+            ChatMessage(
+                id=new_id("msg"),
+                thread_id=thread.id,
+                role="desk",
+                body=answer,
+                credits=0,
+                created_at=now_ms() + 1,
+            )
+        )
         db.flush()
 
-    snap = usage.charge_credits(db, user, cost, "a chart snap" if body.chart_snap else "a question")
-
-    reply = await agent.answer(db, user, body.question, chat_router)
-    context = reply["context"]
-    answer = reply["answer"]
-    if body.chart_snap:
-        answer = (
-            "Chart received. " + answer + " Levels are aligned to your screenshot, not to the desk's feed — "
-            "if the two disagree by more than the spread, trust the screenshot."
-        )
-
-    db.add(
-        ChatMessage(
-            id=new_id("msg"), thread_id=thread.id, role="user", body=body.question, credits=cost, created_at=now_ms()
-        )
-    )
-    db.add(
-        ChatMessage(id=new_id("msg"), thread_id=thread.id, role="desk", body=answer, credits=0, created_at=now_ms() + 1)
-    )
-    db.flush()
-
-    return {
-        "ok": True,
-        "data": {
-            "thread_id": thread.id,
-            "answer": answer,
-            "credits_charged": cost,
-            "usage": snap.as_dict(),
-            "source": reply.get("source", "rules"),
-            "provider": reply.get("provider"),
-            "model": reply.get("model"),
-            "fallback_reason": reply.get("fallback_reason"),
-            "grounded_in": {
-                "card_id": (context.get("latest_card") or {}).get("id"),
-                "open_trades": len(context.get("open_trades") or []),
+        return {
+            "ok": True,
+            "data": {
+                "thread_id": thread.id,
+                "answer": answer,
+                "credits_charged": cost,
+                "usage": snap.as_dict() if snap else None,
+                "source": reply.get("source", "rules"),
+                "provider": reply.get("provider"),
+                "model": reply.get("model"),
+                "fallback_reason": reply.get("fallback_reason"),
+                "grounded_in": {
+                    "card_id": (context.get("latest_card") or {}).get("id"),
+                    "open_trades": len(context.get("open_trades") or []),
+                },
             },
-        },
-    }
+        }
 
 
 @router.post("/indicators/ask")
 async def indicator_ask(body: ChatIn, user: CurrentUser, db: DB):
-    snap = usage.charge_credits(db, user, cfg.credit_indicator_ask, "a QRA1.0 question")
-    reply = await agent.answer(db, user, body.question, chat_router)
-    return {
-        "ok": True,
-        "data": {
-            "answer": reply["answer"],
-            "source": reply.get("source", "rules"),
-            "provider": reply.get("provider"),
-            "usage": snap.as_dict(),
-        },
-    }
+    amount = cfg.credit_indicator_ask
+    async with usage.charged_amount(db, user, amount, "a QRA1.0 question") as snap:
+        reply = await agent.answer(db, user, body.question, chat_router)
+        return {
+            "ok": True,
+            "data": {
+                "answer": reply["answer"],
+                "source": reply.get("source", "rules"),
+                "provider": reply.get("provider"),
+                "usage": snap.as_dict() if snap else None,
+            },
+        }

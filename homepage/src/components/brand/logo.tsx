@@ -5,17 +5,17 @@ import { cn } from "@/lib/utils";
 import { SantaHat } from "@/components/festive/santa-hat";
 
 /**
- * SABAY ANALYTICS identity — v2.
+ * SABAY ANALYTICS identity — v3 "gilded monogram".
  *
- * The mark is drawn as vector geometry, not a raster crop: a deep-ink tile with
- * a gold "S" ribbon and the blue orbit the desk reads along (a small node sits
- * on the ring). Because it is SVG the mark stays crisp from the 16px favicon to
- * the boot screen, renders in both themes without a second asset, and below
- * ~36px drops the node and thickens the orbit so the smallest sizes stay clean.
+ * A deep-ink squircle carrying a warm champagne-lit gold "S", framed by a
+ * hairline gold keyline and a single champagne orbit (the desk's market ring)
+ * with one bright node. The whole mark stays in the brand's graphite + champagne
+ * family — no blue — so it sits naturally beside the site's accent colour in
+ * both themes. Below ~36px the orbit and keyline drop away and the S thickens,
+ * so the favicon and the 24px app-rail mark stay crisp.
  *
- * The wordmark pairs the geometric display face for "SABAY" with a mono,
- * letter-spaced "ANALYTICS" after a hairline divider — same lockup everywhere,
- * tone-aware so it reads on night surfaces and on paper.
+ * The seasonal Santa hat sits on the mark by default: drawn as vector geometry
+ * (soft red cap, fluffy fur brim, pom-pom) so it stays sharp at every size.
  */
 
 const S_PATH =
@@ -26,69 +26,106 @@ function BrandMarkSvg({ id, compact }: { id: string; compact: boolean }) {
   const warm = `${id}-warm`;
   const sheen = `${id}-sheen`;
   const gold = `${id}-gold`;
+  const goldHi = `${id}-goldhi`;
   const orbit = `${id}-orbit`;
   const edge = `${id}-edge`;
   return (
     <svg viewBox="0 0 64 64" width="100%" height="100%" className="block" aria-hidden focusable="false">
       <defs>
-        <linearGradient id={tile} x1="6" y1="2" x2="58" y2="62" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor="#17263f" />
-          <stop offset="0.52" stopColor="#0b1526" />
-          <stop offset="1" stopColor="#070c15" />
+        <linearGradient id={tile} x1="8" y1="3" x2="56" y2="61" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stopColor="#1d2838" />
+          <stop offset="0.52" stopColor="#0e1622" />
+          <stop offset="1" stopColor="#070b12" />
         </linearGradient>
-        <radialGradient id={warm} cx="0.5" cy="0.58" r="0.55">
-          <stop offset="0" stopColor="#f0b90b" stopOpacity="0.16" />
+        <radialGradient id={warm} cx="0.5" cy="0.56" r="0.55">
+          <stop offset="0" stopColor="#f0b90b" stopOpacity="0.2" />
           <stop offset="1" stopColor="#f0b90b" stopOpacity="0" />
         </radialGradient>
         <linearGradient id={sheen} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#ffffff" stopOpacity="0.2" />
-          <stop offset="0.45" stopColor="#ffffff" stopOpacity="0" />
+          <stop offset="0" stopColor="#ffffff" stopOpacity="0.22" />
+          <stop offset="0.42" stopColor="#ffffff" stopOpacity="0" />
         </linearGradient>
-        <linearGradient id={gold} x1="0" y1="13" x2="0" y2="54" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor="#ffedaa" />
-          <stop offset="0.42" stopColor="#f7c631" />
-          <stop offset="1" stopColor="#d09204" />
+        <linearGradient id={gold} x1="20" y1="12" x2="44" y2="55" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stopColor="#fff4c8" />
+          <stop offset="0.36" stopColor="#f8d36a" />
+          <stop offset="0.7" stopColor="#e8ae32" />
+          <stop offset="1" stopColor="#b9821d" />
         </linearGradient>
-        <linearGradient id={orbit} x1="5" y1="42" x2="59" y2="20" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor="#7cc4ff" stopOpacity="0.2" />
-          <stop offset="0.3" stopColor="#a5d9ff" />
-          <stop offset="0.72" stopColor="#2e7cf6" />
-          <stop offset="1" stopColor="#4a9bff" stopOpacity="0.6" />
+        <linearGradient id={goldHi} x1="20" y1="12" x2="36" y2="34" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stopColor="#fffbe8" stopOpacity="0.85" />
+          <stop offset="1" stopColor="#fffbe8" stopOpacity="0" />
+        </linearGradient>
+        <linearGradient id={orbit} x1="6" y1="45" x2="58" y2="18" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stopColor="#f0c96a" stopOpacity="0.05" />
+          <stop offset="0.34" stopColor="#f8d77e" />
+          <stop offset="0.7" stopColor="#e8b23e" />
+          <stop offset="1" stopColor="#c08d2a" stopOpacity="0.85" />
         </linearGradient>
         <linearGradient id={edge} x1="2" y1="2" x2="62" y2="62" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor="#ffffff" stopOpacity="0.28" />
-          <stop offset="0.5" stopColor="#ffffff" stopOpacity="0.06" />
-          <stop offset="1" stopColor="#ffffff" stopOpacity="0.13" />
+          <stop offset="0" stopColor="#ffe9ad" stopOpacity="0.42" />
+          <stop offset="0.48" stopColor="#ffffff" stopOpacity="0.07" />
+          <stop offset="1" stopColor="#ffdd94" stopOpacity="0.16" />
         </linearGradient>
       </defs>
 
+      {/* tile */}
       <rect x="2" y="2" width="60" height="60" rx="16" fill={`url(#${tile})`} />
-      {compact ? null : <rect x="2" y="2" width="60" height="60" rx="16" fill={`url(#${warm})`} />}
+      <rect x="2" y="2" width="60" height="60" rx="16" fill={`url(#${warm})`} />
 
+      {/* inner gold keyline */}
+      {compact ? null : (
+        <rect
+          x="5.4"
+          y="5.4"
+          width="53.2"
+          height="53.2"
+          rx="12.4"
+          fill="none"
+          stroke="#f3cd72"
+          strokeOpacity="0.22"
+          strokeWidth="0.9"
+        />
+      )}
+
+      {/* the desk's orbit, in champagne */}
       {compact ? null : (
         <g transform="rotate(-24 32 32)">
-          <ellipse cx="32" cy="32" rx="25.5" ry="9.8" fill="none" stroke={`url(#${orbit})`} strokeWidth="2.7" />
-          <circle cx="57.5" cy="32" r="2.5" fill="#e8f4ff" />
+          <ellipse cx="32" cy="32" rx="25.6" ry="9.4" fill="none" stroke={`url(#${orbit})`} strokeWidth="2.5" />
+          <circle cx="57.6" cy="32" r="4.6" fill="#ffe9a8" opacity="0.28" />
+          <circle cx="57.6" cy="32" r="2.2" fill="#fff6d8" />
         </g>
       )}
 
+      {/* the S: soft drop shadow, gilded stroke, top-left highlight */}
       <path
         d={S_PATH}
         fill="none"
-        stroke="#050a12"
-        strokeOpacity="0.5"
-        strokeWidth={compact ? 8.8 : 8.4}
+        stroke="#03060b"
+        strokeOpacity="0.55"
+        strokeWidth={compact ? 9 : 8}
         strokeLinecap="round"
-        transform="translate(0 1.5)"
+        transform="translate(0 1.7)"
       />
       <path
         d={S_PATH}
         fill="none"
         stroke={`url(#${gold})`}
-        strokeWidth={compact ? 7.1 : 6.6}
+        strokeWidth={compact ? 7.6 : 6.5}
         strokeLinecap="round"
       />
+      {compact ? null : (
+        <path
+          d={S_PATH}
+          fill="none"
+          stroke={`url(#${goldHi})`}
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          transform="translate(-0.8 -0.9)"
+          opacity="0.6"
+        />
+      )}
 
+      {/* glass sheen + outer edge */}
       <rect x="2" y="2" width="60" height="60" rx="16" fill={`url(#${sheen})`} />
       <rect
         x="2.6"
@@ -117,7 +154,7 @@ export function LogoMark({
   id?: string;
   /** Soft radial halo behind the tile (on by default). */
   glow?: boolean;
-  /** The seasonal Santa hat. On by default so every mark is dressed alike. */
+  /** Seasonal Santa hat, on by default. */
   hat?: boolean;
 }) {
   const auto = useId().replace(/[^a-zA-Z0-9_-]/g, "");
@@ -134,7 +171,7 @@ export function LogoMark({
           className="pointer-events-none absolute -inset-[18%] rounded-full opacity-80 blur-[12px]"
           style={{
             background:
-              "radial-gradient(circle at 50% 50%, rgba(240,185,11,0.30), rgba(46,124,246,0.16) 52%, rgba(46,124,246,0) 72%)",
+              "radial-gradient(circle at 50% 50%, rgba(240,185,11,0.30), rgba(232,174,50,0.14) 52%, rgba(232,174,50,0) 72%)",
           }}
         />
       ) : null}
@@ -145,9 +182,10 @@ export function LogoMark({
         <span
           aria-hidden
           data-winter-item
-          className="pointer-events-none absolute top-[-26%] left-1/2 w-[72%] origin-bottom -translate-x-1/2 -rotate-[7deg] select-none"
+          className="pointer-events-none absolute -top-[35%] left-1/2 w-[78%] origin-bottom select-none"
+          style={{ transform: "translateX(-41%) rotate(-8deg)" }}
         >
-          <SantaHat className="block h-auto w-full" />
+          <SantaHat className="block h-auto w-full drop-shadow-[0_2px_3px_rgba(4,8,16,0.35)]" />
         </span>
       ) : null}
     </span>
@@ -158,39 +196,61 @@ export function Wordmark({
   className,
   showSectors = false,
   tone = "light",
+  layout = "stack",
+  align = "start",
+  size,
 }: {
   className?: string;
   showSectors?: boolean;
   /** "light" for dark surfaces, "ink" for the cream pages. */
   tone?: "light" | "ink";
+  /** "stack" sets ANALYTICS under SABAY; "inline" keeps them on one line. */
+  layout?: "stack" | "inline";
+  /** Horizontal alignment of the stacked lockup. */
+  align?: "start" | "center";
+  /** Base font size in px; every part scales in em from here. */
+  size?: number;
 }) {
-  // Sized in em against the wrapper so a call site can scale the whole lockup
-  // with one font-size and every part stays optically correct.
+  const sabay = cn(
+    "font-display text-[1em] leading-none font-extrabold tracking-[-0.015em]",
+    tone === "ink" ? "text-[#101b2e]" : "text-ink-50",
+  );
+  const analytics = cn(
+    "font-mono text-[0.58em] leading-none font-medium tracking-[0.3em] uppercase",
+    tone === "ink" ? "text-[#8a6420]" : "text-gold-300",
+  );
+
+  if (layout === "inline") {
+    return (
+      <span
+        className={cn("inline-flex items-center leading-none text-[16px]", className)}
+        style={size ? { fontSize: size } : undefined}
+      >
+        <span className={sabay}>SABAY</span>
+        <span
+          aria-hidden
+          className={cn(
+            "mx-[0.52em] inline-block h-[0.16em] w-[0.16em] rounded-full",
+            tone === "ink" ? "bg-[#8a6420]/60" : "bg-gold-300/75",
+          )}
+        />
+        <span className={analytics}>Analytics</span>
+        {showSectors ? <span className="sr-only"> — forex, bitcoin, gold and energy</span> : null}
+      </span>
+    );
+  }
+
   return (
-    <span className={cn("inline-flex items-center leading-none text-[16px]", className)}>
-      <span
-        className={cn(
-          "font-display text-[1em] leading-none font-extrabold tracking-[-0.01em]",
-          tone === "ink" ? "text-[#101b2e]" : "text-ink-50",
-        )}
-      >
-        SABAY
-      </span>
-      <span
-        aria-hidden
-        className={cn(
-          "mx-[0.52em] h-[0.86em] w-px rotate-[16deg]",
-          tone === "ink" ? "bg-[#8a6420]/45" : "bg-gold-300/35",
-        )}
-      />
-      <span
-        className={cn(
-          "font-mono text-[0.6em] leading-none font-medium tracking-[0.22em] uppercase",
-          tone === "ink" ? "text-[#7d5a16]" : "text-gold-300",
-        )}
-      >
-        Analytics
-      </span>
+    <span
+      className={cn(
+        "inline-flex flex-col leading-none text-[16px]",
+        align === "center" ? "items-center text-center" : "items-start",
+        className,
+      )}
+      style={size ? { fontSize: size } : undefined}
+    >
+      <span className={sabay}>SABAY</span>
+      <span className={cn(analytics, "mt-[0.42em]")}>Analytics</span>
       {showSectors ? <span className="sr-only"> — forex, bitcoin, gold and energy</span> : null}
     </span>
   );
@@ -210,10 +270,10 @@ export function LogoLockup({
   tone?: "light" | "ink";
 }) {
   return (
-    <span className={cn("inline-flex items-center gap-2.5", className)}>
+    <span className={cn("inline-flex items-center gap-3", className)}>
       <LogoMark size={size} />
       <span className="flex flex-col">
-        <Wordmark showSectors={showSectors} tone={tone} />
+        <Wordmark showSectors={showSectors} tone={tone} size={Math.max(15, Math.round(size * 0.52))} />
         {tagline ? (
           <span
             className={cn(
@@ -243,9 +303,9 @@ export function Logo({
   tone?: "light" | "ink";
 }) {
   return (
-    <span className={cn("inline-flex items-center gap-2.5", className)}>
+    <span className={cn("inline-flex items-center gap-3", className)}>
       <LogoMark size={size} hat={hat} />
-      {withWordmark ? <Wordmark tone={tone} /> : null}
+      {withWordmark ? <Wordmark tone={tone} size={Math.max(15, Math.round(size * 0.52))} /> : null}
     </span>
   );
 }

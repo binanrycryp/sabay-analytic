@@ -1,23 +1,15 @@
-/* Winter layer — frost on the screen edges.
+/* Winter layer — cold air at the top of the screen.
  *
  * Fixed, pointer-events: none, mounted once in the root layout. Three quiet
- * pieces, all built from CSS/SVG so nothing loads over the network:
- *
- *   .cap   a snow drift hanging from the top edge (inline SVG pattern, so the
- *          bumps keep their natural width on any viewport)
- *   .frost corner washes of icy light (the same layer element's background)
- *   .mist  a breath of cold rising from the bottom edge
- *
- * Colours come from three custom properties, swapped for the light theme: on
- * paper the snow stays white but the washes turn to a cool ink-blue, because a
- * white wash on cream is invisible.
+ * pieces: a glacier wash falling from the top edge, two very faint corner
+ * frosts, and two snow crystals peeking in from the top corners. No torn
+ * silhouette, no icicles, no bottom sill — the cold comes from light, not
+ * from drawing snow on top of the UI.
  */
 
 .frost {
-  --snow: 226, 241, 255;
-  --snow-back: 176, 214, 248;
-  --frost: 148, 198, 248;
-  --mist: 188, 222, 250;
+  --frost-deep: 176, 160, 128;
+  --frost-pale: 246, 238, 220;
 
   position: fixed;
   inset: 0;
@@ -25,168 +17,118 @@
   pointer-events: none;
   overflow: hidden;
   background:
-    radial-gradient(64vmax 48vmax at 0% 0%, rgba(var(--frost), 0.13), transparent 62%),
-    radial-gradient(64vmax 48vmax at 100% 0%, rgba(var(--frost), 0.1), transparent 62%),
-    radial-gradient(56vmax 42vmax at 0% 100%, rgba(var(--frost), 0.07), transparent 64%),
-    radial-gradient(56vmax 42vmax at 100% 100%, rgba(var(--frost), 0.09), transparent 64%);
+    linear-gradient(
+      to bottom,
+      rgba(var(--frost-pale), 0.075),
+      rgba(var(--frost-deep), 0.03) 46px,
+      transparent 132px
+    ),
+    radial-gradient(58vmax 38vmax at 0% 0%, rgba(var(--frost-deep), 0.15), transparent 62%),
+    radial-gradient(58vmax 38vmax at 100% 0%, rgba(var(--frost-deep), 0.12), transparent 62%),
+    radial-gradient(58vmax 34vmax at 50% 100%, rgba(var(--frost-deep), 0.05), transparent 66%);
+}
+
+/* a hairline of light along the very top edge */
+.frost::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(var(--frost-pale), 0.55) 22%,
+    rgba(var(--frost-pale), 0.55) 78%,
+    transparent 100%
+  );
 }
 
 :global(html[data-theme="light"]) .frost {
-  --snow: 255, 255, 255;
-  --snow-back: 148, 186, 228;
-  --frost: 96, 146, 204;
-  --mist: 116, 160, 212;
+  --frost-deep: 128, 112, 82;
+  --frost-pale: 244, 236, 218;
+
+  background:
+    linear-gradient(to bottom, rgba(var(--frost-deep), 0.075), transparent 96px),
+    radial-gradient(58vmax 38vmax at 0% 0%, rgba(var(--frost-deep), 0.1), transparent 62%),
+    radial-gradient(58vmax 38vmax at 100% 0%, rgba(var(--frost-deep), 0.08), transparent 62%);
 }
 
-.cap {
+.crystalA,
+.crystalB {
   position: absolute;
-  top: 0;
-  left: 0;
+  display: block;
+  color: rgba(var(--frost-pale), 0.9);
+  filter: drop-shadow(0 0 14px rgba(var(--frost-deep), 0.35));
+}
+
+.crystalA {
+  top: -44px;
+  right: -34px;
+  width: 190px;
+  height: 190px;
+  opacity: 0.22;
+  transform: rotate(12deg);
+  animation: frostTurnA 120s linear infinite;
+}
+
+.crystalB {
+  top: -52px;
+  left: -40px;
+  width: 150px;
+  height: 150px;
+  opacity: 0.16;
+  transform: rotate(22deg);
+  animation: frostTurnB 150s linear infinite;
+}
+
+@keyframes frostTurnA {
+  from {
+    transform: rotate(12deg);
+  }
+  to {
+    transform: rotate(372deg);
+  }
+}
+
+@keyframes frostTurnB {
+  from {
+    transform: rotate(22deg);
+  }
+  to {
+    transform: rotate(-338deg);
+  }
+}
+
+:global(html[data-theme="light"]) .crystalA,
+:global(html[data-theme="light"]) .crystalB {
+  color: rgba(var(--frost-deep), 0.95);
+  filter: none;
+}
+
+:global(html[data-theme="light"]) .crystalA {
+  opacity: 0.21;
+}
+
+:global(html[data-theme="light"]) .crystalB {
+  opacity: 0.15;
+}
+
+.crystalA svg,
+.crystalB svg {
   display: block;
   width: 100%;
-  height: 26px;
-  filter: drop-shadow(0 1px 2px rgba(var(--snow-back), 0.35));
+  height: 100%;
 }
 
-.capFront {
-  fill: rgba(var(--snow), 0.6);
-}
-
-.capBack {
-  fill: rgba(var(--snow-back), 0.32);
-}
-
-:global(html[data-theme="light"]) .capFront {
-  fill: rgba(255, 255, 255, 0.95);
-}
-
-:global(html[data-theme="light"]) .capBack {
-  fill: rgba(var(--snow-back), 0.45);
-}
-
-.mist {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  height: 132px;
-  background: linear-gradient(
-    to top,
-    rgba(var(--mist), 0.1),
-    rgba(var(--mist), 0.03) 46%,
-    transparent
-  );
-}
-
-:global(html[data-theme="light"]) .mist {
-  background: linear-gradient(
-    to top,
-    rgba(var(--mist), 0.16),
-    rgba(var(--mist), 0.04) 46%,
-    transparent
-  );
+@media (prefers-reduced-motion: reduce) {
+  .crystalA,
+  .crystalB {
+    animation: none;
+  }
 }
 
 @media print {
   .frost {
     display: none;
-  }
-}
-
-/* ── icicles under the snow lip ──────────────────────────────────────── */
-
-.ice {
-  position: absolute;
-  top: 0;
-  left: 0;
-  z-index: 0;
-  display: block;
-  width: 100%;
-  height: 26px;
-  pointer-events: none;
-}
-
-.iceShape {
-  fill: rgba(var(--snow-back), 0.72);
-  filter: drop-shadow(0 1px 1px rgba(var(--snow-back), 0.25));
-}
-
-:global(html[data-theme="light"]) .iceShape {
-  fill: rgba(var(--snow-back), 0.62);
-}
-
-.cap {
-  z-index: 1;
-}
-
-/* ── snow settled on the bottom sill ─────────────────────────────────── */
-
-.sill {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  z-index: 1;
-  display: block;
-  width: 100%;
-  height: 6px;
-  pointer-events: none;
-  filter: drop-shadow(0 -1px 1px rgba(var(--snow-back), 0.24));
-}
-
-.sillFront {
-  fill: rgba(var(--snow), 0.62);
-}
-
-.sillBack {
-  fill: rgba(var(--snow-back), 0.28);
-}
-
-:global(html[data-theme="light"]) .sillFront {
-  fill: rgba(255, 255, 255, 0.95);
-}
-
-:global(html[data-theme="light"]) .sillBack {
-  fill: rgba(var(--snow-back), 0.42);
-}
-
-/* ── a breath of aurora over the top corners ─────────────────────────── */
-
-.aurora {
-  position: absolute;
-  top: -140px;
-  right: -10%;
-  left: -10%;
-  height: 340px;
-  background:
-    radial-gradient(42% 62% at 24% 40%, rgba(112, 215, 155, 0.14), transparent 68%),
-    radial-gradient(38% 58% at 68% 34%, rgba(240, 185, 11, 0.12), transparent 70%),
-    radial-gradient(34% 54% at 86% 52%, rgba(160, 107, 255, 0.08), transparent 72%);
-  filter: blur(22px);
-  opacity: 0.8;
-  animation: auroraBreath 18s ease-in-out infinite alternate;
-}
-
-:global(html[data-theme="light"]) .aurora {
-  background:
-    radial-gradient(42% 62% at 24% 40%, rgba(47, 138, 88, 0.15), transparent 68%),
-    radial-gradient(38% 58% at 68% 34%, rgba(240, 185, 11, 0.18), transparent 70%),
-    radial-gradient(34% 54% at 86% 52%, rgba(160, 107, 255, 0.1), transparent 72%);
-}
-
-@keyframes auroraBreath {
-  from {
-    transform: translate3d(-16px, 0, 0) scale(1);
-    opacity: 0.62;
-  }
-  to {
-    transform: translate3d(18px, 10px, 0) scale(1.06);
-    opacity: 0.9;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .aurora {
-    animation: none;
   }
 }

@@ -25,6 +25,10 @@ const MARKETS: {
   gapHour: number;
   venue: string;
   tone: string;
+  /** What the desk actually leans on when it reads this market. */
+  tags: string[];
+  /** Illustrative 12-point shape for the card sparkline. */
+  spark: number[];
 }[] = [
   {
     name: "Gold",
@@ -34,6 +38,8 @@ const MARKETS: {
     gapHour: 22,
     venue: "Spot mid",
     tone: "var(--accent)",
+    tags: ["DXY", "ATR stop", "structure"],
+    spark: [46, 50, 47, 55, 52, 58, 54, 62, 60, 66, 63, 70],
   },
   {
     name: "Bitcoin",
@@ -43,6 +49,8 @@ const MARKETS: {
     gapHour: -1,
     venue: "Binance",
     tone: "#d08a2f",
+    tags: ["liquidity", "funding", "24/7"],
+    spark: [40, 46, 43, 52, 49, 56, 60, 55, 64, 61, 68, 72],
   },
   {
     name: "Forex",
@@ -52,6 +60,8 @@ const MARKETS: {
     gapHour: -1,
     venue: "Yahoo",
     tone: "#6f9ecb",
+    tags: ["sessions", "majors", "carry"],
+    spark: [60, 58, 61, 56, 59, 54, 57, 52, 55, 50, 53, 48],
   },
   {
     name: "Energy",
@@ -61,8 +71,31 @@ const MARKETS: {
     gapHour: 22,
     venue: "Front month",
     tone: "#5f9b83",
+    tags: ["trend", "inventories", "roll"],
+    spark: [52, 55, 50, 58, 54, 60, 56, 63, 59, 66, 62, 68],
   },
 ];
+
+/** A small area sparkline drawn from the illustrative series above. */
+function Spark({ points, tone }: { points: number[]; tone: string }) {
+  const max = Math.max(...points);
+  const min = Math.min(...points);
+  const span = max - min || 1;
+  const coords = points.map((value, i) => {
+    const x = (i / (points.length - 1)) * 100;
+    const y = 26 - ((value - min) / span) * 22;
+    return [x, y] as const;
+  });
+  const line = coords.map(([x, y], i) => `${i === 0 ? "M" : "L"} ${x.toFixed(1)} ${y.toFixed(1)}`).join(" ");
+  const area = `${line} L 100 28 L 0 28 Z`;
+  return (
+    <svg viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden className="h-7 w-24 shrink-0 overflow-visible">
+      <path d={area} fill={tone} opacity="0.1" />
+      <path d={line} fill="none" stroke={tone} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+      <circle cx="100" cy={coords[coords.length - 1][1]} r="2" fill={tone} />
+    </svg>
+  );
+}
 
 const INSTRUMENTS = ["XAUUSD", "BTCUSDT", "ETHUSDT", "EURUSD", "GBPUSD", "NAS100", "USO"];
 
@@ -117,9 +150,9 @@ export function PairSpotlight() {
         className="pointer-events-none absolute -bottom-28 left-1/2 h-64 w-[64rem] -translate-x-1/2 bg-[radial-gradient(closest-side,rgba(74,163,255,0.09),transparent)]"
       />
 
-      <div className="relative mx-auto max-w-7xl px-5 py-20 sm:px-8 sm:py-28">
+      <div className="relative mx-auto max-w-7xl px-5 py-14 sm:px-8 sm:py-28">
         <SectionHead
-          index="03"
+          index="04"
           eyebrow="Coverage"
           title="Four markets,"
           accent="one clock."
@@ -142,7 +175,7 @@ export function PairSpotlight() {
           {MARKETS.map((market, index) => (
             <Link
               key={market.symbol}
-              href="/terminal"
+              href="/dashboard/terminal"
               data-d3="tilt"
               data-slide={index % 2 === 0 ? "left" : "right"}
               style={{ "--slide-i": index % 4, "--tone": market.tone } as React.CSSProperties}
@@ -179,6 +212,16 @@ export function PairSpotlight() {
                   <p className="mt-1.5 min-h-[2.9em] max-w-[46ch] text-[14.5px] leading-[1.65] text-[var(--text-4)]">
                     {market.copy}
                   </p>
+                  <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                    {market.tags.map((tag) => (
+                      <span
+                        key={tag}
+                        className="rounded-md border border-[var(--line-1)] px-1.5 py-0.5 font-mono text-[10px] tracking-[0.08em] text-[var(--text-5)] uppercase"
+                      >
+                        {tag}
+                      </span>
+                    ))}
+                  </div>
                 </div>
 
                 <ArrowUpRight
@@ -190,7 +233,8 @@ export function PairSpotlight() {
 
               {/* venue + hours + the session strip they describe */}
               <div className="relative mt-5 border-t border-[var(--line-1)] pt-3.5">
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 font-mono text-[11px] tracking-[0.06em] text-[var(--text-5)] uppercase">
+                <div className="flex items-center justify-between gap-4">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 font-mono text-[11px] tracking-[0.06em] text-[var(--text-5)] uppercase">
                   <span className="inline-flex items-center gap-1.5">
                     <span
                       aria-hidden
@@ -201,6 +245,8 @@ export function PairSpotlight() {
                   </span>
                   <span className="text-[var(--text-6)]">·</span>
                   <span>{market.session}</span>
+                  </div>
+                  <Spark points={market.spark} tone={market.tone} />
                 </div>
                 <div className="mt-2.5">
                   <SessionStrip gapHour={market.gapHour} tone={market.tone} />

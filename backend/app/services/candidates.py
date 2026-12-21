@@ -121,11 +121,14 @@ def _level_candidate(
     candidate.distance_atr = round(distance / atr, 3) if atr else None
 
     if order_type == "LIMIT":
-        if max_distance_atr is not None and candidate.distance_atr is not None:
-            if candidate.distance_atr > max_distance_atr:
-                candidate.blockers.append(
-                    f"the level is {candidate.distance_atr:.2f}x ATR away (limit {max_distance_atr}x)"
-                )
+        if (
+            max_distance_atr is not None
+            and candidate.distance_atr is not None
+            and candidate.distance_atr > max_distance_atr
+        ):
+            candidate.blockers.append(
+                f"the level is {candidate.distance_atr:.2f}x ATR away (limit {max_distance_atr}x)"
+            )
         if candidate.distance_atr is not None and candidate.distance_atr < 0.05:
             candidate.notes.append("the level is already at the price: this is effectively a market entry")
 
@@ -187,7 +190,12 @@ def evaluate(
             "best": None,
         }
 
-    side = "BUY" if direction in {"BUY", "BUY_LIMIT", "LONG"} else "SELL" if direction in {"SELL", "SELL_LIMIT", "SHORT"} else None
+    if direction in {"BUY", "BUY_LIMIT", "LONG"}:
+        side: str | None = "BUY"
+    elif direction in {"SELL", "SELL_LIMIT", "SHORT"}:
+        side = "SELL"
+    else:
+        side = None
     if side is None:
         return {
             "status": WAITING,
@@ -198,10 +206,7 @@ def evaluate(
 
     buy = side == "BUY"
     # Discount/premium: a long wants low in the range, a short wants high.
-    if range_position is None:
-        location = 0.5
-    else:
-        location = (1.0 - range_position) if buy else range_position
+    location = 0.5 if range_position is None else ((1.0 - range_position) if buy else range_position)
 
     zone_level = None
     zone_kind = None

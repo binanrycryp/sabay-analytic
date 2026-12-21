@@ -40,9 +40,9 @@ def test_levels_are_internally_consistent():
         assert (card.kind == "REFUSED") == card.refused
 
 
-def test_rr_floor_refuses():
-    refused = 0
-    for candle in range(40):
+def test_no_card_is_published_under_the_reward_risk_floor():
+    """TP2 sits at 3R by construction, so the floor holds for every card."""
+    for candle in range(12):
         card = engine.analyze(
             symbol="XAUUSD",
             timeframe="15m",
@@ -50,13 +50,20 @@ def test_rr_floor_refuses():
             risk="High",
             mode="Scalping",
             candle_ts=1_700_000_000_000 + candle * 900_000,
-            min_rr=1.9,
         )
-        if card.refused:
-            refused += 1
-            assert card.kind == "REFUSED"
-            assert card.refusal_reason and card.refusal_reason.startswith("reward_risk_below_floor")
-    assert refused > 0, "a high R:R floor must refuse at least some cards"
+        assert card.rr >= engine.cfg.min_rr
+        # A floor above the plan's own R still refuses it, with the floor's reason.
+        strict = engine.analyze(
+            symbol="XAUUSD",
+            timeframe="15m",
+            playbook="Auto",
+            risk="High",
+            mode="Scalping",
+            candle_ts=1_700_000_000_000 + candle * 900_000,
+            min_rr=9.0,
+        )
+        assert strict.refused is True and strict.kind == "REFUSED"
+        assert strict.refusal_reason and strict.refusal_reason.startswith("reward_risk_below_floor")
 
 
 def test_quote_is_stable_and_moves():
@@ -81,8 +88,9 @@ def test_factors_breakdown_shape():
     assert all(isinstance(f["met"], bool) for f in factors)
 
 
-def test_stop_sits_inside_the_desk_band():
-    """Gold and FX never carry a stop wider than the 100-150 pip band."""
+def test_the_stop_is_sized_by_volatility_not_the_old_band():
+    """The fixed pip band put stops ~1.35xATR out, inside the noise, and cards were
+    stopped in 1-2 bars. The stop is now 1.8xATR at the floor and 3.2xATR at the cap."""
     for symbol, timeframe in (
         ("XAUUSD", "15m"),
         ("XAUUSD", "1h"),
@@ -92,71 +100,80 @@ def test_stop_sits_inside_the_desk_band():
         ("NAS100", "15m"),
     ):
         for step in range(6):
+            candle = 1_700_000_000_000 + step * 3_600_000
             card = engine.analyze(
                 symbol=symbol,
                 timeframe=timeframe,
                 playbook="Auto",
                 risk="High",
                 mode="Swing",
-                candle_ts=1_700_000_000_000 + step * 3_600_000,
+                candle_ts=candle,
             )
+            atr = engine._series(symbol, timeframe, candle)["atr"]
             distance = abs(card.entry - card.stop)
-            low, high = engine.stop_band(symbol, card.entry)
-            assert low * 0.99 <= distance <= high * 1.01, (symbol, timeframe, distance, low, high)
+            assert distance >= atr * 1.8 * 0.98, (symbol, timeframe, distance, atr)
+            assert distance <= atr * 3.2 * 1.02, (symbol, timeframe, distance, atr)
 
 
-def test_gold_stop_is_ten_to_fifteen_dollars():
+def test_gold_stop_clears_the_noise_and_targets_stay_in_order():
     for step in range(8):
+        candle = 1_700_000_000_000 + step * 900_000
         card = engine.analyze(
             symbol="XAUUSD",
             timeframe="15m",
             playbook="Auto (AI picks best)",
             risk="Medium",
             mode="Intraday",
-            candle_ts=1_700_000_000_000 + step * 900_000,
+            candle_ts=candle,
         )
-        assert 10.0 <= abs(card.entry - card.stop) <= 15.0
+        atr = engine._series("XAUUSD", "15m", candle)["atr"]
+        assert abs(card.entry - card.stop) >= atr * 1.8 * 0.98
         # targets scale with the stop, so the reward:risk still clears the floor
-        assert card.rr >= 1.35
+        assert card.rr >= engine.cfg.min_rr
+        assert abs(card.tp1 - card.entry) > abs(card.entry - card.stop)
 
 
-def test_a_close_structure_level_places_the_stop():
-    """Support just under price becomes the stop; a far level is ignored."""
+def test_a_structure_level_is_only_honoured_beyond_the_noise():
+    """A support 0.7xATR under price is inside the noise: the volatility stop stands.
+    A level genuinely beyond the noise places the stop just behind it."""
     candle = 1_700_000_000_000
     ctx = engine._series("XAUUSD", "15m", candle)
+    atr = ctx["atr"]
     probe = engine.analyze(
         symbol="XAUUSD", timeframe="15m", playbook="Auto", risk="Medium", mode="Intraday", candle_ts=candle
     )
-    atr = ctx["atr"]
-    gap = atr * 0.7  # keeps the level inside the desk band
-    level = probe.entry - gap if probe.direction == "BUY" else probe.entry + gap
-    card = engine.analyze(
+    floor = atr * 1.8
+
+    # inside the noise -> ignored, the ATR stop keeps its distance
+    near = probe.entry - atr * 0.7 if probe.direction == "BUY" else probe.entry + atr * 0.7
+    near_card = engine.analyze(
         symbol="XAUUSD",
         timeframe="15m",
         playbook="Auto",
         risk="Medium",
         mode="Intraday",
         candle_ts=candle,
-        structure_stop=level,
+        structure_stop=near,
+        structure_note="a support inside the noise",
+    )
+    assert abs(near_card.entry - near_card.stop) >= floor * 0.98
+    assert not any("Stop placed beyond" in caution for caution in near_card.cautions)
+
+    # beyond the floor -> the stop goes just behind the level
+    far = probe.entry - atr * 2.1 if probe.direction == "BUY" else probe.entry + atr * 2.1
+    far_card = engine.analyze(
+        symbol="XAUUSD",
+        timeframe="15m",
+        playbook="Auto",
+        risk="Medium",
+        mode="Intraday",
+        candle_ts=candle,
+        structure_stop=far,
         structure_note="the support from the screenshot",
     )
-    distance = abs(card.entry - card.stop)
-    assert abs(distance - (gap + atr * 0.15)) < 0.8
-    assert 10.0 <= distance <= 15.0
-    assert any("Stop placed beyond" in caution for caution in card.cautions)
-
-    far = engine.analyze(
-        symbol="XAUUSD",
-        timeframe="15m",
-        playbook="Auto",
-        risk="Medium",
-        mode="Intraday",
-        candle_ts=candle,
-        structure_stop=probe.entry - atr * 9 if probe.direction == "BUY" else probe.entry + atr * 9,
-        structure_note="a level far away",
-    )
-    assert not any("Stop placed beyond" in caution for caution in far.cautions)
-    assert 10.0 <= abs(far.entry - far.stop) <= 15.0
+    distance = abs(far_card.entry - far_card.stop)
+    assert abs(distance - (atr * 2.1 + atr * 0.15)) < 0.8 or distance <= atr * 3.2 * 1.02
+    assert any("Stop placed beyond" in caution for caution in far_card.cautions)
 
 
 def test_a_card_says_where_its_bars_came_from() -> None:

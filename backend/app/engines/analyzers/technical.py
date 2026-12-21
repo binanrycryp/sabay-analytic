@@ -284,8 +284,12 @@ class TrendEngine(BaseEngine):
     id = "technical.trend"
     name = "Trend Indicators"
     category = "technical"
-    description = "ADX(14) with +DI/-DI, Parabolic SAR(0.02/0.02/0.20) and Ichimoku(9,26,52,26) with no look-ahead."
-    tags = ("trend", "adx", "ichimoku", "psar")
+    description = (
+        "ADX(14) with +DI/-DI, Parabolic SAR(0.02/0.02/0.20), Ichimoku(9,26,52,26), "
+        "a Donchian(20) channel over the bars before the current one, and "
+        "Supertrend(10, 3xATR) with its last flip bar. No look-ahead."
+    )
+    tags = ("trend", "adx", "ichimoku", "psar", "donchian", "supertrend")
 
     @classmethod
     def minimum_bars(cls, config: IndicatorConfig) -> int:
@@ -293,6 +297,8 @@ class TrendEngine(BaseEngine):
             config.adx_period * 2 + 1,
             3,
             config.ichimoku_senb + config.ichimoku_displacement,
+            config.donchian_period + 1,
+            config.supertrend_period + 2,
         )
 
     def _compute(self, data: MarketData, config: IndicatorConfig, options: Mapping[str, Any]) -> ComputeResult:
@@ -300,6 +306,11 @@ class TrendEngine(BaseEngine):
         adx_block = momentum_ind.adx_from(arrays.high, arrays.low, arrays.close, config.adx_period)
         sar_values, sar_trend = trend_ind.psar(
             arrays.high, arrays.low, arrays.close, config.psar_init, config.psar_step, config.psar_max
+        )
+        channel = trend_ind.donchian(arrays.high, arrays.low, config.donchian_period)
+        atr_series = vol_ind.atr(arrays.high, arrays.low, arrays.close, config.supertrend_period)
+        st_line, st_direction = trend_ind.supertrend(
+            arrays.high, arrays.low, arrays.close, atr_series, config.supertrend_multiplier
         )
         cloud = trend_ind.ichimoku(
             arrays.high,
@@ -344,6 +355,76 @@ class TrendEngine(BaseEngine):
                 )
             )
 
+        upper = last_value(channel["upper"])
+        lower = last_value(channel["lower"])
+        channel_state = "unavailable"
+        breakout: dict[str, Any] | None = None
+        if upper is not None and lower is not None:
+            if close > upper:
+                channel_state = "breakout_up"
+            elif close < lower:
+                channel_state = "breakout_down"
+            elif close >= upper - (upper - lower) * 0.1:
+                channel_state = "at_upper"
+            elif close <= lower + (upper - lower) * 0.1:
+                channel_state = "at_lower"
+            else:
+                channel_state = "inside"
+            items.append(
+                evidence(
+                    "donchian",
+                    f"Donchian({config.donchian_period}) channel {fmt(lower)} – {fmt(upper)}: "
+                    f"{channel_state.replace('_', ' ')}.",
+                    channel_state,
+                )
+            )
+        # The break is dated at the first bar of the current excursion, not at the
+        # last test of the level: that is the bar a trader could have acted on.
+        if upper is not None and lower is not None:
+            for index in range(arrays.close.size - 1, -1, -1):
+                bar_upper = channel["upper"][index]
+                bar_lower = channel["lower"][index]
+                if not np.isfinite(bar_upper) or not np.isfinite(bar_lower):
+                    break
+                if arrays.close[index] > bar_upper:
+                    breakout = {
+                        "side": "up",
+                        "index": int(index),
+                        "time": arrays.times[index].isoformat(),
+                        "level": fmt(float(bar_upper)),
+                    }
+                elif arrays.close[index] < bar_lower:
+                    breakout = {
+                        "side": "down",
+                        "index": int(index),
+                        "time": arrays.times[index].isoformat(),
+                        "level": fmt(float(bar_lower)),
+                    }
+                else:
+                    break
+
+        st_now = last_value(st_line)
+        st_side = int(st_direction[-1]) if st_direction.size else 0
+        st_flip: dict[str, Any] | None = None
+        if st_direction.size > 1:
+            for index in range(st_direction.size - 1, 0, -1):
+                if st_direction[index] != st_direction[index - 1]:
+                    st_flip = {
+                        "index": int(index),
+                        "time": arrays.times[index].isoformat(),
+                        "side": "bullish" if st_direction[index] > 0 else "bearish",
+                    }
+                    break
+        if st_now is not None:
+            items.append(
+                evidence(
+                    "supertrend",
+                    f"Supertrend({config.supertrend_period}, {config.supertrend_multiplier:g}×ATR) is {fmt(st_now)}; "
+                    f"price is {'above' if st_side > 0 else 'below'} it.",
+                    fmt(st_now),
+                )
+            )
+
         senkou_a = last_value(cloud["senkou_a"])
         senkou_b = last_value(cloud["senkou_b"])
         cloud_state = "unavailable"
@@ -359,6 +440,26 @@ class TrendEngine(BaseEngine):
             )
 
         results = {
+            "donchian": {
+                "period": config.donchian_period,
+                "upper": fmt(upper),
+                "lower": fmt(lower),
+                "middle": fmt(last_value(channel["middle"])),
+                "state": channel_state,
+                "breakout": breakout,
+                "series": {
+                    "upper": series_points(arrays.times, channel["upper"], 40),
+                    "lower": series_points(arrays.times, channel["lower"], 40),
+                },
+            },
+            "supertrend": {
+                "period": config.supertrend_period,
+                "multiplier": config.supertrend_multiplier,
+                "value": fmt(st_now),
+                "side": "bullish" if st_side > 0 else "bearish" if st_side < 0 else "unavailable",
+                "flip": st_flip,
+                "series": series_points(arrays.times, st_line, 40),
+            },
             "adx": {
                 "period": config.adx_period,
                 "value": fmt(adx_now),

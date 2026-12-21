@@ -26,8 +26,9 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import s from "./llm-scan.module.css";
-import { WinterGlobe } from "@/components/festive/winter-globe";
 import { fmtPrice } from "@/lib/market";
+import { WinterGlobe } from "@/components/festive/winter-globe";
+import { isNoSetup } from "@/lib/analysis-types";
 import type { AgentReport, AiRead, EconEvent, Reasoning, SixAgentOutcome } from "@/lib/analysis-types";
 
 export type SentimentDesk = {
@@ -215,11 +216,10 @@ export function LlmReasoning({
     timers.current = [];
   }, []);
 
-  // The rail reports what actually ran. Steps advance on real events — the
-  // deterministic read landing, then the six-agent response — never on a timer,
-  // so a slow model looks slow and a missing agent looks missing.
+  // The rail reports what actually ran. Agents turn green as their own report
+  // lands — never on a timer — so a slow model looks slow and a failed desk
+  // shows its failure instead of pretending to be busy.
   const running = agentsBusy;
-  const stepIndex = agents ? REAL_AGENTS.length + 1 : reasoning ? 1 : 0;
 
   // Changing chart cancels whatever the rail was doing: no stale animation, no
   // stale verdict, no answer from another instrument landing here late.
@@ -351,7 +351,7 @@ export function LlmReasoning({
   }, [scanning, onScanStateChange]);
 
   const decision = reasoning?.decision;
-  const noTrade = !decision || decision.direction === "NO TRADE";
+  const noTrade = !decision || isNoSetup(decision.direction);
   // The scan failed when it settled without a model answer: a request error or a
   // deterministic fallback. The header pill and the progress bar must say so —
   // a green "ready" over a failed synthesis read as "everything is fine".
@@ -414,6 +414,10 @@ export function LlmReasoning({
         .map((row) => `${row.name} ${row.direction === "NEUTRAL" ? "" : row.direction.toLowerCase()} (${row.status.toLowerCase()})`)
     : [];
 
+  // The model's own reads of the non-technical desks come first when it answered:
+  // its news_read/macro_read are the LLM's reasoning about those desks. The feed
+  // lines stay as the fallback, so a desk never shows a blank.
+  const modelRead = ai?.available && ai.engine === "llm" ? ai : null;
   const deskLines: Record<DeskKey, string[]> = {
     signal: decision
       ? [
@@ -435,16 +439,18 @@ export function LlmReasoning({
           ? []
           : ["waiting for bars"]),
     ],
-    fundamentals: agentLine("fundamental").length
-      ? agentLine("fundamental")
-      : sentiment
-        ? [
-            `regime ${sentiment.regime.state.toLowerCase()} · volatility ${sentiment.volatility.state.toLowerCase()}`,
-            sentiment.volatility.atr_pct != null
-              ? `ATR ${sentiment.volatility.atr_pct.toFixed(2)}% of price`
-              : "ATR unavailable",
-          ]
-        : ["macro feed unavailable"],
+    fundamentals: modelRead?.macro_read
+      ? [modelRead.macro_read]
+      : agentLine("fundamental").length
+        ? agentLine("fundamental")
+        : sentiment
+          ? [
+              `regime ${sentiment.regime.state.toLowerCase()} · volatility ${sentiment.volatility.state.toLowerCase()}`,
+              sentiment.volatility.atr_pct != null
+                ? `ATR ${sentiment.volatility.atr_pct.toFixed(2)}% of price`
+                : "ATR unavailable",
+            ]
+          : ["macro feed unavailable"],
     sentiment: agentLine("sentiment").length
       ? agentLine("sentiment")
       : fear
@@ -453,7 +459,11 @@ export function LlmReasoning({
             `BTC 24h ${sentiment?.crypto_24h.BTCUSDT?.toFixed(2) ?? "—"}% · ETH ${sentiment?.crypto_24h.ETHUSDT?.toFixed(2) ?? "—"}%`,
           ]
         : ["sentiment feed unavailable"],
-    news: agentLine("news").length ? agentLine("news") : newsLines,
+    news: modelRead?.news_read
+      ? [modelRead.news_read]
+      : agentLine("news").length
+        ? agentLine("news")
+        : newsLines,
   };
 
   // Each desk card carries its own stance: the six agents report a direction,
@@ -477,7 +487,7 @@ export function LlmReasoning({
   };
 
   return (
-    <aside className="app-enter deck-scroll relative flex h-full min-h-0 w-[340px] shrink-0 flex-col overflow-y-auto border-l border-[#f2f5f9]/[0.10] xl:w-[392px] 2xl:w-[430px] bg-[#141a26] pb-1.5">
+    <aside className="app-enter deck-scroll relative flex min-h-0 w-full flex-col overflow-y-auto border-t border-[#f2f5f9]/[0.10] bg-[#141a26] pb-1.5 lg:h-full lg:w-[340px] lg:shrink-0 lg:border-t-0 lg:border-l xl:w-[392px] 2xl:w-[430px]">
       <header className="flex items-center gap-2.5 border-b border-[#f2f5f9]/[0.08] px-3 py-3">
         <span
           className={cn(
@@ -808,7 +818,26 @@ export function LlmReasoning({
               </div>
             ) : null}
           </div>
-        ) : null}        {reasoning || agents ? (
+        ) : null}
+        {/* WHY — the model's written reason, directly under the verdict. This is
+            the answer to "why", and it deserves the second slot, not the seventh.
+            When the model failed, the card says so instead of dressing a failure
+            up as a read. */}
+        {settled && verdict && !asking ? (
+          <div
+            className={cn(
+              "mx-3 mt-2.5 rounded-xl border border-l-2 bg-[#f2f5f9]/[0.02] px-2.5 py-2",
+              scanFailed ? "border-[#f6465d]/25 border-l-[#f6465d]" : "border-[#f2f5f9]/[0.09] border-l-[#fbd34d]",
+            )}
+          >
+            <p className="font-mono text-[10px] tracking-[0.16em] text-[#7c8794] uppercase">
+              {scanFailed ? "Model unavailable" : "Why · the model's read"}
+            </p>
+            <p className="mt-1.5 text-[12.5px] leading-[1.65] text-[#d3d8ce]">{verdict.text}</p>
+          </div>
+        ) : null}
+
+        {reasoning || agents ? (
         <div className={cn(s.deskGrid, "mt-2.5")}>
           {BOARD_DESKS.map((desk) => {
             const dir = deskDirections[desk.key];

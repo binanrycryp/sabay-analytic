@@ -6,9 +6,13 @@ against each other. It never claims to reproduce the desk's win rate.
 
 Rules implemented
 -----------------
-ema_pullback   price above EMA20 > EMA50, RSI > 50, ATR stop, fixed R:R target
-box_breakout   close breaks the prior 58-bar range, ADX-ish filter on range width
+ema_pullback   price above EMA20 > EMA50, Wilder RSI > 50, Wilder ATR stop, fixed R:R target
+box_breakout   close breaks the prior 58-bar range, minimum range-width filter (0.4%)
 macd_continue  MACD cross above zero with EMA200 filter
+
+Indicators come from app.engines.indicators (Wilder RSI/ATR, SMA-seeded EMA) so a
+backtest measures the same math the live engine uses. Friction is always priced
+against the trade's initial stop distance, never against its result.
 """
 
 from __future__ import annotations
@@ -17,8 +21,15 @@ import statistics
 from dataclasses import dataclass
 from typing import Any
 
+import numpy as np
+
 from app.core.config import settings as cfg
+from app.engines.indicators.momentum import rsi as rsi_series
+from app.engines.indicators.moving_averages import ema as ema_series
+from app.engines.indicators.volatility import atr as atr_series
 from app.services import market
+
+BACKTEST_VERSION = "2.0.0"
 
 RULESETS: dict[str, dict[str, Any]] = {
     "ema_pullback": {
@@ -27,7 +38,7 @@ RULESETS: dict[str, dict[str, Any]] = {
     },
     "box_breakout": {
         "name": "Box breakout",
-        "rules": "58-bar range break, ADX > 18, R:R 1:1.6",
+        "rules": "58-bar range break with a 0.4% minimum range width, R:R 1:1.6",
     },
     "macd_continue": {
         "name": "MACD continuation",
@@ -43,30 +54,12 @@ class SimTrade:
     r: float
     bars_held: int
     side: str
-
-
-def _ema(values: list[float], period: int) -> list[float]:
-    k = 2 / (period + 1)
-    out = [values[0]]
-    for v in values[1:]:
-        out.append(v * k + out[-1] * (1 - k))
-    return out
-
-
-def _rsi(values: list[float], period: int = 14) -> float:
-    if len(values) <= period:
-        return 50.0
-    gains, losses = [], []
-    for i in range(-period, 0):
-        delta = values[i] - values[i - 1]
-        gains.append(max(delta, 0.0))
-        losses.append(max(-delta, 0.0))
-    avg_gain = sum(gains) / period
-    avg_loss = sum(losses) / period
-    if avg_loss == 0:
-        return 100.0
-    rs = avg_gain / avg_loss
-    return 100 - (100 / (1 + rs))
+    #: Initial risk (|entry - stop|) in price units. Every cost is normalised by
+    #: this distance — never by the trade's result, which is what made a winner
+    #: pay less friction than a loser on the same setup.
+    risk: float = 0.0
+    gross_r: float = 0.0
+    friction_r: float = 0.0
 
 
 def run(
@@ -87,7 +80,7 @@ def run(
     info = market.symbol_info(symbol)
 
     requested = bars + 220
-    candles = market.candles(symbol, timeframe, requested, end_ts=end_ts)
+    candles = market.candles(symbol, timeframe, requested, end_ts=end_ts, allow_tape=False)
     # A provider archive can be shallower than the requested window (Biquote
     # publishes 300 M1 / 192 M15 bars). Say so instead of silently testing a
     # shorter period than the one on the button.
@@ -99,24 +92,39 @@ def run(
         else f"Provider history holds {available} {timeframe} bars, so this run covers "
         f"{available} bars instead of the {requested} requested."
     )
-    closes = [c["c"] for c in candles]
-    ema20 = _ema(closes, 20)
-    ema50 = _ema(closes, 50)
-    ema200 = _ema(closes, 200)
+    close_arr = np.array([c["c"] for c in candles], dtype=float)
+    high_arr = np.array([c["h"] for c in candles], dtype=float)
+    low_arr = np.array([c["l"] for c in candles], dtype=float)
+    ema20_arr = ema_series(close_arr, 20)
+    ema50_arr = ema_series(close_arr, 50)
+    ema200_arr = ema_series(close_arr, 200)
+    rsi_arr = rsi_series(close_arr, 14)
+    atr_arr = atr_series(high_arr, low_arr, close_arr, 14)
+    closes = [float(v) for v in close_arr]
+
+    def _value(series: np.ndarray, index: int) -> float | None:
+        value = float(series[index])
+        return value if np.isfinite(value) else None
 
     trades: list[SimTrade] = []
     i = 210
     while i < len(candles) - 2:
         bar = candles[i]
         prev = candles[i - 1]
-        atr = statistics.fmean([abs(c["h"] - c["l"]) for c in candles[i - 20 : i]]) or bar["c"] * 0.0008
+        atr_value = _value(atr_arr, i)
+        atr = atr_value or statistics.fmean([abs(c["h"] - c["l"]) for c in candles[i - 20 : i]]) or bar["c"] * 0.0008
+        ema20 = _value(ema20_arr, i)
+        ema50 = _value(ema50_arr, i)
+        ema200 = _value(ema200_arr, i)
+        rsi = _value(rsi_arr, i)
         side = ""
 
         if rules == "ema_pullback":
-            if ema20[i] > ema50[i] and bar["c"] > ema20[i] and _rsi(closes[: i + 1]) > 50:
-                side = "BUY"
-            elif ema20[i] < ema50[i] and bar["c"] < ema20[i] and _rsi(closes[: i + 1]) < 50:
-                side = "SELL"
+            if ema20 is not None and ema50 is not None and rsi is not None:
+                if ema20 > ema50 and bar["c"] > ema20 and rsi > 50:
+                    side = "BUY"
+                elif ema20 < ema50 and bar["c"] < ema20 and rsi < 50:
+                    side = "SELL"
         elif rules == "box_breakout":
             window = candles[max(0, i - 58) : i]
             hi = max(c["h"] for c in window)
@@ -128,12 +136,14 @@ def run(
                 elif bar["c"] < lo:
                     side = "SELL"
         else:  # macd_continue
-            if (ema20[i] > ema200[i] and prev["c"] <= ema20[i - 1] < bar["c"]) or (
-                ema20[i] > ema200[i] and closes[i] > closes[i - 3] > closes[i - 6]
-            ):
-                side = "BUY"
-            elif ema20[i] < ema200[i] and closes[i] < closes[i - 3] < closes[i - 6]:
-                side = "SELL"
+            if ema20 is not None and ema200 is not None:
+                prev_ema20 = _value(ema20_arr, i - 1)
+                if (ema20 > ema200 and prev_ema20 is not None and prev["c"] <= prev_ema20 < bar["c"]) or (
+                    ema20 > ema200 and closes[i] > closes[i - 3] > closes[i - 6]
+                ):
+                    side = "BUY"
+                elif ema20 < ema200 and closes[i] < closes[i - 3] < closes[i - 6]:
+                    side = "SELL"
 
         if not side:
             i += 1
@@ -168,6 +178,8 @@ def run(
                 r=round(r, 2),
                 bars_held=bars_held,
                 side=side,
+                risk=float(stop_dist),
+                gross_r=round(r, 4),
             )
         )
         i += 12
@@ -181,6 +193,7 @@ def run(
             "bars": bars,
             "bars_available": available,
             "window_limited": window_limited,
+            "window_note": window_note,
             "rr": rr,
             "trades": 0,
             "win_rate": None,
@@ -197,8 +210,13 @@ def run(
                 "spread": float(spread) if spread is not None else float(info.pip or 0.0),
                 "slippage_per_fill": float(slippage) if slippage is not None else float(info.pip or 0.0) * 0.5,
                 "commission": float(commission or 0.0),
+                "friction_r_per_trade": 0.0,
+                "friction_r_total": 0.0,
                 "priced_into_r": True,
             },
+            "sample_sufficient": False,
+            "engine": {"ruleset": rules, "version": BACKTEST_VERSION},
+            "data_source": "provider_history",
             "walk_forward": None,
             "by_side": {"BUY": {"trades": 0}, "SELL": {"trades": 0}},
             "caveats": ["No trades in this window: there is nothing to measure yet."],
@@ -213,16 +231,19 @@ def run(
     entry_spread = float(spread) if spread is not None else float(info.pip or 0.0)
     slip = float(slippage) if slippage is not None else float(info.pip or 0.0) * 0.5
     fee = float(commission or 0.0)
-    friction_r = 0.0
+    # Commission is quoted in account currency; converting it to a price distance
+    # needs the contract size (1 lot = contract_size units).
+    contract_size = float(getattr(info, "contract_size", 1.0) or 1.0)
+    fee_price = fee / contract_size if contract_size > 0 else fee
     priced_trades: list[SimTrade] = []
     for trade in trades:
-        risk = abs(trade.entry - trade.exit) if abs(trade.entry - trade.exit) > 0 else None
-        if risk is None:
+        risk = float(trade.risk)
+        if risk <= 0:
+            # A trade without a stop distance cannot be normalised; keep it
+            # uncharged rather than divide by an unrelated distance.
             priced_trades.append(trade)
             continue
-        cost_price = entry_spread + 2 * slip
-        cost_r = (cost_price / risk) + (fee / risk if risk else 0.0)
-        friction_r = cost_r
+        cost_r = (entry_spread + 2 * slip + fee_price) / risk
         priced_trades.append(
             SimTrade(
                 entry=trade.entry,
@@ -230,10 +251,14 @@ def run(
                 r=round(trade.r - cost_r, 3),
                 bars_held=trade.bars_held,
                 side=trade.side,
+                risk=risk,
+                gross_r=trade.gross_r,
+                friction_r=round(cost_r, 4),
             )
         )
-    if trades:
-        trades = priced_trades
+    trades = priced_trades
+    friction_total = round(sum(trade.friction_r for trade in trades), 3)
+    friction_avg = round(statistics.fmean([trade.friction_r for trade in trades]), 4) if trades else 0.0
 
     wins = [t for t in trades if t.r > 0]
     losses = [t for t in trades if t.r <= 0]
@@ -268,7 +293,10 @@ def run(
         else None
     )
 
-    by_side = {"BUY": cohort([row for row in trades if row.side == "BUY"]), "SELL": cohort([row for row in trades if row.side == "SELL"])}
+    by_side = {
+        "BUY": cohort([row for row in trades if row.side == "BUY"]),
+        "SELL": cohort([row for row in trades if row.side == "SELL"]),
+    }
 
     return {
         "rules": rules,
@@ -277,9 +305,14 @@ def run(
             "spread": entry_spread,
             "slippage_per_fill": slip,
             "commission": fee,
-            "friction_r_per_trade": round(friction_r, 3),
+            "commission_price_equiv": round(fee_price, 6),
+            "friction_r_per_trade": friction_avg,
+            "friction_r_total": friction_total,
             "priced_into_r": True,
         },
+        "sample_sufficient": len(trades) >= 30,
+        "engine": {"ruleset": rules, "version": BACKTEST_VERSION},
+        "data_source": "provider_history",
         "walk_forward": walk,
         "by_side": by_side,
         "symbol": info.id,

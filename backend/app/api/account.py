@@ -5,9 +5,10 @@ from __future__ import annotations
 import secrets
 
 from fastapi import APIRouter
-from sqlalchemy import select
+from sqlalchemy import func, select, update
+from sqlalchemy.exc import IntegrityError
 
-from app.core.config import PLAN_LIMITS, PLAN_ORDER, limits_for, normalise_plan
+from app.core.config import PLAN_LIMITS, PLAN_ORDER, limits_for, normalise_plan, settings
 from app.core.deps import DB, CurrentUser
 from app.core.errors import ApiError
 from app.core.plans import plan_catalog
@@ -20,15 +21,112 @@ from app.models import (
     ChatThread,
     JournalEntry,
     Referral,
+    ReferralSignup,
     Signal,
     Subscription,
     Trade,
+    User,
     UserSettings,
 )
-from app.schemas import CheckoutIn, ConfirmPaidIn, SettingsPatch, TelegramLinkIn
-from app.services import notify, usage
+from app.schemas import CheckoutIn, ConfirmPaidIn, ProfilePatch, ReferralIn, SettingsPatch, TelegramLinkIn
+from app.services import audit, notify, usage
+from app.services.referrals import provision_referral
 
 router = APIRouter(tags=["account"])
+
+#: The account logo is a preset, never an upload. An upload would need storage,
+#: moderation and a fetch on every render; a preset renders in one span and cannot
+#: carry anything. ``color/icon`` — the frontend maps both halves to its own palette
+#: and icon set, and an unknown value degrades to the initials disc.
+#: The four colours are the desk's own accent tokens (deck-gold, deck-jade,
+#: deck-coral and the amber), because the frontend remaps those to their
+#: light-theme counterparts automatically. Neutral ink was tried and dropped: in
+#: the light theme the token turns near-white, so the choice read as "no colour".
+#: A colour the theme system does not carry would render as a washed-out disc in
+#: one of the two themes.
+AVATAR_COLORS: tuple[str, ...] = ("gold", "jade", "coral", "amber")
+AVATAR_ICONS: tuple[str, ...] = ("candlestick", "trending", "activity", "zap", "shield", "brain")
+AVATAR_PRESETS: tuple[str, ...] = tuple(
+    f"{color}/{icon}" for color in AVATAR_COLORS for icon in AVATAR_ICONS
+)
+
+
+def _google_picture(db, user_id: str) -> str | None:
+    """Same rule as /me: the photo of the identity that signed in last."""
+    from sqlalchemy import select
+
+    from app.models import GoogleIdentity
+
+    identity = db.scalar(
+        select(GoogleIdentity)
+        .where(GoogleIdentity.user_id == user_id)
+        .order_by(GoogleIdentity.last_login_at.desc())
+        .limit(1)
+    )
+    return identity.picture if identity else None
+
+
+def _profile_out(db, user: User) -> dict:
+    """Everything the profile page shows, in one call."""
+    limits = limits_for(user)
+    snap = usage.snapshot(db, user).as_dict()
+    return {
+        "user": {
+            "id": user.id,
+            "email": user.email,
+            "name": user.name,
+            "plan": normalise_plan(user.plan),
+            "is_admin": bool(getattr(user, "is_admin", False)),
+            "email_verified": user.email_verified,
+            "password_weak": bool(getattr(user, "password_weak", False)),
+            "two_factor_enabled": bool(getattr(user, "two_factor_enabled", False)),
+            "avatar": user.avatar,
+            "google_picture": _google_picture(db, user.id),
+            "plan_expires_at": user.plan_expires_at,
+            "member_since": user.created_at,
+        },
+        "usage": snap,
+        "limits": {
+            "signals_per_day": limits.signals_per_day,
+            "credits_per_day": limits.chat_credits_per_day,
+            "analyzer_per_day": limits.analyzer_per_day,
+            "analyzer_shots_per_day": limits.analyzer_shots_per_day,
+            "alerts": limits.alerts,
+            "unlimited": limits.unlimited,
+        },
+        "avatar_presets": {"colors": list(AVATAR_COLORS), "icons": list(AVATAR_ICONS)},
+    }
+
+
+@router.get("/profile")
+def get_profile(user: CurrentUser, db: DB):
+    """The profile page payload: identity, account logo, plan, today's usage."""
+    return {"ok": True, "data": _profile_out(db, user)}
+
+
+@router.patch("/profile")
+def patch_profile(body: ProfilePatch, user: CurrentUser, db: DB):
+    """Change the display name and/or the account logo.
+
+    ``avatar: null`` resets to the initials disc; a preset id must come from
+    ``AVATAR_PRESETS`` — the desk never stores a URL it did not build.
+    """
+    payload = body.model_dump(exclude_unset=True)
+    if body.avatar is not None and body.avatar not in AVATAR_PRESETS:
+        raise ApiError("bad_request", "That logo is not one of the account presets.")
+    if body.name is not None:
+        name = body.name.strip()
+        if not name:
+            raise ApiError("bad_request", "The display name cannot be empty.")
+        payload["name"] = name[:120]
+    else:
+        # An explicit null name is not a reset — the column is NOT NULL. Drop it
+        # so "absent" and "null" behave the same for the field the user left alone.
+        payload.pop("name", None)
+    for key, value in payload.items():
+        setattr(user, key, value)
+    db.flush()
+    return {"ok": True, "data": _profile_out(db, user)}
 
 
 def _settings_dict(row: UserSettings) -> dict:
@@ -175,11 +273,23 @@ def confirm_paid(body: ConfirmPaidIn, user: CurrentUser, db: DB):
     if sub.state == "paid":
         return {"ok": True, "data": {"subscription": {"reference": sub.reference, "state": "paid"}, "already": True}}
 
+    # F-04: in production only a verified gateway may confirm a payment; the demo
+    # self-confirm (client quotes the reference it was handed) is disabled there.
+    if settings.env == "prod":
+        raise ApiError(
+            "forbidden",
+            "Payments are confirmed by the payment gateway in production.",
+            {"demo_billing": False},
+        )
     now = now_ms()
     sub.state = "paid"
     sub.activated_at = now
     sub.expires_at = now + (365 if sub.cycle == "yearly" else 30) * 86_400_000
     user.plan = normalise_plan(sub.plan)
+    # F-03: the paid period ends at its own date — plan_expires_at is the single
+    # field the quota funnel and the hourly sweep both read.
+    user.plan_expires_at = sub.expires_at
+    audit.record(db, "subscription_paid", user_id=user.id, detail={"plan": sub.plan, "cycle": sub.cycle})
     db.flush()
     return {
         "ok": True,
@@ -226,45 +336,75 @@ def current_plan(user: CurrentUser, db: DB):
 # ── promo ──────────────────────────────────────────────────────────────────
 
 
+def _referral_payload(ref: Referral | None) -> dict:
+    if ref is None:
+        return {
+            "code": None,
+            "link": None,
+            "signups": 0,
+            "target": 30,
+            "reward_days": 30,
+            "extra_signals_per_purchase": 10,
+            "provisioned": False,
+        }
+    return {
+        "code": ref.code,
+        "link": f"https://sabay-analytics.app/r/{ref.code}",
+        "signups": ref.signups,
+        "target": 30,
+        "reward_days": 30,
+        "extra_signals_per_purchase": 10,
+        "provisioned": True,
+    }
+
+
 @router.get("/promo")
 def promo(user: CurrentUser, db: DB):
+    """Read-only (F-11): a GET never creates a referral row.
+
+    New accounts get their code at registration; older accounts use
+    ``POST /promo/code`` once when the referral card needs one.
+    """
     ref = db.scalar(select(Referral).where(Referral.user_id == user.id))
-    if ref is None:
-        ref = Referral(
-            id=new_id("ref"),
-            user_id=user.id,
-            code=f"{user.name.lower()[:6]}-{secrets.token_hex(2)}",
-            signups=0,
-            created_at=now_ms(),
-        )
-        db.add(ref)
-        db.flush()
     return {
         "ok": True,
         "data": {
             "trial": {
-                "available": user.plan == "free",
+                "available": user.plan == "free" and bool(user.email_verified),
                 "days": 7,
                 "requires": "Open or link an Exness or Lirunex account",
+                "email_verified": bool(user.email_verified),
             },
-            "referral": {
-                "code": ref.code,
-                "link": f"https://sabay-analytics.app/r/{ref.code}",
-                "signups": ref.signups,
-                "target": 30,
-                "reward_days": 30,
-                "extra_signals_per_purchase": 10,
-            },
+            "referral": _referral_payload(ref),
         },
     }
+
+
+@router.post("/promo/code")
+def promo_code(user: CurrentUser, db: DB):
+    """Create (or return) the caller's referral code — the only write path for it."""
+    ref = provision_referral(db, user)
+    return {"ok": True, "data": {"referral": _referral_payload(ref)}}
 
 
 @router.post("/promo/trial")
 def start_trial(user: CurrentUser, db: DB):
     if user.plan != "free":
         raise ApiError("conflict", "The trial is for Free accounts only.", {"plan": user.plan})
-    user.plan = "pro"
+    if not user.email_verified:
+        # F-09: a paid entitlement requires a proven mailbox.
+        raise ApiError("forbidden", "Verify your email to start the free trial.", {"verify_email": True})
+    prior = db.scalar(
+        select(Subscription).where(Subscription.user_id == user.id, Subscription.cycle == "trial")
+    )
+    if prior is not None:
+        raise ApiError("conflict", "The trial has already been used on this account.")
     now = now_ms()
+    ends_at = now + 7 * 86_400_000
+    user.plan = "pro"
+    # F-03: the trial really ends. plan_expires_at is what the quota funnel and
+    # the hourly sweep read; without it a "7-day" trial was a permanent Pro.
+    user.plan_expires_at = ends_at
     db.add(
         Subscription(
             id=new_id("sub"),
@@ -276,25 +416,88 @@ def start_trial(user: CurrentUser, db: DB):
             state="paid",
             created_at=now,
             activated_at=now,
-            expires_at=now + 7 * 86_400_000,
+            expires_at=ends_at,
         )
     )
+    audit.record(db, "trial_started", user_id=user.id)
     db.flush()
-    return {"ok": True, "data": {"plan": user.plan, "days": 7}}
+    return {"ok": True, "data": {"plan": user.plan, "days": 7, "expires_at": ends_at}}
 
 
 @router.post("/promo/referral")
-def referral_signup(user: CurrentUser, db: DB):
-    ref = db.scalar(select(Referral).where(Referral.user_id == user.id))
+def referral_signup(body: ReferralIn, user: CurrentUser, db: DB):
+    """Count one signup for the referral code that invited the caller.
+
+    F-02: this used to increment the caller's own counter, so any free account
+    could press it thirty times and become "vip" (premium). A signup now needs
+    the referrer's code, cannot be self-referred, and is counted at most once
+    per referred account. The unique constraint on ``referral_signups`` and a
+    conditional UPDATE on ``referrals.rewarded_at`` are the authorities, so
+    concurrent requests cannot double-count or double-reward.
+    """
+    code = (body.code or "").strip()
+    if not code:
+        raise ApiError("bad_request", "Enter the referral code that invited you.")
+    ref = db.scalar(select(Referral).where(Referral.code == code))
     if ref is None:
-        raise ApiError("not_found", "No referral record yet.")
-    ref.signups += 1
+        raise ApiError("not_found", "That referral code is not recognised.")
+    if ref.user_id == user.id:
+        raise ApiError("bad_request", "You cannot refer yourself.")
+    if not user.email_verified:
+        # F-09: only a verified account counts as a referral signup, so the
+        # 30-signup reward cannot be farmed with throwaway addresses.
+        raise ApiError("forbidden", "Verify your email before claiming a referral.", {"verify_email": True})
+    already = db.scalar(
+        select(ReferralSignup).where(ReferralSignup.referral_id == ref.id, ReferralSignup.user_id == user.id)
+    )
+    if already is None:
+        # Insert inside a savepoint: a concurrent request that wins the unique
+        # constraint surfaces as IntegrityError here, which simply means the
+        # signup was already counted.
+        try:
+            with db.begin_nested():
+                db.add(ReferralSignup(id=new_id("rfs"), referral_id=ref.id, user_id=user.id, created_at=now_ms()))
+                db.execute(
+                    update(Referral).where(Referral.id == ref.id).values(signups=Referral.signups + 1)
+                )
+        except IntegrityError:
+            pass
+    # The signup rows are the source of truth; the counter is kept equal to them
+    # (self-heals any drift from older data or a lost race).
+    signups = int(
+        db.scalar(select(func.count()).select_from(ReferralSignup).where(ReferralSignup.referral_id == ref.id)) or 0
+    )
+    if ref.signups != signups:
+        ref.signups = signups
+    referrer = db.get(User, ref.user_id)
     rewarded = False
-    if ref.signups >= 30 and user.plan in ("free", "pro"):
-        user.plan = "vip"
-        rewarded = True
+    if (
+        referrer is not None
+        and signups >= 30
+        and ref.rewarded_at is None
+        and referrer.email_verified
+        and normalise_plan(referrer.plan) != "premium"
+    ):
+        # One-time reward, claimed with a guarded UPDATE so two concurrent
+        # signups crossing the threshold cannot both pay it.
+        claimed = db.execute(
+            update(Referral)
+            .where(Referral.id == ref.id, Referral.rewarded_at.is_(None))
+            .values(rewarded_at=now_ms())
+        ).rowcount
+        if claimed:
+            referrer.plan = "premium"
+            rewarded = True
     db.flush()
-    return {"ok": True, "data": {"signups": ref.signups, "target": 30, "rewarded": rewarded, "plan": user.plan}}
+    return {
+        "ok": True,
+        "data": {
+            "signups": signups,
+            "target": 30,
+            "rewarded": rewarded,
+            "plan": normalise_plan(referrer.plan) if referrer is not None else None,
+        },
+    }
 
 
 # ── telegram ───────────────────────────────────────────────────────────────
@@ -441,6 +644,7 @@ def export_account(user: CurrentUser, db: DB):
 def delete_account(user: CurrentUser, db: DB):
     """Soft delete with a 30-day window, exactly as the guide promises."""
     user.deleted_at = now_ms()
+    audit.record(db, "account_deleted", user_id=user.id)
     db.flush()
     return {
         "ok": True,

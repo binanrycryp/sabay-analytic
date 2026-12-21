@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import asyncio
 
-from app.services import desk_ai
+from app.services import analysis, desk_ai
 
 
 def test_context_is_built_from_live_services(monkeypatch):
@@ -16,7 +16,7 @@ def test_context_is_built_from_live_services(monkeypatch):
 
     assert ctx["symbol"] == "XAUUSD"
     assert ctx["timeframe"] == "15m"
-    assert ctx["decision"]["direction"] in {"BUY", "SELL", "NO TRADE"}
+    assert ctx["decision"]["direction"] in {"BUY", "SELL", analysis.NO_SETUP}
     assert 0 <= ctx["decision"]["confidence"] <= 100
     assert ctx["engine"].startswith("sabay-reasoning")
     assert ctx["bars"] > 0
@@ -31,7 +31,7 @@ def test_prompt_carries_the_numbers_and_no_instructions_leak(monkeypatch):
     assert "SYMBOL XAUUSD" in block
     assert "DECISION" in block
     assert "INVALIDATION" in block
-    if ctx["decision"]["direction"] != "NO TRADE":
+    if not analysis.is_refused(ctx["decision"]["direction"]):
         assert str(ctx["decision"]["entry"]) in block
 
 

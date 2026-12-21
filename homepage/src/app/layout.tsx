@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
-import { Instrument_Sans, JetBrains_Mono, Kantumruy_Pro, Sora } from "next/font/google";
+import { headers } from "next/headers";
+import { Instrument_Sans, Instrument_Serif, JetBrains_Mono, Kantumruy_Pro, Sora } from "next/font/google";
 import { ScrollReveal } from "@/components/motion/scroll-reveal";
 import { Snowfall } from "@/components/festive/snowfall";
 import { WinterFrost } from "@/components/festive/winter-frost";
@@ -20,6 +21,17 @@ const display = Sora({
   variable: "--font-display-face",
   display: "swap",
   weight: ["600", "700", "800"],
+});
+
+// Editorial serif for headlines and pull quotes (marketing + page titles).
+// It gives the product a printed, art-directed voice instead of a rounded
+// startup face, and pairs with Instrument Sans for body copy.
+const serif = Instrument_Serif({
+  subsets: ["latin"],
+  variable: "--font-serif-face",
+  style: ["normal", "italic"],
+  weight: "400",
+  display: "swap",
 });
 
 const mono = JetBrains_Mono({
@@ -131,20 +143,24 @@ const STRIP_EXTENSION_ATTRS = `(function(){try{
   }).observe(document.documentElement,{subtree:true,childList:true,attributes:true});
 }catch(e){}})();`;
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  // Per-request CSP nonce from src/proxy.ts. Next stamps its own scripts from
+  // the request's CSP header; our two inline boot scripts carry the same nonce.
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
   return (
     <html
       lang="en"
-      className={`${sans.variable} ${mono.variable} ${display.variable} ${khmer.variable}`}
+      className={`${sans.variable} ${serif.variable} ${mono.variable} ${display.variable} ${khmer.variable}`}
       suppressHydrationWarning
     >
       <head>
         {/* Resolve the theme before the first paint so light mode never flashes
             dark. Runs synchronously, before any stylesheet is applied. */}
-        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
         <script
           // Runs before the body parses, so extension attributes never reach
           // React's hydration diff. See STRIP_EXTENSION_ATTRS above.
+          nonce={nonce}
           dangerouslySetInnerHTML={{ __html: STRIP_EXTENSION_ATTRS }}
         />
       </head>

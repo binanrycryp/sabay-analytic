@@ -1,11 +1,15 @@
-fastapi>=0.115
-uvicorn[standard]>=0.32
-sqlalchemy>=2.0
-psycopg[binary]>=3.2   # PostgreSQL / Neon driver (SPT_DATABASE_URL=postgresql+psycopg://…)
-pydantic>=2.9
-pydantic-settings>=2.6
-email-validator>=2.2
-numpy>=2.0
-httpx>=0.27
-websockets>=13
-pysignalr>=1.3   # Biquote SignalR hub client (XAUUSD live ticks)
+# Exact versions — the ones the test suite was run against (F-15). A lower-bound
+# range lets every deploy resolve a different release; a pin makes the build
+# reproducible and lets an audit mean something.
+fastapi==0.165.2
+uvicorn[standard]==0.55.0
+sqlalchemy==2.1.10
+psycopg[binary]==3.3.10   # PostgreSQL / Neon driver (SPT_DATABASE_URL=postgresql+psycopg://…)
+pydantic==2.14.4
+pydantic-settings==2.16.4
+email-validator==2.4.0
+numpy==2.5.5
+httpx==0.29.0
+websockets==17.4
+pysignalr==1.3.3   # Biquote SignalR hub client (XAUUSD live ticks)
+defusedxml==0.7.1   # N-03: hardened XML parsing for the RSS/Atom news feeds

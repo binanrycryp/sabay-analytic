@@ -96,7 +96,7 @@ export function FeatureGrid() {
         className="pointer-events-none absolute -top-32 left-1/2 h-72 w-[70rem] -translate-x-1/2 bg-[radial-gradient(closest-side,rgba(var(--accent-rgb,240,185,11),0.10),transparent)]"
       />
 
-      <div className="relative mx-auto max-w-7xl px-5 py-20 sm:px-8 sm:py-28">
+      <div className="relative mx-auto max-w-7xl px-5 py-14 sm:px-8 sm:py-28">
         <SectionHead
           index="01"
           eyebrow="The read"

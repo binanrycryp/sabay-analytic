@@ -11,6 +11,7 @@ Scope discipline:
 from __future__ import annotations
 
 import json
+import math
 from collections.abc import Iterable, Mapping
 from datetime import UTC, datetime
 from typing import Any
@@ -111,6 +112,7 @@ def record_outcome(
     *,
     exit_price: float | None = None,
     at: int | None = None,
+    r_multiple: float | None = None,
 ) -> dict[str, Any]:
     if outcome not in OUTCOMES:
         raise ValueError(f"outcome must be one of {OUTCOMES}")
@@ -118,8 +120,9 @@ def record_outcome(
     if signal is None:
         raise LookupError(f"signal {signal_id} not found")
     risk = abs(signal.entry - signal.stop_loss)
-    r_multiple: float | None = None
-    if risk > 0:
+    if r_multiple is not None:
+        r_multiple = float(r_multiple) if math.isfinite(float(r_multiple)) else None
+    elif risk > 0:
         if outcome == "TP1":
             r_multiple = abs(signal.tp1 - signal.entry) / risk
         elif outcome == "TP2":
@@ -359,6 +362,93 @@ def evaluate_strategy_change(
         "applied": False,
         "note": "Acceptance is a research decision only; live rules and model weights are never changed automatically.",
     }
+
+
+def record_from_desk_signal(db: DBSession, signal: Any) -> dict[str, Any] | None:
+    """Wire a finalized desk Signal into the investigation subsystem, once.
+
+    Idempotent: an EngineSignal with the same symbol/timeframe/side/published_at
+    already recorded is reused. Investigation reads only the stored publication
+    context (``why_json``), never hindsight. Any failure returns None and must not
+    break grading.
+    """
+    try:
+        from app.engines.llm.validation import SignalProposal
+        from app.services import engine, market
+
+        state = str(getattr(signal, "state", "") or "").lower()
+        state_map = {
+            "tp2": "TP2",
+            "tp1": "TP1",
+            "tp1_sl": "TP1",
+            "sl": "SL",
+            "timed_out": "EXPIRED",
+        }
+        mapped = state_map.get(state)
+        if mapped is None:
+            return None
+        published = int(getattr(signal, "opened_at", 0) or 0)
+        existing = db.scalar(
+            select(EngineSignal).where(
+                EngineSignal.symbol == signal.symbol,
+                EngineSignal.timeframe == signal.timeframe,
+                EngineSignal.side == signal.direction,
+                EngineSignal.published_at == published,
+            )
+        )
+        snapshot: dict[str, Any] = {}
+        try:
+            why = json.loads(getattr(signal, "why_json", None) or "{}")
+            if isinstance(why, dict):
+                snapshot = {
+                    key: why[key]
+                    for key in ("engine", "tier", "tp2", "family", "family_reliability", "promoted_from_plan")
+                    if key in why
+                }
+        except Exception:
+            snapshot = {}
+        if existing is None:
+            info = market.symbol_info(signal.symbol)
+            confidence = float(getattr(signal, "confidence", 0.0) or 0.0)
+            confidence = max(0.0, min(1.0, confidence))
+            reasoning = str(getattr(signal, "reasoning", "") or "").strip()
+            cancel_if = str(getattr(signal, "cancel_if", "") or "").strip()
+            proposal = SignalProposal(
+                symbol=info.id,
+                asset_class=engine._asset_class(info.id),
+                timeframe=signal.timeframe,
+                side=signal.direction,
+                entry=float(signal.entry),
+                stop_loss=float(signal.stop),
+                tp1=float(signal.target),
+                tp2=float(snapshot.get("tp2") or signal.target),
+                confidence=confidence,
+                rationale=[reasoning[:240] or "Published by the shared structural gate ladder."],
+                invalidation=[cancel_if[:240] or "Price reaches the published stop loss."],
+                evidence_refs=["desk_signal"],
+            )
+            existing = record_signal(db, proposal, snapshot, published_at=published)
+        if existing.outcome is None:
+            realized = getattr(signal, "r_multiple", None)
+            record_outcome(
+                db,
+                existing.id,
+                mapped,
+                exit_price=getattr(signal, "exit_price", None) or getattr(signal, "target", None),
+                r_multiple=float(realized) if realized is not None else None,
+                at=getattr(signal, "closed_at", None),
+            )
+        review = investigate(db, existing.id)
+        return {
+            "engine_signal_id": existing.id,
+            "outcome": existing.outcome,
+            "r_multiple": existing.r_multiple,
+            "verdict": review.get("verdict"),
+            "findings": review.get("findings"),
+            "candidate_lessons": review.get("candidate_lessons"),
+        }
+    except Exception:
+        return None
 
 
 def outcome_counts(db: DBSession) -> dict[str, int]:

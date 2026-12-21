@@ -14,29 +14,39 @@ from __future__ import annotations
 import hashlib
 import time
 from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy.orm import Session
 
 from app.core.config import settings as cfg
 from app.core.timeutil import floor_candle, now_ms
+from app.engines.llm import memory as learning_memory
 from app.engines.llm.providers import router_from_env
 from app.engines.llm.vision import read_candles
 from app.models import User
 from app.services import (
-    analysis,
     agent_history,
-    candidates as candidate_engine,
-    counter as counter_engine,
+    analysis,
+    decision,
     engine,
     intel,
     market,
     plans,
     six_agents,
-    snapshot as snap_mod,
+    structural,
     usage,
 )
+from app.services import (
+    candidates as candidate_engine,
+)
+from app.services import (
+    counter as counter_engine,
+)
 from app.services import desk_llm as desk_llm_service
+from app.services import (
+    snapshot as snap_mod,
+)
 
 #: The vision router. A screenshot read is slow (40-95 s measured), so it gets its
 #: own timeout instead of the shared 60 s one.
@@ -59,8 +69,11 @@ STEPS: tuple[tuple[str, str], ...] = (
 )
 
 #: Closed bars a series needs before the strategy battery can compute anything.
-#: A picture supplies about 24; the rest comes from the feed behind it.
-MIN_SERIES_BARS = 90
+#: A picture supplies about 24; the rest comes from the feed behind it. This is the
+#: structural gate's floor and its folded higher timeframe (60 folds x 4), not an
+#: arbitrary number: at 90 the analyzer could not quote a level from a screenshot at
+#: all, because the gate needed 120 bars and the higher timeframe needed 240.
+MIN_SERIES_BARS = max(structural.MIN_BARS, structural.HTF_FACTOR * 60)
 
 #: The next higher timeframe the desk actually carries.
 HIGHER: dict[str, str] = {
@@ -144,6 +157,16 @@ def sections_from(*, outcome: Any, htf: dict[str, Any], vision_cross: Any) -> di
     }
 
 
+def desk_memory(db: Session | None, symbol: str, timeframe: str) -> str | None:
+    """The desk's measured lessons for this pair, or None when there is nothing."""
+    if db is None:
+        return None
+    try:
+        return learning_memory.prompt_block(db, symbol, timeframe)
+    except Exception:
+        return None
+
+
 def engine_checks_zone(symbol: str, timeframe: str, bars: tuple) -> dict[str, Any] | None:
     """The structure a limit may rest on: the nearest unfilled FVG below/above price.
 
@@ -153,7 +176,6 @@ def engine_checks_zone(symbol: str, timeframe: str, bars: tuple) -> dict[str, An
     """
     try:
         from app.engines.analyzers.ict import ICTEngine
-        from app.engines.config import IndicatorConfig
         from app.engines.schemas import Candle, MarketData
 
         if len(bars) < 40:
@@ -172,12 +194,15 @@ def engine_checks_zone(symbol: str, timeframe: str, bars: tuple) -> dict[str, An
         info = market.symbol_info(symbol)
         data = MarketData(
             symbol=info.id,
-            asset_class="metals",
+            asset_class=asset_class_for(info.id),
             timeframe=timeframe,
             candles=candles,
             digits=info.digits,
         )
-        result = ICTEngine().run(data, config=IndicatorConfig())
+        # BaseEngine.run() takes no `config=` argument; the engine was being called
+        # with one, so this function raised TypeError and was swallowed by the except
+        # below on every read — the desk never once found a structure.
+        result = ICTEngine().run(data)
         zones = (result.results.get("fvg") or {}).get("active") or []
         if not zones:
             return None
@@ -249,8 +274,77 @@ def _htf_block(symbol: str, timeframe: str, chart_timeframe: str) -> dict[str, A
     }
 
 
+def signal_from_setup(
+    setup: structural.Setup,
+    *,
+    symbol: str,
+    timeframe: str,
+    live_now: float | None,
+    source: str,
+) -> dict[str, Any]:
+    """The published plan, with the rung of the ladder it came from named.
+
+    Nothing is re-derived here: the structural card already carries the levels, the
+    trigger, the stop in ATR and which higher timeframe read it was measured against.
+    """
+    card = setup.card or {}
+    entry, stop, tp1, tp2 = card["entry"], card["stop"], card["tp1"], card["tp2"]
+    risk_distance = abs(entry - stop)
+    order_type = str(card.get("order_type") or "MARKET")
+    trade_ready = bool(card.get("trade_ready", True))
+    signal_kind = "TRADE_NOW" if order_type == "MARKET" else "WAIT_FOR_ENTRY"
+    if signal_kind == "TRADE_NOW" and not (setup.tier == structural.TIER_GATED and trade_ready):
+        signal_kind = "PLAN"
+    return {
+        "direction": card["direction"],
+        "entry": entry,
+        "stop": stop,
+        "tp1": tp1,
+        "tp2": tp2,
+        "rr_tp1": round(abs(tp1 - entry) / risk_distance, 2) if risk_distance else None,
+        "rr_tp2": round(abs(tp2 - entry) / risk_distance, 2) if risk_distance else None,
+        "kind": signal_kind,
+        # A structural setup is entered when it triggers, so a market plan is a
+        # market order; the pullback rung names the level it waits for instead.
+        "order_type": order_type,
+        "entry_vs_price_pct": (round((entry - live_now) / live_now * 100, 4) if live_now else None),
+        "source": source,
+        "factors": {"met": 0, "total": 0},
+        "reasoning": structural.reasoning(
+            card,
+            symbol=symbol,
+            timeframe=timeframe,
+            label=market.symbol_info(symbol).label,
+            tier=setup.tier,
+        ),
+        "trigger": card["trigger"],
+        "stop_atr": card["stop_atr"],
+        "htf_trend": card["htf_trend"],
+        "strategy": "structural",
+        "tier": setup.tier,
+        "tier_label": structural.TIER_LABELS.get(setup.tier, setup.tier),
+        "engine": structural.GATE_ENGINE,
+        "engine_version": structural.ENGINE_VERSION,
+        "engine_label": structural.ENGINE_LABEL,
+        "strength": card.get("strength"),
+        "grade": card.get("grade"),
+        "trade_ready": trade_ready,
+        "strength_factors": card.get("strength_factors") or [],
+        "warnings": card.get("warnings") or [],
+        "rsi14": card.get("rsi14"),
+        "adx14": card.get("adx14"),
+        "extension_atr": card.get("extension_atr"),
+        "quality": structural.TIER_QUALITY.get(setup.tier, "low"),
+        "quality_note": (
+            None
+            if setup.tier == structural.TIER_GATED
+            else "This plan did not pass every gate; it is published from a lower rung and labelled as such."
+        ),
+    }
+
+
 def _agreement(signal_direction: str | None, htf: dict[str, Any]) -> str:
-    """How the higher timeframe sits against the read: agreed or not."""
+    """How the higher timeframe sits against the read: agreed or not."""    
     if not htf.get("available") or signal_direction not in {"BUY", "SELL"}:
         return "unknown"
     if htf.get("decision") == signal_direction:
@@ -291,6 +385,29 @@ async def run(
     # engine read below are measured against this object, not against each other.
     live_snapshot = snap_mod.snapshot(symbol, timeframe)
     quality = snap_mod.data_quality(live_snapshot)
+    # The unified data-quality contract (decision.assess) is the same verdict the
+    # broadcaster and the card publisher use: invalid/future/gapped bars, a stale
+    # feed or a blocked quote state veto publication.
+    dq = decision.assess(
+        symbol,
+        timeframe,
+        bars=[dict(bar) for bar in live_snapshot.bars],
+        now_ms=now_ms(),
+        require_quote=cfg.env != "test",
+    )
+    quality["unified"] = {
+        "usable": dq["usable"],
+        "reasons": dq["reasons"],
+        "warnings": dq["warnings"],
+        "problems": dq["problems"],
+        "closed_bars_only": dq["closed_bars_only"],
+        "provider": dq["provider"],
+        "quote_status": dq["quote_status"],
+        "session": dq["session"],
+    }
+    if not dq["usable"]:
+        quality["usable"] = False
+        quality["reason"] = quality.get("reason") or "; ".join(dq["reasons"])
     evidence = snap_mod.registry_for(live_snapshot)
     # The quality verdict travels in the payload rather than the stage list: the
     # stage order is a contract the analyzer page and its tests already depend on,
@@ -343,17 +460,21 @@ async def run(
                 from_image = True
             step = market.TIMEFRAME_MINUTES.get(timeframe, 15) * 60_000
             end = floor_candle(now_ms(), timeframe)
-            image_bars = [
-                {
-                    "t": end - (len(vision.candles) - 1 - index) * step,
-                    "o": candle["o"],
-                    "h": candle["h"],
-                    "l": candle["l"],
-                    "c": candle["c"],
-                    "v": 0.0,
-                }
-                for index, candle in enumerate(vision.candles)
-            ]
+
+            def _bars_from(source: Any) -> list[dict[str, Any]]:
+                return [
+                    {
+                        "t": end - (len(source.candles) - 1 - index) * step,
+                        "o": candle["o"],
+                        "h": candle["h"],
+                        "l": candle["l"],
+                        "c": candle["c"],
+                        "v": 0.0,
+                    }
+                    for index, candle in enumerate(source.candles)
+                ]
+
+            image_bars = _bars_from(vision)
             evidence.add(
                 "observed",
                 "vision",
@@ -407,7 +528,9 @@ async def run(
             # A weak read earns one second opinion from a different provider. Two
             # independent reads agreeing is worth more than either model's own
             # confidence number; a disagreement means the image itself was ambiguous.
-            if router is not None and (not audit.usable_levels or audit.score < 0.75):
+            # When the first provider's candles fail the arithmetic audit, the second
+            # provider's series is adopted instead of throwing the picture away.
+            if router is not None and (not audit.usable_levels or not audit.usable_series or audit.score < 0.75):
                 try:
                     report("vision", "Second vision read (quality check)", None)
                     second = await read_candles(
@@ -440,6 +563,39 @@ async def run(
                                 + (", ".join(verdict["disputed_fields"]) or "the price"),
                             )
                         )
+                    if not audit.usable_series and second.candles:
+                        second_bars = _bars_from(second)
+                        second_audit = audit_reading(
+                            second.reading,
+                            candles=second_bars,
+                            live_price=live_reference,
+                            price_min=second.price_min,
+                            price_max=second.price_max,
+                            symbol_hint=requested_symbol,
+                            timeframe_hint=requested_timeframe,
+                            stale_tolerance_pct=tolerance_pct,
+                        )
+                        if second_audit.usable_series and second_audit.score >= audit.score:
+                            vision = second
+                            image_bars = second_bars
+                            audit = second_audit
+                            image_block.update(
+                                provider=second.provider,
+                                model=second.model,
+                                latency_ms=second.latency_ms,
+                                reading=second.reading.model_dump(),
+                                summary=second.reading.summary(),
+                                candles_read=len(image_bars),
+                                price_range={"min": second.price_min, "max": second.price_max},
+                                series_adopted_from=second.provider,
+                            )
+                            evidence.add(
+                                "observed",
+                                "vision",
+                                f"second provider ({second.provider}) supplied {len(image_bars)} usable candles",
+                                value={"candles": len(image_bars), "provider": second.provider},
+                                refs=("image",),
+                            )
 
             image_block["quality"] = audit.to_dict()
             if not audit.usable_levels:
@@ -499,11 +655,29 @@ async def run(
         step = market.TIMEFRAME_MINUTES.get(timeframe, 15) * 60_000
         first_t = int(image_bars[0]["t"])
         wanted = MIN_SERIES_BARS - len(image_bars)
-        try:
-            older = market.candles(symbol, timeframe, wanted + 12, end_ts=first_t - step)
-        except Exception:  # a missing history is reported, not filled in
-            older = []
-        older = [dict(bar) for bar in older if int(bar["t"]) < first_t][-wanted:]
+        # Real feed bars first: they are the series the engines are measured against
+        # and they sit on the live price scale. The deterministic tape is only a
+        # fallback when the feed cannot reach back far enough.
+        pool: dict[int, dict[str, Any]] = {}
+        for bar in live_snapshot.bars:
+            if int(bar["t"]) < first_t:
+                pool[int(bar["t"])] = {
+                    "t": int(bar["t"]),
+                    "o": float(bar["o"]),
+                    "h": float(bar["h"]),
+                    "l": float(bar["l"]),
+                    "c": float(bar["c"]),
+                    "v": 0.0,
+                }
+        if len(pool) < wanted:
+            try:
+                extra = market.candles(symbol, timeframe, wanted + 12, end_ts=first_t - step, allow_tape=False)
+            except Exception:  # a missing history is reported, not filled in
+                extra = []
+            for bar in extra:
+                if int(bar["t"]) < first_t:
+                    pool.setdefault(int(bar["t"]), dict(bar))
+        older = [pool[key] for key in sorted(pool)][-wanted:]
         if older:
             history_bars = len(older)
             image_bars = older + image_bars
@@ -520,7 +694,9 @@ async def run(
             "Six agents analyse the picture",
             {"candles": len(image_bars), "source": "image", "from_picture": image_candles},
         )
-        agent_outcome = await six_agents.analyze_six(symbol, timeframe, bars=image_bars, market_entry_only=True)
+        agent_outcome = await six_agents.analyze_six(
+            symbol, timeframe, bars=image_bars, market_entry_only=True, memory=desk_memory(db, symbol, timeframe)
+        )
         tail = f" + {history_bars} feed" if history_bars else ""
         stages.append({"name": f"Six agents ({image_candles} image candles{tail})", "status": "done"})
         image_block["analysis_source"] = "image candles" + (" + feed history" if history_bars else "")
@@ -531,7 +707,9 @@ async def run(
             )
             image_bars = []
         report("agents", "Six agents analyse live bars", {"source": "live"})
-        agent_outcome = await six_agents.analyze_six(symbol, timeframe, market_entry_only=True)
+        agent_outcome = await six_agents.analyze_six(
+            symbol, timeframe, market_entry_only=True, memory=desk_memory(db, symbol, timeframe)
+        )
         stages.append({"name": "Six agents (live bars)", "status": "done"})
         image_block["analysis_source"] = "live bars (the picture could not be transcribed)"
 
@@ -544,7 +722,13 @@ async def run(
             "symbol": symbol,
             "timeframe": timeframe,
             "kind": "TRADE_NOW" if final.decision in {"BUY", "SELL"} else "REFUSED",
-            "direction": "BUY" if final.decision == "BUY" else "SELL" if final.decision == "SELL" else "NO TRADE",
+            "direction": (
+                "BUY"
+                if final.decision == "BUY"
+                else "SELL"
+                if final.decision == "SELL"
+                else analysis.NO_SETUP
+            ),
             "entry": final.entry,
             "stop": final.stop,
             "tp1": final.tp1,
@@ -609,75 +793,210 @@ async def run(
     report("signal", "Building the signal", None)
     offset = image_block.get("series_offset_pct")
     too_far = isinstance(offset, (int, float)) and abs(float(offset)) >= 1.0
-    if too_far:
-        stages.append({"name": "Desk signal", "status": "withheld"})
     live_now = market.quote(symbol, now_ms())
     if too_far:
+        # A picture that far off the market cannot supply a level, but it must not
+        # cost the read its plan: the live series below supplies the candles, and
+        # the payload says so.
         evidence.add(
             "uncertain",
             "vision",
             f"the transcribed series sits {float(offset):+.2f}% from the live price",
             value=offset,
-            detail="no level is quoted from a picture that far from the market",
+            detail="the plan is built on the live series instead of the picture",
         )
+    # The signal slot used to carry engine.analyze()'s card straight through, even
+    # when the desk's own candidate gate refused that card (three published cards on
+    # 14 Dec were refused and all three stopped out in 1-2 bars). What is quoted now
+    # is a structural card that has to survive the candidate audit before it is shown.
+    #
+    # The gate is a ladder, not a wall: the analyzer used to answer "no setup" whenever
+    # one of trend / higher timeframe / trigger did not fire, which on a real chart is
+    # most of the time. Each rung still names what it could not confirm, so the trader
+    # sees the quality of the plan rather than a blank card.
+    signal_bars = list(live_snapshot.bars) if (too_far or not image_bars) else image_bars
+    if not signal_bars:
+        signal_bars = list(live_snapshot.bars)
+    digits = market.symbol_info(symbol).digits
+    setup = None
+    withheld_reason: str | None = None
     try:
-        plan_card = (
-            None
-            if too_far
-            else engine.analyze(
+        htf_live = decision.fetch_htf_bars(symbol, timeframe) if decision.higher_timeframe(timeframe) else None
+        setup = structural.evaluate_any(
+            symbol=symbol,
+            timeframe=timeframe,
+            bars=signal_bars,
+            digits=digits,
+            price=live_now,
+            htf_bars=htf_live,
+        )
+        if setup.found:
+            signal_block = signal_from_setup(
+                setup,
                 symbol=symbol,
                 timeframe=timeframe,
-                playbook="Auto (AI picks best)",
-                risk=risk,
-                mode="Intraday",
-                candle_ts=int(image_bars[-1]["t"]) if image_bars else floor_candle(now_ms(), timeframe),
-                bars=image_bars if image_bars else None,
-                bars_source="image" if image_bars else "feed",
-            )
-        )
-        if plan_card is not None and not plan_card.refused and plan_card.direction in {"BUY", "SELL"}:
-            risk_distance = abs(plan_card.entry - plan_card.stop)
-            signal_block = {
-                "direction": plan_card.direction,
-                "entry": plan_card.entry,
-                "stop": plan_card.stop,
-                "tp1": plan_card.tp1,
-                "tp2": plan_card.tp2,
-                "rr_tp1": round(abs(plan_card.tp1 - plan_card.entry) / risk_distance, 2) if risk_distance else None,
-                "rr_tp2": round(abs(plan_card.tp2 - plan_card.entry) / risk_distance, 2) if risk_distance else None,
-                "kind": plan_card.kind,
-                # Market or limit is a property of the plan, not a preference: when
-                # the entry sits on the price the order goes now, when it sits on a
-                # pullback it is a limit order and the distance is quoted.
-                "order_type": "MARKET" if plan_card.kind == "TRADE_NOW" else "LIMIT",
-                "entry_vs_price_pct": (
-                    round((plan_card.entry - live_now) / live_now * 100, 4) if live_now else None
+                live_now=live_now,
+                source=(
+                    "live bars (the picture is too far from the market)"
+                    if too_far
+                    else image_block.get("analysis_source") or ("image candles" if image_bars else "live bars")
                 ),
-                "source": image_block.get("analysis_source") or ("image candles" if image_bars else "live bars"),
-                "factors": {"met": plan_card.factors_met, "total": plan_card.factors_total},
-                "reasoning": plan_card.reasoning,
-            }
-    except Exception as exc:  # the engine refusing is information, not a crash
+            )
+            card = setup.card or {}
+            evidence.add(
+                "confirmed" if setup.tier == structural.TIER_GATED else "observed",
+                "structural.setup",
+                f"{card['direction']} {card['trigger']} at {card['entry']} ({setup.tier})",
+                value={
+                    "entry": card["entry"],
+                    "stop": card["stop"],
+                    "tp1": card["tp1"],
+                    "tp2": card["tp2"],
+                    "rr_tp1": signal_block["rr_tp1"],
+                    "stop_atr": card["stop_atr"],
+                    "tier": setup.tier,
+                    "quality": signal_block["quality"],
+                },
+                detail=card["trigger_note"],
+            )
+        else:
+            withheld_reason = setup.reason
+            evidence.add(
+                "observed",
+                "structural.setup",
+                "no setup could be built on this series",
+                detail=withheld_reason,
+            )
+    except Exception as exc:  # a structural failure is information, not a crash
+        withheld_reason = f"The structural check could not run ({type(exc).__name__}: {exc})."
         stages.append({"name": "Desk signal", "status": f"unavailable ({type(exc).__name__})"})
-    if signal_block is not None:
-        evidence.add(
-            "confirmed",
-            "engine.analyze",
-            f"{signal_block['direction']} card at {signal_block['entry']}",
-            value={
-                "entry": signal_block["entry"],
-                "stop": signal_block["stop"],
-                "tp1": signal_block["tp1"],
-                "tp2": signal_block["tp2"],
-                "rr_tp1": signal_block["rr_tp1"],
-            },
-            detail=signal_block["reasoning"][:240] if signal_block.get("reasoning") else None,
+
+    # The card the engine would have published stays available as context, clearly
+    # labelled, so the read still shows what the desk's own model wanted.
+    engine_card = None
+    try:
+        engine_card = engine.analyze(
+            symbol=symbol,
+            timeframe=timeframe,
+            playbook="Auto (AI picks best)",
+            risk=risk,
+            mode="Intraday",
+            candle_ts=int(signal_bars[-1]["t"]) if signal_bars else floor_candle(now_ms(), timeframe),
+            # Only the series the plan was actually built on: a picture that was too
+            # far from the market is already replaced by live bars above.
+            bars=signal_bars if (image_bars and not too_far) else None,
+            bars_source="image" if (image_bars and not too_far) else "feed",
         )
-    if signal_block is None and not too_far:
-        evidence.add("observed", "engine.analyze", "no tradeable setup on this bar")
-        stages.append({"name": "Desk signal", "status": "no setup"})
-    elif signal_block is not None:
-        stages.append({"name": f"Desk signal ({signal_block['source']})", "status": "done"})
+        evidence.add(
+            "observed",
+            "engine.analyze",
+            (
+                f"the desk card would be {engine_card.direction} {engine_card.kind} "
+                f"at {engine_card.entry} (context only)"
+            ),
+            value={"entry": engine_card.entry, "stop": engine_card.stop, "tp1": engine_card.tp1},
+        )
+    except Exception:  # context is optional; losing it must not cost the read
+        engine_card = None
+
+    # The bottom rung: the desk's own live card, only when the structural read could
+    # not be built at all (too few bars, no ATR). It is repaired and audited like any
+    # other plan, so the read is never left without a priced answer.
+    if (
+        signal_block is None
+        and engine_card is not None
+        and not engine_card.refused
+        and engine_card.direction in {"BUY", "SELL"}
+        and engine_card.entry
+        and engine_card.stop
+        and engine_card.tp1
+        and engine_card.tp2
+    ):
+        repaired = structural.repair(
+            {
+                "direction": engine_card.direction,
+                "entry": engine_card.entry,
+                "stop": engine_card.stop,
+                "tp1": engine_card.tp1,
+                "tp2": engine_card.tp2,
+                "order_type": "MARKET",
+            },
+            price=live_now,
+            atr=setup.atr if setup is not None and setup.atr else None,
+            digits=digits,
+        )
+        engine_setup = structural.Setup(
+            {
+                **repaired,
+                "trigger": "engine",
+                "trigger_note": "the structural series was unreadable, so this is the desk engine's own card",
+                "stop_atr": repaired.get("stop_atr") or 0.0,
+                "htf_trend": "undecided",
+                "range_high": repaired["entry"],
+                "range_low": repaired["entry"],
+                "swing": repaired["stop"],
+                "stop_capped": False,
+                "tier": structural.TIER_ENGINE,
+                "tier_label": structural.TIER_LABELS[structural.TIER_ENGINE],
+                "quality": structural.TIER_QUALITY[structural.TIER_ENGINE],
+            },
+            "",
+            setup.atr if setup is not None else None,
+            structural.TIER_ENGINE,
+        )
+        signal_block = signal_from_setup(
+            engine_setup,
+            symbol=symbol,
+            timeframe=timeframe,
+            live_now=live_now,
+            source="desk engine (structural read unavailable)",
+        )
+        signal_block["strategy"] = "engine"
+        evidence.add(
+            "observed",
+            "engine.analyze",
+            f"published as the plan because no structural card could be built ({withheld_reason or 'no reason given'})",
+            value={"entry": signal_block["entry"], "stop": signal_block["stop"], "tp1": signal_block["tp1"]},
+        )
+
+    # The floor of the ladder: the Chart Analyzer answers every read, so when no
+    # series and no engine card survived, the plan is sized from the live price and
+    # the last measured volatility. This is the only rung that can exist with no bars.
+    if signal_block is None:
+        floor_price = live_now or (float(live_snapshot.bars[-1]["c"]) if live_snapshot.bars else None)
+        floor_setup = structural.evaluate_at(
+            price=float(floor_price or 0.0),
+            atr=atr_of(live_snapshot.bars) if live_snapshot.bars else None,
+            digits=digits,
+            side="BUY" if engine_card is None or engine_card.direction != "SELL" else "SELL",
+            note="no closed series was readable, so the plan is sized from the live price",
+        )
+        if floor_setup.found:
+            setup = floor_setup
+            signal_block = signal_from_setup(
+                floor_setup,
+                symbol=symbol,
+                timeframe=timeframe,
+                live_now=live_now,
+                source="live price (no closed series was readable)",
+            )
+            evidence.add(
+                "uncertain",
+                "structural.setup",
+                "the plan is sized from the live price because no series could be read",
+                value={"entry": signal_block["entry"], "stop": signal_block["stop"]},
+                detail=withheld_reason,
+            )
+
+    if signal_block is not None:
+        stages.append({
+            "name": f"Desk signal ({signal_block.get('tier') or 'structural'})",
+            "status": "done",
+        })
+    else:
+        # The stage is always reported: a read that withheld its signal must say so
+        # in the step list, not leave the trader guessing why there is no plan.
+        stages.append({"name": "Desk signal", "status": "withheld"})
 
     # ── the four candidates, from this setup ────────────────────────────
     # BUY NOW / SELL NOW / BUY LIMIT / SELL LIMIT are all evaluated, and the
@@ -687,9 +1006,30 @@ async def run(
     ict_now = (signal_block or {}).get("factors") or {}
     zone = None
     quality_source = "none"
-    if signal_block and signal_block.get("direction") in {"BUY", "SELL"}:
+    # The board is always ranked. With a gated setup it is the audit that decides
+    # whether the setup may be published; without one it is the honest "why nothing
+    # here is tradeable" table, and it never reaches the signal slot.
+    audit = signal_block
+    if (
+        audit is None
+        and engine_card is not None
+        and not engine_card.refused
+        and engine_card.direction in {"BUY", "SELL"}
+    ):
+        audit = {
+            "direction": engine_card.direction,
+            "entry": engine_card.entry,
+            "stop": engine_card.stop,
+            "tp1": engine_card.tp1,
+            "tp2": engine_card.tp2,
+            "source": "engine context",
+            "factors": {},
+        }
+    if audit and audit.get("direction") in {"BUY", "SELL"}:
         digits = market.symbol_info(symbol).digits
-        atr_now = abs(signal_block["stop"] - signal_block["entry"]) / 1.5
+        atr_now = (setup.atr if setup is not None and setup.atr else None) or (
+            abs(audit["stop"] - audit["entry"]) / 1.5
+        )
         plan_ict = None
         try:
             plan_ict = engine_checks_zone(symbol, timeframe, live_snapshot.bars)
@@ -706,23 +1046,95 @@ async def run(
                     zone = {"kind": f"chart {key}", "level": float(level)}
                     quality_source = "vision"
                     break
-        candidate_report = candidate_engine.evaluate(
-            direction=signal_block["direction"],
-            price=live_now or signal_block["entry"],
-            atr=atr_now,
-            digits=digits,
-            stop=signal_block["stop"],
-            tp1=signal_block["tp1"],
-            tp2=signal_block["tp2"],
-            zone=zone,
-            zone_quality=0.6 if quality_source == "vision" else 1.0,
-            range_position=(ict_now or {}).get("range_position"),
-        )
+        def _evaluate(levels: dict[str, Any]) -> dict[str, Any]:
+            return candidate_engine.evaluate(
+                direction=levels["direction"],
+                price=live_now or levels["entry"],
+                atr=atr_now,
+                digits=digits,
+                stop=levels["stop"],
+                tp1=levels["tp1"],
+                tp2=levels["tp2"],
+                zone=zone,
+                zone_quality=0.6 if quality_source == "vision" else 1.0,
+                range_position=(ict_now or {}).get("range_position"),
+            )
+
+        candidate_report = _evaluate(audit)
+        if signal_block is not None and candidate_report.get("status") != "SIGNAL":
+            # One repair, then the audit is final. Geometry goes stale for one reason
+            # in practice — the entry drifted off the live price when the picture was
+            # anchored — and moving the entry to the price now keeps the risk distance
+            # and the R multiples, which is what the audit is actually checking.
+            repaired = structural.repair(
+                {
+                    "direction": audit["direction"],
+                    "entry": audit["entry"],
+                    "stop": audit["stop"],
+                    "tp1": audit["tp1"],
+                    "tp2": audit["tp2"],
+                    "order_type": "MARKET",
+                },
+                price=live_now,
+                atr=atr_now,
+                digits=digits,
+            )
+            if repaired != audit:
+                for key in ("entry", "stop", "tp1", "tp2"):
+                    signal_block[key] = repaired[key]
+                risk_distance = abs(signal_block["entry"] - signal_block["stop"])
+                signal_block["rr_tp1"] = (
+                    round(abs(signal_block["tp1"] - signal_block["entry"]) / risk_distance, 2)
+                    if risk_distance
+                    else None
+                )
+                signal_block["rr_tp2"] = (
+                    round(abs(signal_block["tp2"] - signal_block["entry"]) / risk_distance, 2)
+                    if risk_distance
+                    else None
+                )
+                signal_block["entry_vs_price_pct"] = (
+                    round((signal_block["entry"] - live_now) / live_now * 100, 4) if live_now else None
+                )
+                signal_block["repaired"] = True
+                signal_block["stop_atr"] = repaired.get("stop_atr") or signal_block.get("stop_atr")
+                evidence.add(
+                    "observed",
+                    "candidates",
+                    "the entry was moved to the price now to satisfy the level audit",
+                    value={"entry": signal_block["entry"], "stop": signal_block["stop"]},
+                )
+                candidate_report = _evaluate(signal_block)
+        if signal_block is None:
+            candidate_report["enforced"] = False
+            candidate_report["note"] = (
+                f"{candidate_report.get('note') or ''} (context only: no gated setup to publish)".strip()
+            )
+    if signal_block is not None and candidate_report is not None:
         signal_block["signal_type"] = candidate_report.get("signal_type")
         signal_block["candidate_note"] = candidate_report.get("note")
-        if candidate_report.get("status") == "SIGNAL" and candidate_report.get("order_type") == "LIMIT":
+        if candidate_report.get("status") != "SIGNAL":
+            # The plan is not deleted. The analyzer answers every read, so the audit's
+            # objection travels with the plan instead: the card is marked weak and the
+            # note names the check that failed. Silence here would be the bug this
+            # desk was built to stop repeating.
+            signal_block["audit_refused"] = True
+            signal_block["quality"] = "low"
+            signal_block["quality_note"] = (
+                "The desk's level audit objects to this geometry: "
+                f"{candidate_report.get('note') or 'no candidate survived'}. Published anyway, at low quality."
+            )
+            evidence.add(
+                "uncertain",
+                "candidates",
+                "the level audit objected to the published geometry; the plan is kept and marked weak",
+                value={"status": candidate_report.get("status")},
+                detail=candidate_report.get("note"),
+            )
+        elif candidate_report.get("order_type") == "LIMIT" and signal_block.get("strategy") != "structural":
             # An adopted limit keeps the card's stop and targets and moves only the
-            # entry, exactly what the ranking compared.
+            # entry, exactly what the ranking compared. A structural card is entered
+            # at its trigger, so only the engine's own card may be re-priced.
             signal_block["order_type"] = "LIMIT"
             signal_block["entry"] = candidate_report["entry"]
             risk_distance = abs(signal_block["entry"] - signal_block["stop"])
@@ -732,6 +1144,7 @@ async def run(
             signal_block["rr_tp2"] = (
                 round(abs(signal_block["tp2"] - signal_block["entry"]) / risk_distance, 2) if risk_distance else None
             )
+    if candidate_report is not None:
         evidence.add(
             "inferred",
             "candidates",
@@ -823,7 +1236,7 @@ async def run(
         sentiment=intel_sentiment,
     )
     counter_block = counter_engine.counter_view(
-        direction=(signal_block or {}).get("direction") or "NO TRADE",
+        direction=(signal_block or {}).get("direction") or analysis.NO_SETUP,
         evidence=[
             {"label": row.claim.split(" at ")[0], "state": ""} for row in evidence.items if row.kind == "observed"
         ],
@@ -834,6 +1247,80 @@ async def run(
     )
 
     htf["agreement"] = _agreement(signal_block["direction"] if signal_block else None, htf)
+    # One decider: the structural ladder owns kind, side and levels. The LLM/six-agent
+    # verdict is commentary — a disagreement is recorded as a conflict, never shown as
+    # a second plan or a refusal next to a live structural setup.
+    if signal_block is not None:
+        tier = signal_block.get("tier")
+        order_type = signal_block.get("order_type")
+        card_payload.update(
+            {
+                "kind": "TRADE_NOW"
+                if (
+                    tier == structural.TIER_GATED
+                    and order_type == "MARKET"
+                    and signal_block.get("trade_ready", True)
+                )
+                else "PLAN",
+                "direction": signal_block.get("direction"),
+                "entry": signal_block.get("entry"),
+                "stop": signal_block.get("stop"),
+                "tp1": signal_block.get("tp1"),
+                "tp2": signal_block.get("tp2"),
+                "rr": signal_block.get("rr_tp1"),
+                "confidence": signal_block.get("confidence"),
+                "refused": False,
+                "refusal_reason": None,
+                "tier": tier,
+                "tier_label": structural.TIER_LABELS.get(tier),
+                "engine": structural.GATE_ENGINE,
+                "engine_version": structural.ENGINE_VERSION,
+                "engine_label": structural.ENGINE_LABEL,
+                "order_type": order_type,
+                "strength": signal_block.get("strength"),
+                "grade": signal_block.get("grade"),
+                "trade_ready": signal_block.get("trade_ready", True),
+                "strength_factors": signal_block.get("strength_factors", []),
+                "warnings": signal_block.get("warnings", []),
+                "source": "shared structural gate ladder",
+            }
+        )
+        if agent_outcome is not None:
+            final_decision = agent_outcome.final
+            llm_side = (
+                "BUY"
+                if final_decision.decision in {"BUY", "BUY_LIMIT"}
+                else "SELL"
+                if final_decision.decision in {"SELL", "SELL_LIMIT"}
+                else analysis.NO_SETUP
+            )
+            signal_block["llm_verdict"] = {
+                "decision": final_decision.decision,
+                "side": llm_side,
+                "confidence": final_decision.confidence,
+                "agrees": llm_side == signal_block.get("direction"),
+                "provenance": (final_decision.validation or {}).get("provenance"),
+            }
+            if llm_side != signal_block.get("direction"):
+                signal_block["llm_conflict"] = True
+                existing_conflicts = list(signal_block.get("conflicts") or [])
+                existing_conflicts.append(
+                    f"LLM verdict {final_decision.decision} disagrees with the structural "
+                    f"{signal_block.get('direction')} plan; the structural plan is authoritative."
+                )
+                signal_block["conflicts"] = existing_conflicts
+                card_payload["llm_conflict"] = True
+            else:
+                card_payload["llm_conflict"] = False
+    elif agent_outcome is not None and agent_outcome.final.decision == "NO_SETUP":
+        card_payload["kind"] = "REFUSED"
+    if signal_block is not None and not dq["usable"]:
+        signal_block["publication_blocked"] = list(dq["reasons"] or ["data quality"])
+        signal_block["quality"] = "low"
+        signal_block["quality_note"] = "data quality blocks publication: " + "; ".join(
+            signal_block["publication_blocked"]
+        )
+        quality["usable"] = False
 
     history_id: str | None = None
     if agent_outcome is not None:
@@ -851,6 +1338,9 @@ async def run(
     stages.append({"name": "Verdict", "status": "done"})
 
     return {
+        "engine": structural.GATE_ENGINE,
+        "engine_version": structural.ENGINE_VERSION,
+        "engine_label": structural.ENGINE_LABEL,
         "stages": stages,
         "snapshot": live_snapshot.as_payload(),
         "data_quality": quality,
@@ -876,7 +1366,7 @@ async def run(
             f"The transcribed series is {offset:+.2f}% away from the live price, so no entry is quoted "
             "from it. Upload a chart with a readable price axis, or read the live bars."
             if too_far
-            else None
+            else (None if signal_block is not None else (withheld_reason or "No gated setup on this bar."))
         ),
         "htf": htf,
         "agents": agents_payload,

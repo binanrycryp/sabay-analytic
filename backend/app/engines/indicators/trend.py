@@ -131,3 +131,105 @@ def ichimoku(
         "senkou_a_future": future_a,
         "senkou_b_future": future_b,
     }
+
+
+def donchian(
+    high: np.ndarray,
+    low: np.ndarray,
+    period: int,
+) -> dict[str, np.ndarray]:
+    """Donchian channel over the ``period`` bars *before* the current one.
+
+    The channel is deliberately shifted by one bar: a channel that includes the
+    current high can never be broken by it, which would make every breakout
+    invisible. ``upper[i]`` is therefore the highest high of bars
+    ``i - period … i - 1``, and ``middle`` is the midpoint of the two.
+
+    Returns ``{"upper", "lower", "middle"}``; the first ``period`` values are NaN.
+    """
+    high = np.asarray(high, dtype=float)
+    low = np.asarray(low, dtype=float)
+    size = high.shape[0]
+    upper = np.full(size, np.nan)
+    lower = np.full(size, np.nan)
+    if period <= 0 or size <= period:
+        return {"upper": upper, "lower": lower, "middle": np.full(size, np.nan)}
+
+    prior_high = np.concatenate(([np.nan], high[:-1]))
+    prior_low = np.concatenate(([np.nan], low[:-1]))
+    raw_high = rolling_max(prior_high, period)
+    raw_low = rolling_min(prior_low, period)
+    # rolling_max over the shifted series puts bar i's value at index i, so the
+    # first usable bar is `period`.
+    upper[period:] = raw_high[period:]
+    lower[period:] = raw_low[period:]
+    middle = (upper + lower) / 2.0
+    return {"upper": upper, "lower": lower, "middle": middle}
+
+
+def supertrend(
+    high: np.ndarray,
+    low: np.ndarray,
+    close: np.ndarray,
+    atr_values: np.ndarray,
+    multiplier: float,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Supertrend line and direction.
+
+    The bands are ``(high + low) / 2 ± multiplier × ATR`` with the standard
+    ratcheting rule: the final band may only tighten while price stays on its side,
+    and the direction flips when a close crosses the opposite final band.
+
+    Returns ``(line, direction)`` where ``direction`` is +1 (price above the line,
+    uptrend) or -1 (downtrend). Warmup bars are NaN / 0.
+    """
+    high = np.asarray(high, dtype=float)
+    low = np.asarray(low, dtype=float)
+    close = np.asarray(close, dtype=float)
+    atr_values = np.asarray(atr_values, dtype=float)
+    size = high.shape[0]
+    line = np.full(size, np.nan)
+    direction = np.zeros(size, dtype=int)
+    if size == 0:
+        return line, direction
+
+    midpoint = (high + low) / 2.0
+    basic_upper = midpoint + multiplier * atr_values
+    basic_lower = midpoint - multiplier * atr_values
+
+    final_upper = np.full(size, np.nan)
+    final_lower = np.full(size, np.nan)
+    for index in range(size):
+        if not np.isfinite(basic_upper[index]) or not np.isfinite(basic_lower[index]):
+            continue
+        if index == 0:
+            final_upper[index] = basic_upper[index]
+            final_lower[index] = basic_lower[index]
+            direction[index] = 1 if close[index] >= basic_lower[index] else -1
+            line[index] = final_lower[index] if direction[index] > 0 else final_upper[index]
+            continue
+
+        previous_upper = final_upper[index - 1]
+        previous_lower = final_lower[index - 1]
+        if not np.isfinite(previous_upper) or not np.isfinite(previous_lower):
+            final_upper[index] = basic_upper[index]
+            final_lower[index] = basic_lower[index]
+            direction[index] = direction[index - 1] if direction[index - 1] else 1
+        else:
+            final_upper[index] = (
+                basic_upper[index]
+                if basic_upper[index] < previous_upper or close[index - 1] > previous_upper
+                else previous_upper
+            )
+            final_lower[index] = (
+                basic_lower[index]
+                if basic_lower[index] > previous_lower or close[index - 1] < previous_lower
+                else previous_lower
+            )
+            previous_direction = direction[index - 1] or 1
+            if previous_direction > 0:
+                direction[index] = -1 if close[index] < final_lower[index] else 1
+            else:
+                direction[index] = 1 if close[index] > final_upper[index] else -1
+        line[index] = final_lower[index] if direction[index] > 0 else final_upper[index]
+    return line, direction

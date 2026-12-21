@@ -21,8 +21,9 @@ from __future__ import annotations
 
 import hashlib
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, field
-from typing import Any, Iterable
+from typing import Any
 
 # How long a headline stays usable, by category. A CPI print is readable for hours;
 # a "breaking" line about a wick is stale in minutes.
@@ -224,7 +225,9 @@ def news_intel(items: Iterable[dict[str, Any]], *, now: int, asset: str = "") ->
 # --------------------------------------------------------------- fundamentals
 
 
-def fundamentals(asset_class: str, macro: dict[str, Any] | None, *, news: dict[str, Any] | None = None) -> dict[str, Any]:
+def fundamentals(
+    asset_class: str, macro: dict[str, Any] | None, *, news: dict[str, Any] | None = None
+) -> dict[str, Any]:
     """Only the metrics this asset class actually reads, and what is missing."""
     keys = ASSET_FUNDAMENTALS.get(asset_class.lower(), ())
     source = macro or {}
@@ -376,7 +379,13 @@ def sentiment_view(
 # -------------------------------------------------------------- evidence glue
 
 
-def record_on(registry: Any, *, news: dict[str, Any], fundamentals_block: dict[str, Any], sentiment: SentimentView) -> None:
+def record_on(
+    registry: Any,
+    *,
+    news: dict[str, Any],
+    fundamentals_block: dict[str, Any],
+    sentiment: SentimentView,
+) -> None:
     """Put the three blocks into the read's evidence registry, with their warrant."""
     if news.get("fresh"):
         registry.add(

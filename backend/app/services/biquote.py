@@ -1,10 +1,14 @@
-"""Biquote XAUUSD market-data adapter — the desk's real-time gold feed.
+"""Biquote multi-symbol market-data adapter — the desk's real-time gold and FX feed.
 
 Documented, key-free provider (https://biquote.io/docs/):
 
-    GET  https://biquote.io/api/XAUUSD                -> latest tick (quote)
-    GET  https://biquote.io/api/XAUUSD/ohlc?interval= -> OHLCV bars
-    HUB  https://biquote.io/hubs/tick                 -> SignalR tick stream
+    GET  https://biquote.io/api/<SYMBOL>                -> latest tick (quote)
+    GET  https://biquote.io/api/<SYMBOL>/ohlc?interval= -> OHLCV bars
+    HUB  https://biquote.io/hubs/tick                   -> SignalR tick stream
+
+Every configured instrument (``SYMBOLS``: XAUUSD, EURUSD, GBPUSD by default) is
+subscribed on the same upstream connection; per-symbol ticks, bars, counters and
+freshness are kept isolated so one quiet venue never hides another.
 
 SignalR protocol (the official contract — not raw WebSocket JSON):
 
@@ -55,8 +59,22 @@ import httpx
 BASE_URL = os.getenv("SPT_BIQUOTE_BASE_URL", "https://biquote.io").rstrip("/")
 API_URL = f"{BASE_URL}/api"
 HUB_URL = os.getenv("SPT_BIQUOTE_HUB_URL", f"{BASE_URL}/hubs/tick")
-SYMBOL = os.getenv("SPT_BIQUOTE_SYMBOL", "XAUUSD").upper()
 DOCS_URL = "https://biquote.io/docs/"
+
+
+def _configured_symbols() -> tuple[str, ...]:
+    """Instruments the adapter streams — every one is subscribed on the hub."""
+    primary = os.getenv("SPT_BIQUOTE_SYMBOL", "XAUUSD").upper()
+    raw = os.getenv("SPT_BIQUOTE_SYMBOLS", f"{primary},EURUSD,GBPUSD")
+    items = [part.strip().upper() for part in raw.split(",") if part.strip()]
+    if primary not in items:
+        items.insert(0, primary)
+    return tuple(dict.fromkeys(items))
+
+
+SYMBOLS: tuple[str, ...] = _configured_symbols()
+#: Backwards-compatible name for the default (first) instrument.
+SYMBOL = SYMBOLS[0]
 UA = "SabayAnalytics/1.0 (desk market data)"
 
 #: interval -> milliseconds. Only the documented set is accepted from the API;
@@ -131,6 +149,7 @@ class BarStore:
 
 @dataclass
 class State:
+    symbol: str = "XAUUSD"
     lock: threading.RLock = field(default_factory=threading.RLock)
     # last accepted tick, provider-shaped and validated
     tick: dict[str, Any] | None = None
@@ -159,17 +178,36 @@ class State:
     rest_market_at: int = 0
 
 
-_S = State()
+# One shared re-entrant lock guards every state; the connection fields
+# (connection, subscribed, reconnects, last_error) live on the default state so
+# the existing snapshots and tests keep reading them from ``_S``.
+_LOCK = threading.RLock()
+_SYMBOLS: dict[str, State] = {sym: State(symbol=sym, lock=_LOCK) for sym in SYMBOLS}
+_S = _SYMBOLS[SYMBOL]
 _STOP = threading.Event()
 _CLIENT: httpx.Client | None = None
-_HISTORY_LOCKS: dict[str, threading.Lock] = {tf: threading.Lock() for tf in TIMEFRAMES}
+_HISTORY_LOCKS: dict[tuple[str, str], threading.Lock] = {}
 
 
-def _store(tf: str) -> BarStore:
-    store = _S.bars.get(tf)
+def _state(symbol: str | None = None) -> State:
+    """Per-symbol state bucket (the default instrument when none is given)."""
+    key = (symbol or SYMBOL).upper()
+    state = _SYMBOLS.get(key)
+    if state is None:
+        state = State(symbol=key, lock=_LOCK)
+        _SYMBOLS[key] = state
+    return state
+
+
+def _history_lock(symbol: str, tf: str) -> threading.Lock:
+    return _HISTORY_LOCKS.setdefault((symbol.upper(), tf), threading.Lock())
+
+
+def _store(state: State, tf: str) -> BarStore:
+    store = state.bars.get(tf)
     if store is None:
         store = BarStore()
-        _S.bars[tf] = store
+        state.bars[tf] = store
     return store
 
 
@@ -194,7 +232,7 @@ def _normalise_tick(raw: Any) -> dict[str, Any] | None:
     if not isinstance(raw, dict):
         return None
     symbol = str(raw.get("symbol") or "").upper()
-    if symbol != SYMBOL:
+    if symbol not in SYMBOLS:
         return None
     bid = _number(raw.get("bid"))
     ask = _number(raw.get("ask"))
@@ -243,12 +281,12 @@ def _valid_ohlc(open_: Any, high: Any, low: Any, close: Any) -> tuple[float, flo
     return o, h, low, c
 
 
-def _normalise_bar(raw: Any, tf: str) -> dict[str, Any] | None:
+def _normalise_bar(raw: Any, tf: str, symbol: str | None = None) -> dict[str, Any] | None:
     """Validate one provider bar. Malformed bars are rejected, never repaired."""
     if not isinstance(raw, dict):
         return None
-    symbol = str(raw.get("symbol") or SYMBOL).upper()
-    if symbol != SYMBOL:
+    ticker = str(raw.get("symbol") or symbol or SYMBOL).upper()
+    if ticker not in SYMBOLS:
         return None
     interval = str(raw.get("interval") or tf)
     if interval != tf:
@@ -273,7 +311,7 @@ def _normalise_bar(raw: Any, tf: str) -> dict[str, Any] | None:
         "l": round(low, 5),
         "c": round(c, 5),
         "v": round(float(volume), 5),
-        "symbol": SYMBOL,
+        "symbol": ticker,
         "timeframe": tf,
         "provider": "biquote",
         "provider_ts": open_time,
@@ -309,58 +347,62 @@ def _count_gaps(bars: list[dict[str, Any]], tf: str) -> int:
 
 
 # ------------------------------------------------------------- REST side
-def fetch_quote(*, allow_stale: bool = True) -> dict[str, Any] | None:
+def fetch_quote(symbol: str | None = None, *, allow_stale: bool = True) -> dict[str, Any] | None:
     """One REST tick. Used for the very first paint and by the background warmer."""
+    state = _state(symbol)
     try:
-        response = _client().get(f"{API_URL}/{SYMBOL}", params={"allowStale": "true" if allow_stale else "false"})
+        response = _client().get(
+            f"{API_URL}/{state.symbol}", params={"allowStale": "true" if allow_stale else "false"}
+        )
         response.raise_for_status()
         payload = response.json()
     except Exception as exc:  # network, timeout, non-2xx, bad JSON
-        _record_error(f"quote: {type(exc).__name__}: {exc}")
+        _record_error(f"quote {state.symbol}: {type(exc).__name__}: {exc}")
         return None
     tick = _normalise_tick(payload)
-    if tick is None:
-        _record_error("quote: provider payload failed validation")
+    if tick is None or tick["symbol"] != state.symbol:
+        _record_error(f"quote {state.symbol}: provider payload failed validation")
         return None
     with _S.lock:
-        _S.rest_market_state = str(payload.get("marketState") or "").lower()
-        _S.rest_market_at = _now_ms()
+        state.rest_market_state = str(payload.get("marketState") or "").lower()
+        state.rest_market_at = _now_ms()
     _ingest_tick(tick)
     return tick
 
 
-def fetch_history(tf: str) -> list[dict[str, Any]] | None:
+def fetch_history(tf: str, symbol: str | None = None) -> list[dict[str, Any]] | None:
     """Closed + forming bars straight from the provider, oldest first."""
     tf = tf if tf in TIMEFRAMES else "1m"
+    state = _state(symbol)
     try:
         response = _client().get(
-            f"{API_URL}/{SYMBOL}/ohlc",
+            f"{API_URL}/{state.symbol}/ohlc",
             params={"interval": tf, "limit": HISTORY_LIMIT[tf]},
         )
         response.raise_for_status()
         payload = response.json()
     except Exception as exc:
-        _record_error(f"ohlc {tf}: {type(exc).__name__}: {exc}")
+        _record_error(f"ohlc {state.symbol} {tf}: {type(exc).__name__}: {exc}")
         return None
     raw_bars = payload.get("bars") if isinstance(payload, dict) else None
     if not isinstance(raw_bars, list):
-        _record_error(f"ohlc {tf}: provider returned no bars array")
+        _record_error(f"ohlc {state.symbol} {tf}: provider returned no bars array")
         return None
     validated: list[dict[str, Any]] = []
     rejected = 0
     for raw in raw_bars:
-        bar = _normalise_bar(raw, tf)
+        bar = _normalise_bar(raw, tf, symbol=state.symbol)
         if bar is None:
             rejected += 1
             continue
         validated.append(bar)
     bars, duplicates = _dedupe_sorted(validated)
-    store = _store(tf)
+    store = _store(state, tf)
     with _S.lock:
         store.rejected += rejected + duplicates
     if not bars:
         return None
-    _apply_history(tf, bars)
+    _apply_history(state, tf, bars)
     return bars
 
 
@@ -382,11 +424,11 @@ def _settle_forming(store: BarStore, tf: str, now_ms: int) -> None:
         store.forming = None
 
 
-def _advance_bar(tf: str, tick: dict[str, Any]) -> None:
+def _advance_bar(state: State, tf: str, tick: dict[str, Any]) -> None:
     """Fold one tick into the forming bar of ``tf``. Caller holds the lock."""
     step_ms = TIMEFRAMES[tf] * 1000
     bucket = int(tick["ts"]) - int(tick["ts"]) % step_ms
-    store = _store(tf)
+    store = _store(state, tf)
     forming = store.forming
     mid = float(tick["mid"])
     if forming is not None and bucket < int(forming["t"]):
@@ -406,7 +448,7 @@ def _advance_bar(tf: str, tick: dict[str, Any]) -> None:
             "l": mid,
             "c": mid,
             "v": 0.0,
-            "symbol": SYMBOL,
+            "symbol": state.symbol,
             "timeframe": tf,
             "provider": "biquote",
             "provider_ts": int(tick["ts"]),
@@ -423,14 +465,14 @@ def _advance_bar(tf: str, tick: dict[str, Any]) -> None:
     forming["received_at"] = int(tick["received_at"])
 
 
-def _apply_history(tf: str, bars: list[dict[str, Any]]) -> None:
+def _apply_history(state: State, tf: str, bars: list[dict[str, Any]]) -> None:
     """Replace the REST-sourced part of the book, keeping newer local bars."""
     step_ms = TIMEFRAMES[tf] * 1000
     now = _now_ms()
     closed = [bar for bar in bars if bar["is_closed"]]
     forming = next((bar for bar in reversed(bars) if not bar["is_closed"]), None)
     with _S.lock:
-        store = _store(tf)
+        store = _store(state, tf)
         newest_rest = int(closed[-1]["t"]) if closed else None
         if newest_rest is not None:
             # Bars this process closed itself from real ticks are newer than the
@@ -453,21 +495,22 @@ def _apply_history(tf: str, bars: list[dict[str, Any]]) -> None:
 def _ingest_tick(tick: dict[str, Any]) -> bool:
     """Accept one validated tick. Duplicates and out-of-order prints are dropped."""
     with _S.lock:
-        last = _S.tick
+        state = _state(str(tick.get("symbol") or SYMBOL))
+        last = state.tick
         if last is not None:
             if int(tick["ts"]) < int(last["ts"]):
-                _S.ticks_out_of_order += 1
+                state.ticks_out_of_order += 1
                 return False
             if (
                 int(tick["ts"]) == int(last["ts"])
                 and tick["bid"] == last["bid"]
                 and tick["ask"] == last["ask"]
             ):
-                _S.ticks_duplicate += 1
+                state.ticks_duplicate += 1
                 return False
-        _S.tick = tick
-        _S.ticks_total += 1
-        _S.ticks.append(
+        state.tick = tick
+        state.ticks_total += 1
+        state.ticks.append(
             {
                 "ts": int(tick["ts"]),
                 "bid": tick["bid"],
@@ -477,7 +520,7 @@ def _ingest_tick(tick: dict[str, Any]) -> bool:
             }
         )
         for tf in TIMEFRAMES:
-            _advance_bar(tf, tick)
+            _advance_bar(state, tf, tick)
     return True
 
 
@@ -488,17 +531,19 @@ def _ingest_candle(raw: Any) -> bool:
             _S.candles_rejected += 1
         return False
     interval = str(raw.get("interval") or "")
-    if interval not in TIMEFRAMES:
+    symbol = str(raw.get("symbol") or SYMBOL).upper()
+    if interval not in TIMEFRAMES or symbol not in SYMBOLS:
         with _S.lock:
             _S.candles_rejected += 1
         return False
-    bar = _normalise_bar({**raw, "isOpen": False}, interval)
+    bar = _normalise_bar({**raw, "isOpen": False}, interval, symbol=symbol)
     if bar is None:
         with _S.lock:
             _S.candles_rejected += 1
         return False
+    state = _state(symbol)
     with _S.lock:
-        store = _store(interval)
+        store = _store(state, interval)
         previous = len(store.closed)
         store.closed.append({**bar, "provenance": "candle"})
         store.closed, _duplicates = _dedupe_sorted(store.closed)
@@ -509,26 +554,27 @@ def _ingest_candle(raw: Any) -> bool:
         forming = store.forming
         if forming is not None and int(forming["t"]) <= int(bar["t"]):
             store.forming = None  # the provider says this window is over
-        _S.candles_total += 1
-        _S.last_candle_at = _now_ms()
-        _S.last_candle_interval = interval
+        state.candles_total += 1
+        state.last_candle_at = _now_ms()
+        state.last_candle_interval = interval
         if len(store.closed) < previous:
-            _S.candles_rejected += 1
+            state.candles_rejected += 1
     return True
 
 
 # ------------------------------------------------------------- freshness
-def _freshness(now_ms: int, tick: dict[str, Any] | None) -> tuple[str, str]:
+def _freshness(now_ms: int, tick: dict[str, Any] | None, state: State | None = None) -> tuple[str, str]:
     """(data_status, market_state) — measured from the provider timestamp."""
     if tick is None:
         return "OFFLINE", "UNKNOWN"
+    st = state or _state(str(tick.get("symbol") or SYMBOL))
     raw_state = str(tick.get("market_state") or "").lower()
     if not raw_state:
         # Hub ticks do not carry marketState; REST does. Use the REST verdict for
         # a few minutes, and treat a brand-new tick as proof the market is open.
         with _S.lock:
-            rest_state = _S.rest_market_state
-            rest_at = _S.rest_market_at
+            rest_state = st.rest_market_state
+            rest_at = st.rest_market_at
         if rest_state and now_ms - rest_at <= 300_000:
             raw_state = rest_state
         elif now_ms - int(tick["ts"]) <= LIVE_MS:
@@ -579,16 +625,17 @@ def _set_connection(state: str) -> None:
 
 
 # ------------------------------------------------------------ public API
-def quote() -> dict[str, Any] | None:
+def quote(symbol: str | None = None) -> dict[str, Any] | None:
     """Feed-shaped quote for the desk. ``price`` is the mid, never ``last``."""
+    state = _state(symbol)
     now = _now_ms()
     with _S.lock:
-        tick = _S.tick
+        tick = state.tick
     if tick is None:
-        tick = fetch_quote()  # cold start: one REST call, then the stream owns it
+        tick = fetch_quote(state.symbol)  # cold start: one REST call, then the stream owns it
         if tick is None:
             return None
-    status, market = _freshness(now, tick)
+    status, market = _freshness(now, tick, state)
     price = float(tick["mid"])
     pct = tick.get("day_diff_pct")
     change_pct = float(pct) if pct is not None else 0.0
@@ -603,7 +650,7 @@ def quote() -> dict[str, Any] | None:
         "change_pct": round(change_pct, 3),
         "prev_close": round(prev_close, 5),
         "provider": "biquote",
-        "ticker": SYMBOL,
+        "ticker": state.symbol,
         "note": " · ".join(note_bits),
         "fetched_at": int(tick["received_at"]),
         "received_at": int(tick["received_at"]),
@@ -623,40 +670,41 @@ def quote() -> dict[str, Any] | None:
     }
 
 
-def bars(timeframe: str, count: int = 300) -> dict[str, Any] | None:
+def bars(timeframe: str, count: int = 300, symbol: str | None = None) -> dict[str, Any] | None:
     """Closed bars plus the forming bar, in the shape the desk feed returns."""
     tf = timeframe if timeframe in TIMEFRAMES else "1m"
+    state = _state(symbol)
     now = _now_ms()
 
     def _has_bars() -> bool:
         with _S.lock:
-            store = _S.bars.get(tf)
+            store = state.bars.get(tf)
             return store is not None and bool(store.closed or store.forming)
 
     if not _has_bars():
         # First paint: wait for one REST history call so the chart is never blank
         # just because the socket is still negotiating.
-        lock = _HISTORY_LOCKS[tf]
+        lock = _history_lock(state.symbol, tf)
         if lock.acquire(timeout=9):
             try:
                 with _S.lock:
-                    store = _S.bars.get(tf)
+                    store = state.bars.get(tf)
                     history_fresh = store is not None and (now - store.history_at) < HISTORY_TTL_MS
                 if not _has_bars() and not history_fresh:
-                    fetch_history(tf)
+                    fetch_history(tf, state.symbol)
             finally:
                 lock.release()
         if not _has_bars():
             return None
 
     with _S.lock:
-        store = _S.bars.get(tf)
+        store = state.bars.get(tf)
         if store is None:
             return None
         _settle_forming(store, tf, now)
         closed = store.closed[-max(1, count):]
         forming = store.forming
-        tick = _S.tick
+        tick = state.tick
         history_at = store.history_at
         gaps = store.gaps
         from_candle = store.closed_from_candle
@@ -664,7 +712,7 @@ def bars(timeframe: str, count: int = 300) -> dict[str, Any] | None:
 
     if not closed and forming is None:
         return None
-    status, market = _freshness(now, tick)
+    status, market = _freshness(now, tick, state)
     received_at = history_at
     if forming is not None:
         received_at = max(received_at, int(forming["received_at"]))
@@ -679,7 +727,7 @@ def bars(timeframe: str, count: int = 300) -> dict[str, Any] | None:
         "candles": closed,
         "forming": forming,
         "provider": "biquote",
-        "provider_symbol": SYMBOL,
+        "provider_symbol": state.symbol,
         "received_at": received_at,
         "provider_ts": int(tick["ts"]) if tick is not None else newest_start,
         "age_ms": max(0, now - received_at),
@@ -696,11 +744,52 @@ def bars(timeframe: str, count: int = 300) -> dict[str, Any] | None:
     }
 
 
-def snapshot() -> dict[str, Any]:
-    """Everything the UI needs to describe this feed honestly (Phases 7–8)."""
-    now = _now_ms()
+def _symbol_brief(state: State, now: int) -> dict[str, Any]:
+    """Compact per-symbol status for the ``symbols`` map in a snapshot."""
     with _S.lock:
-        tick = _S.tick
+        tick = state.tick
+        last_candle_at = state.last_candle_at
+        counters = {
+            "ticks_total": state.ticks_total,
+            "ticks_rejected": state.ticks_rejected,
+            "ticks_duplicate": state.ticks_duplicate,
+            "ticks_out_of_order": state.ticks_out_of_order,
+            "candles_total": state.candles_total,
+            "candles_rejected": state.candles_rejected,
+        }
+    status, market = _freshness(now, tick, state)
+    if not enabled():
+        status = "OFFLINE"
+    return {
+        "symbol": state.symbol,
+        "data_status": status,
+        "market_state": market,
+        "last_tick_at": _iso((tick or {}).get("ts")),
+        "last_tick_age_ms": max(0, now - int(tick["ts"])) if tick else None,
+        "last_candle_at": _iso(last_candle_at),
+        "last_candle_interval": state.last_candle_interval,
+        "bid": (tick or {}).get("bid"),
+        "ask": (tick or {}).get("ask"),
+        "mid": (tick or {}).get("mid"),
+        "spread": (tick or {}).get("spread"),
+        "feed_source": (tick or {}).get("source"),
+        "exchange": (tick or {}).get("exchange"),
+        "day_diff_pct": (tick or {}).get("day_diff_pct"),
+        "provider_stale": (tick or {}).get("provider_stale"),
+        "counters": counters,
+    }
+
+
+def snapshot(symbol: str | None = None) -> dict[str, Any]:
+    """Everything the UI needs to describe this feed honestly (Phases 7–8).
+
+    Top-level fields describe the requested instrument (the default instrument
+    when none is given); ``symbols`` carries every configured instrument.
+    """
+    now = _now_ms()
+    state = _state(symbol)
+    with _S.lock:
+        tick = state.tick
         connection = _S.connection
         connected_at = _S.connected_at
         disconnected_at = _S.disconnected_at
@@ -709,33 +798,35 @@ def snapshot() -> dict[str, Any]:
         subscribed_at = _S.subscribed_at
         last_error = _S.last_error
         counters = {
-            "ticks_total": _S.ticks_total,
-            "ticks_rejected": _S.ticks_rejected,
-            "ticks_duplicate": _S.ticks_duplicate,
-            "ticks_out_of_order": _S.ticks_out_of_order,
-            "candles_total": _S.candles_total,
-            "candles_rejected": _S.candles_rejected,
+            "ticks_total": state.ticks_total,
+            "ticks_rejected": state.ticks_rejected,
+            "ticks_duplicate": state.ticks_duplicate,
+            "ticks_out_of_order": state.ticks_out_of_order,
+            "candles_total": state.candles_total,
+            "candles_rejected": state.candles_rejected,
         }
-        last_candle_at = _S.last_candle_at
-        last_candle_interval = _S.last_candle_interval
-        recent = [row for row in _S.ticks if now - int(row["ts"]) <= 60_000]
+        last_candle_at = state.last_candle_at
+        last_candle_interval = state.last_candle_interval
+        recent = [row for row in state.ticks if now - int(row["ts"]) <= 60_000]
         intervals = {
             tf: {
-                "closed": len(_S.bars[tf].closed) if tf in _S.bars else 0,
-                "forming": bool(_S.bars[tf].forming) if tf in _S.bars else False,
-                "gaps": _S.bars[tf].gaps if tf in _S.bars else 0,
-                "history_at": _iso(_S.bars[tf].history_at) if tf in _S.bars else None,
+                "closed": len(state.bars[tf].closed) if tf in state.bars else 0,
+                "forming": bool(state.bars[tf].forming) if tf in state.bars else False,
+                "gaps": state.bars[tf].gaps if tf in state.bars else 0,
+                "history_at": _iso(state.bars[tf].history_at) if tf in state.bars else None,
             }
             for tf in TIMEFRAMES
         }
-    status, market = _freshness(now, tick)
+        symbols_brief = {sym: _symbol_brief(st, now) for sym, st in _SYMBOLS.items()}
+    status, market = _freshness(now, tick, state)
     if not enabled():
         status = "OFFLINE"
     return {
         "provider": "biquote",
         "provider_display": "Biquote",
         "docs_url": DOCS_URL,
-        "symbol": SYMBOL,
+        "symbol": state.symbol,
+        "symbols_configured": list(SYMBOLS),
         "hub_url": HUB_URL,
         "enabled": enabled(),
         "feed_source": (tick or {}).get("source"),
@@ -766,26 +857,29 @@ def snapshot() -> dict[str, Any]:
         "thresholds_ms": {"live": LIVE_MS, "delayed": DELAYED_MS, "stale": STALE_MS},
         "counters": counters,
         "intervals": intervals,
+        "symbols": symbols_brief,
         "server_time": _iso(now),
     }
 
 
-def latest_tick() -> dict[str, Any] | None:
+def latest_tick(symbol: str | None = None) -> dict[str, Any] | None:
     """A copy of the accepted tick, for the SSE stream and tests."""
     with _S.lock:
-        return dict(_S.tick) if _S.tick is not None else None
+        tick = _state(symbol).tick
+        return dict(tick) if tick is not None else None
 
 
-def tick_number() -> int:
+def tick_number(symbol: str | None = None) -> int:
     """Monotonic counter so a reader can tell a new tick from the same one."""
     with _S.lock:
-        return _S.ticks_total
+        return _state(symbol).ticks_total
 
 
-def provider_ok() -> bool:
+def provider_ok(symbol: str | None = None) -> bool:
     """True when the adapter holds a tick fresh enough to beat a fallback feed."""
+    state = _state(symbol)
     with _S.lock:
-        tick = _S.tick
+        tick = state.tick
     if tick is None:
         return False
     return (_now_ms() - int(tick["ts"])) <= STALE_MS
@@ -921,17 +1015,19 @@ class _Worker:
                 await asyncio.sleep(30)
                 if _STOP.is_set():
                     return
-                with _S.lock:
-                    tick = _S.tick
-                if tick is None or (_now_ms() - int(tick["ts"])) > 20_000:
-                    await asyncio.to_thread(fetch_quote)
+                for sym, state in list(_SYMBOLS.items()):
+                    with _S.lock:
+                        tick = state.tick
+                    if tick is None or (_now_ms() - int(tick["ts"])) > 20_000:
+                        await asyncio.to_thread(fetch_quote, sym)
 
         async def on_open() -> None:
             _set_connection("CONNECTED")
-            await client.send("Subscribe", cast(Any, [[SYMBOL]]))
+            symbols = list(SYMBOLS)
+            await client.send("Subscribe", cast(Any, [symbols]))
             for tf in TIMEFRAMES:
                 try:
-                    await client.send("SubscribeCandles", cast(Any, [[SYMBOL], tf]))
+                    await client.send("SubscribeCandles", cast(Any, [symbols, tf]))
                 except Exception as exc:  # one interval failing must not stop the rest
                     _record_error(f"SubscribeCandles {tf}: {type(exc).__name__}: {exc}")
             with _S.lock:
@@ -972,17 +1068,18 @@ class _Worker:
 
 
 def _bootstrap_history() -> None:
-    """REST history for every interval, once per connection."""
-    for tf in TIMEFRAMES:
-        if _STOP.is_set():
-            return
-        lock = _HISTORY_LOCKS[tf]
-        if not lock.acquire(blocking=False):
-            continue
-        try:
-            fetch_history(tf)
-        finally:
-            lock.release()
+    """REST history for every symbol and interval, once per connection."""
+    for sym in SYMBOLS:
+        for tf in TIMEFRAMES:
+            if _STOP.is_set():
+                return
+            lock = _history_lock(sym, tf)
+            if not lock.acquire(blocking=False):
+                continue
+            try:
+                fetch_history(tf, sym)
+            finally:
+                lock.release()
 
 
 _WORKER = _Worker()

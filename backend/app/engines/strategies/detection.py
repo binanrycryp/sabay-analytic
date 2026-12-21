@@ -172,9 +172,24 @@ def _momentum_direction(results: dict[str, Any]) -> tuple[str, str | None]:
 
 
 def _trend_direction(results: dict[str, Any]) -> tuple[str, str | None]:
+    """The trend engine's side, in order of how current each fact is.
+
+    Supertrend and the Donchian break are price-based and update on the bar that
+    causes them; +DI/-DI and PSAR are smoothed and can lag a turn by several bars.
+    """
+    supertrend = _dig(results, ("supertrend", "side"))
+    channel = _dig(results, ("donchian", "state"))
     plus_di = _dig(results, ("adx", "plus_di"))
     minus_di = _dig(results, ("adx", "minus_di"))
     psar = _dig(results, ("psar", "side"))
+    if supertrend == "bullish":
+        return "BULLISH", "Supertrend is below price."
+    if supertrend == "bearish":
+        return "BEARISH", "Supertrend is above price."
+    if channel == "breakout_up":
+        return "BULLISH", "Price broke the Donchian upper band."
+    if channel == "breakout_down":
+        return "BEARISH", "Price broke the Donchian lower band."
     if isinstance(plus_di, (int, float)) and isinstance(minus_di, (int, float)):
         if plus_di > minus_di:
             return "BULLISH", f"+DI {plus_di:.2f} > -DI {minus_di:.2f}; PSAR {psar or 'n/a'}."

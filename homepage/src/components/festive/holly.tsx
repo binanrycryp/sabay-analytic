@@ -1,39 +1,53 @@
 import { cn } from "@/lib/utils";
+import s from "@/components/festive/festive.module.css";
 
 /**
- * A holly sprig: two leaves and three berries. Used inline wherever the desk
- * says "happy holidays" — the seasonal mark that replaces a generic snowflake.
+ * A frost crystal, used inline wherever the desk says "happy holidays".
+ * Replaces the red-and-green holly sprig: six slender arms with side
+ * branches, drawn in ice blue so the mark matches the cold winter layer
+ * instead of importing a second palette.
  */
+const ARMS = Array.from({ length: 6 }).map((_, i) => {
+  const a = (Math.PI / 3) * i - Math.PI / 2;
+  const c = Math.cos(a);
+  const sn = Math.sin(a);
+  const cx = 12;
+  const cy = 12;
+  const tip = { x: cx + c * 9.6, y: cy + sn * 9.6 };
+  const point = (t: number, side: number, len: number) => {
+    // A point branching off the arm at distance t along it, rotated ±60°.
+    const bx = cx + c * 9.6 * t;
+    const by = cy + sn * 9.6 * t;
+    const ang = a + (side * Math.PI) / 3;
+    return { x: bx + Math.cos(ang) * len, y: by + Math.sin(ang) * len };
+  };
+  const b1 = point(0.62, 1, 2.7);
+  const b2 = point(0.62, -1, 2.7);
+  const b3 = point(0.36, 1, 1.9);
+  const b4 = point(0.36, -1, 1.9);
+  return { key: i, tip, b1, b2, b3, b4, cx, cy };
+});
+
 export function Holly({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 24 22" aria-hidden focusable="false" className={cn("shrink-0", className)}>
-      {/* back leaf */}
-      <path d="M11.8 12.2C8.6 12 4.4 9.3 2.6 4.4 7 4 11.4 6.5 13.2 11.2Z" fill="#2f8a58" />
-      <path
-        d="M4.6 5.4C7.4 6.6 10 8.8 11.6 11.4"
-        fill="none"
-        stroke="#54b983"
-        strokeWidth="0.7"
-        strokeLinecap="round"
-        opacity="0.8"
-      />
-      {/* front leaf */}
-      <path d="M12.2 12.2C15.4 12 19.6 9.3 21.4 4.4 17 4 12.6 6.5 10.8 11.2Z" fill="#3a9c66" />
-      <path
-        d="M19.4 5.4C16.6 6.6 14 8.8 12.4 11.4"
-        fill="none"
-        stroke="#6ecb97"
-        strokeWidth="0.7"
-        strokeLinecap="round"
-        opacity="0.8"
-      />
-      {/* berries */}
-      <circle cx="12" cy="14.2" r="2.5" fill="#d6343f" />
-      <circle cx="9.2" cy="18" r="2.1" fill="#c22b36" />
-      <circle cx="14.8" cy="18" r="2.1" fill="#c22b36" />
-      <circle cx="11.2" cy="13.4" r="0.7" fill="#ff8d95" opacity="0.8" />
-      <circle cx="8.5" cy="17.2" r="0.6" fill="#ff8d95" opacity="0.7" />
-      <circle cx="14.1" cy="17.2" r="0.6" fill="#ff8d95" opacity="0.7" />
+    <svg
+      viewBox="0 0 24 24"
+      aria-hidden
+      focusable="false"
+      className={cn(s.crystalStar, "shrink-0", className)}
+    >
+      <g fill="none" stroke="currentColor" strokeWidth="1.15" strokeLinecap="round" strokeLinejoin="round">
+        {ARMS.map(({ key, tip, b1, b2, b3, b4, cx, cy }) => (
+          <g key={key}>
+            <line x1={cx} y1={cy} x2={tip.x} y2={tip.y} />
+            <line x1={cx + (tip.x - cx) * 0.62} y1={cy + (tip.y - cy) * 0.62} x2={b1.x} y2={b1.y} />
+            <line x1={cx + (tip.x - cx) * 0.62} y1={cy + (tip.y - cy) * 0.62} x2={b2.x} y2={b2.y} />
+            <line x1={cx + (tip.x - cx) * 0.36} y1={cy + (tip.y - cy) * 0.36} x2={b3.x} y2={b3.y} />
+            <line x1={cx + (tip.x - cx) * 0.36} y1={cy + (tip.y - cy) * 0.36} x2={b4.x} y2={b4.y} />
+          </g>
+        ))}
+      </g>
+      <circle cx="12" cy="12" r="1.15" fill="currentColor" />
     </svg>
   );
 }
